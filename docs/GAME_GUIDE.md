@@ -30,11 +30,9 @@ understand quickly, so it was dropped. **The new design is now the official game
 What that means for the code:
 - The **new game** lives in new folders: `lib/isles` (rules engine) and `lib/isles_ui` (screens). It is what the app
   opens on.
-- The **old game** (`lib/core/engine`, `lib/presentation`, `lib/server`) is still in the repo, only because online
-  play has not moved to the new rules yet. It is reachable from a small "Old version (online)" link on the home
-  screen and **will be deleted** once online play is rebuilt. Please don't build new features on it.
-- The BLoC structure from the last pull request is kept: the old screens still use it, and the new table screen
-  uses a `Cubit` from `flutter_bloc` too.
+- The **old game** was removed from the code on Dec 12, 2026, once online play ran on the new rules (it is in
+  the git history before that).
+- The table screen uses a `Cubit` from `flutter_bloc`.
 
 ---
 
@@ -312,7 +310,7 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
 - A **balance simulator** (`bin/isles_sim.dart`) that plays thousands of bot games and reports game length, win
   rates by seat, event mix, Apocalypse damage, builds, Expeditions and trades.
 - **30 tests** for the new game (`test/isles`, `test/isles_ui`), including 80 complete bot games that must finish
-  and replay identically. The old game's tests still pass too (189 tests in total).
+  and replay identically.
 
 ### 5.2 Pass & play screens (`lib/isles_ui`), done (first version)
 - **Home screen:** choose 3 or 4 players; name each seat and set it to **person or bot**; optional island number;
@@ -346,12 +344,9 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
 
 ## 6. What is not built yet
 
-- **Online play with the new rules.** The server (`lib/server`) and online session (`lib/data/datasources/net_session.dart`)
-  still speak the old game's protocol. Today's "Play online" button is the old game.
-- **Final art.** The screens use colours and Material icons as placeholders. `docs/ART_BRIEF.md` still describes
-  the old game and must be rewritten for the new pieces (list in GAME_DESIGN_DOCUMENT section 13).
-- **Sound** in the new screens (the sound files and player from the old game exist in `assets/sounds` and
-  `lib/presentation/ui/sounds.dart`).
+- **Final art** for every piece (the board is rendered; some icons are still Material placeholders).
+  `docs/ART_BRIEF.md` still describes the old game and must be rewritten for the new pieces (list in
+  GAME_DESIGN_DOCUMENT section 13).
 - **A tutorial** for the new game.
 - **Bots making trade offers** to players.
 - **Android build and testing** of the new screens.
@@ -382,7 +377,7 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
 4. **Online on the new engine:** the server keeps one `Game` per room, validates and applies each player's move,
    and sends updates. Because the engine is deterministic and moves are JSON, much of the old server's room, timer
    and reconnection code can be reused.
-5. **Delete the old game** (engine, screens, simulator and their tests).
+5. ~~**Delete the old game**~~ Done Dec 12, 2026.
 6. **Art:** new brief, then replace placeholders.
 7. **Android release** and play-tests.
 
@@ -411,13 +406,15 @@ This order is a proposal, not a schedule. Steps 1–2 come first.
 |---|---|
 | `lib/isles/rules.dart` | **Every rule number**: costs, limits, terrain, numbers, patterns, event timing, Apocalypse chance, harbours |
 | `lib/isles/game.dart` | The engine: island and harbour generation, queries (legal spots, trade rates), `validate`, `apply`, events |
-| `lib/isles/actions.dart` | Every move (PlaceBunker, PlaceTunnel, Roll, Expedition, BuildTunnel, BuildBunker, BuildStronghold, BankTrade, OfferTrade, AnswerOffer, CancelOffer, EndTurn), with JSON |
+| `lib/isles/actions.dart` | Every move (PlaceBunker, PlaceTunnel, Roll, PlaceTotem, Expedition, BuildTunnel, BuildBunker, BuildStronghold, BuyCard, PlayCard, BankTrade, OfferTrade, AnswerOffer, CounterOffer, CancelOffer, EndTurn), with JSON |
 | `lib/isles/geometry.dart` | Hexes (axial coordinates), corners (`Vertex` = 3 hexes) and sides (`Edge` = 2 hexes) |
 | `lib/isles/bot.dart` | The bot |
 | `lib/isles/rng.dart` | The seeded random number generator |
 | `lib/isles_ui/table.dart` | `TableCubit`: the match on one device, bot timing, hand-over logic, saving |
 | `lib/isles_ui/board.dart` | The board painter and tap handling |
-| `lib/isles_ui/table_screen.dart` | The match screen |
+| `lib/isles_ui/table_screen.dart` | The match screen: corner player cards, the dock, flying cards, dialogs |
+| `lib/isles_ui/board_fx.dart`, `dice.dart`, `sounds.dart` | Board animations and weather, the dice, sound effects |
+| `lib/online/` | Online rooms on Firestore; every device replays the room's moves |
 | `lib/isles_ui/start_screen.dart` | The home screen and the `?isles=` test link |
 | `lib/isles_ui/rules_sheet.dart`, `look.dart` | Rules sheet; colours, icons and small shared widgets |
 | `test/isles/`, `test/isles_ui/` | Tests for the new game |
@@ -429,7 +426,7 @@ This order is a proposal, not a schedule. Steps 1–2 come first.
   allowed (or `null`); `game.apply(action)` performs it (and throws if it is not allowed).
 - `game.actor` is whose move it is (during setup the snake order; during a pending offer, the player who must
   answer).
-- Unlike the old engine, `Game` is **mutable**: `apply` changes it in place and records the move in
+- `Game` is **mutable**: `apply` changes it in place and records the move in
   `game.history`. To rebuild a match, use `Game.replay(config, actions)`.
 - `lib/isles` is **pure Dart** (no Flutter imports), so the server and the simulator can use it.
 - To change a rule number, edit `rules.dart`, run the tests and the simulator.
@@ -442,7 +439,6 @@ flutter test                                    # everything
 dart run bin/isles_sim.dart --games 1000 --players all   # balance report (3 and 4 players)
 flutter run -d chrome                           # play it in the browser
 ```
-- `play.bat` (Windows) rebuilds the web app and serves it at `http://localhost:8080`.
 - In the browser, `?isles=hbbb&seed=3&auto=120` opens a match directly: one letter per seat (`h` = person,
   `b` = bot), and bots play the first 120 moves for everyone, handy for testing later rounds.
 - Web builds: do a clean build (`flutter clean && flutter build web`); incremental web builds can drop the font

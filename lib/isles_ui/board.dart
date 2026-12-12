@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../isles/isles.dart';
-import '../presentation/ui/sounds.dart';
+import 'sounds.dart';
 import 'art.dart';
 import 'board_fx.dart';
 import 'look.dart';

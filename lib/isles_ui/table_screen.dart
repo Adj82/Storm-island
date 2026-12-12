@@ -728,10 +728,11 @@ String? _hint(TableCubit t, TableState s) {
         : 'Place your Home Bunker on a glowing corner. No Apocalypse can destroy it.';
   }
   if (g.offer case final o?) {
-    if (o.to == me)
+    if (o.to == me) {
       return o.counters == 0
           ? '${g.players[o.from].name} offers you a trade.'
           : '${g.players[o.from].name} sends back a counter-offer.';
+    }
     return 'Waiting for ${g.players[o.to].name} to answer your offer.';
   }
   if (g.placingTotem) {
@@ -964,8 +965,9 @@ String? _loreBlock(Game g, int me, DevCard c) {
     _ => PlayCard(me, c),
   };
   final why = g.validate(probe);
-  if (why == 'Pick one of your buildings to guard.')
+  if (why == 'Pick one of your buildings to guard.') {
     return 'You have no building to guard yet (your Home is safe already).';
+  }
   return why;
 }
 

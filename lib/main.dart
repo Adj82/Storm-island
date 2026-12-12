@@ -6,7 +6,7 @@ import 'core/app.dart';
 import 'core/prefs.dart';
 import 'isles_ui/art.dart';
 import 'isles_ui/start_screen.dart';
-import 'presentation/ui/sounds.dart';
+import 'isles_ui/sounds.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

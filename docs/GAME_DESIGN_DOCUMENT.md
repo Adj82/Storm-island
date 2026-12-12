@@ -257,8 +257,7 @@ The layout is a classic 19-hex island; the look must be our own.
 | `test/isles/`, `test/isles_ui/` | Tests for the engine and the screens |
 | `bin/isles_sim.dart` | The balance simulator |
 
-The old game (engine `lib/core`, screens `lib/presentation`, server `lib/server`) still runs online play and is
-reachable from a small link on the home screen. It will be removed once online play moves to the new engine.
+The old game's code was removed on Dec 12, 2026; online play runs on the new engine (`lib/online`).
 
 For testing, `?isles=hhbb&seed=3&auto=100` in the address opens a match directly (h = person, b = bot), with bots
 playing the first 100 moves for everyone.
