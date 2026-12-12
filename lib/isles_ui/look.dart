@@ -9,8 +9,8 @@ import '../isles/isles.dart';
 import 'art.dart';
 
 abstract final class Look {
-  static const sea = Color(0xFF0E161B);
-  static const deepSea = Color(0xFF04070A);
+  static const sea = Color(0xFF16242D);
+  static const deepSea = Color(0xFF070D12);
   static const panel = Color(0xFF17130F);
 
   /// Worked bronze: borders, highlights, what can be used.

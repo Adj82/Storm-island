@@ -835,7 +835,7 @@ class FxPainter extends CustomPainter {
   /// Thin rain slanting down from the north-west.
   void _rain(Canvas c, Size size, double now) {
     final paint = Paint()
-      ..color = const Color(0xFFC8D6E0).withValues(alpha: 0.16)
+      ..color = const Color(0xFFC8D6E0).withValues(alpha: 0.11)
       ..strokeWidth = 1
       ..strokeCap = StrokeCap.round;
     final len = math.max(10.0, l.unit * 0.22);

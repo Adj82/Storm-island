@@ -629,9 +629,40 @@ class _ArtBoardPainter extends _BoardPainter {
   static const _plaqueAt = 0.3;
   static const _plaqueScale = 1.0;
 
+  /// The rendered art is lit for a stormy night; on screen it is lifted towards daylight so the
+  /// land, numbers and pieces read clearly: brighter, a touch more contrast and colour.
+  static final _daylight = ColorFilter.matrix(_lift(gain: brightness, add: 14, saturation: 1.15));
+
+  /// How much brighter the art is drawn (1 = as rendered).
+  static const brightness = 1.4;
+
+  static List<double> _lift({required double gain, required double add, required double saturation}) {
+    // saturation around the luminance, then gain, then a small lift of the shadows
+    const lr = 0.2126, lg = 0.7152, lb = 0.0722;
+    final s = saturation, t = 1 - s;
+    List<double> row(double r, double g, double b) => [gain * r, gain * g, gain * b, 0, add];
+    return [
+      ...row(t * lr + s, t * lg, t * lb),
+      ...row(t * lr, t * lg + s, t * lb),
+      ...row(t * lr, t * lg, t * lb + s),
+      0,
+      0,
+      0,
+      1,
+      0,
+    ];
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
+    canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
+    _paintArt(canvas, size);
+    canvas.restore();
+    _targets(canvas);
+  }
+
+  void _paintArt(Canvas canvas, Size size) {
     _seaArt(canvas, size);
     final tiles = g.tiles.values.toList()..sort((a, b) => l.hex(a.hex).dy.compareTo(l.hex(b.hex).dy));
     for (final t in tiles) {
@@ -654,7 +685,6 @@ class _ArtBoardPainter extends _BoardPainter {
     for (final (_, draw) in pieces) {
       draw();
     }
-    _targets(canvas);
   }
 
   /// Draws sprite [name] with its anchor on [at], [scale] times its natural board size.
@@ -673,7 +703,7 @@ class _ArtBoardPainter extends _BoardPainter {
   }
 
   void _seaArt(Canvas c, Size size) {
-    const deep = Color(0xFF03070A);
+    const deep = Color(0xFF0A141B);
     final s = art.sprites['sea'];
     if (floating) {
       if (s == null) return;
