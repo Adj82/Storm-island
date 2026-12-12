@@ -97,6 +97,18 @@ class Bot {
     return EndTurn(seat);
   }
 
+  /// The least a bot does for a person whose time ran out: only what the turn needs (place,
+  /// decline an offer, roll, move the totem, end), never spending their hand.
+  Action finish(Game g) {
+    if (g.phase == Phase.setup) return _setup(g);
+    final o = g.offer;
+    if (o != null && o.to == seat) return AnswerOffer(seat, accept: false);
+    if (o != null && o.from == seat) return CancelOffer(seat);
+    if (g.placingTotem) return _totem(g);
+    if (!g.rolled) return Roll(seat);
+    return EndTurn(seat);
+  }
+
   // ---- Lore cards ---------------------------------------------------------------------------
 
   /// A lore card worth playing now, if any.

@@ -215,6 +215,7 @@ class OnlineService {
       final error = g.validate(a);
       if (error != null) return error;
       final t = now();
+      if (t > room.deadline + timeGrace.inMilliseconds) return 'Time is up: your turn is being finished for you.';
       room.addMove(g, a, t);
       room.seen[_me] = t;
       room.updatedAt = t;
@@ -256,7 +257,9 @@ class OnlineService {
           // Bots wait longer after a roll, so everyone sees the dice and the harvest.
           final wait = g.history.lastOrNull is Roll && afterRoll > botDelay ? afterRoll : botDelay;
           if (t - room.updatedAt < wait.inMilliseconds) return false;
-          final a = Bot(actor).decide(g);
+          // A bot seat, or a person away, is played in full; a person whose time ran out
+          // only has their turn finished, so nothing in their hand is spent for them.
+          final a = room.botPlays(actor, t) ? Bot(actor).decide(g) : Bot(actor).finish(g);
           if (g.validate(a) != null) return false;
           room.addMove(g, a, t);
         case RoomStatus.over:

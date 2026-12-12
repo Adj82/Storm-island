@@ -18,6 +18,9 @@ const turnTime = Duration(seconds: 90);
 /// A player not seen for this long is played by a bot until they come back.
 const awayAfter = Duration(minutes: 3);
 
+/// How long after the turn timer hits zero a person's own move is still taken (clocks differ a little).
+const timeGrace = Duration(seconds: 2);
+
 /// Devices report they are still here this often: often in a lobby, rarely in a match
 /// (every move also counts), to stay well inside Firebase's free daily write allowance.
 const lobbyHeartbeat = Duration(seconds: 10);

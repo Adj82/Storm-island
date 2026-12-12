@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Action;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../core/prefs.dart';
@@ -83,6 +84,7 @@ class _TableState extends State<_Table> {
   final _dice = GlobalKey();
   final _seats = [for (var i = 0; i < Rules.maxPlayers; i++) GlobalKey()];
   final List<_Flight> _flights = [];
+  final _clock = Stopwatch()..start();
   int _ids = 0;
 
   /// The match and how many of its moves have been animated.
@@ -137,7 +139,7 @@ class _TableState extends State<_Table> {
     final out = <_Flight>[];
     void fly(Offset? from, Offset? to, {Resource? r, bool lore = false, required double delay}) {
       if (from == null || to == null) return;
-      out.add(_Flight(_ids++, from, to, resource: r, lore: lore, delay: delay));
+      out.add(_Flight(_ids++, from, to, resource: r, lore: lore, start: _clock.elapsedMicroseconds / 1e6 + delay));
     }
 
     for (final a in actions) {
@@ -181,8 +183,8 @@ class _TableState extends State<_Table> {
     if (out.isNotEmpty) setState(() => _flights.addAll(out));
   }
 
-  void _landed(int id) {
-    if (mounted) setState(() => _flights.removeWhere((f) => f.id == id));
+  void _landed(Set<int> ids) {
+    if (mounted) setState(() => _flights.removeWhere((f) => ids.contains(f.id)));
   }
 
   @override
@@ -214,7 +216,7 @@ class _TableState extends State<_Table> {
                       },
                     ),
                   ),
-                  for (final f in _flights) _FlyingCard(f, _landed, key: ValueKey(f.id)),
+                  Positioned.fill(child: _FlightLayer(_flights, _clock, _landed)),
                   if (t.mustPass) _PassCurtain(t),
                   if (t.game.isOver) _GameOver(t),
                 ],
@@ -301,7 +303,7 @@ class _TableState extends State<_Table> {
 // ---- Cards flying to a player's corner --------------------------------------------------------
 
 class _Flight {
-  _Flight(this.id, this.from, this.to, {this.resource, this.lore = false, required this.delay});
+  _Flight(this.id, this.from, this.to, {this.resource, this.lore = false, required this.start});
   final int id;
   final Offset from, to;
 
@@ -309,104 +311,160 @@ class _Flight {
   final Resource? resource;
   final bool lore;
 
-  /// Seconds to wait before taking off.
-  final double delay;
+  /// When it takes off, in seconds on the table's clock.
+  final double start;
+
+  static const duration = 1.25;
 }
 
-class _FlyingCard extends StatefulWidget {
-  const _FlyingCard(this.flight, this.onLanded, {super.key});
-  final _Flight flight;
-  final ValueChanged<int> onLanded;
+/// Every card in flight, drawn on one canvas: separate animated widgets made the browser
+/// drop whole frames (the screen flashed black on a roll).
+class _FlightLayer extends StatefulWidget {
+  const _FlightLayer(this.flights, this.clock, this.onLanded);
+  final List<_Flight> flights;
+  final Stopwatch clock;
+  final ValueChanged<Set<int>> onLanded;
 
   @override
-  State<_FlyingCard> createState() => _FlyingCardState();
+  State<_FlightLayer> createState() => _FlightLayerState();
 }
 
-class _FlyingCardState extends State<_FlyingCard> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1250));
-  Timer? _wait;
+class _FlightLayerState extends State<_FlightLayer> with SingleTickerProviderStateMixin {
+  final _now = ValueNotifier<double>(0);
+  late final Ticker _ticker = createTicker((_) {
+    final now = widget.clock.elapsedMicroseconds / 1e6;
+    _now.value = now;
+    final done = {
+      for (final f in widget.flights)
+        if (now > f.start + _Flight.duration) f.id,
+    };
+    if (done.isNotEmpty) widget.onLanded(done);
+  });
 
   @override
   void initState() {
     super.initState();
-    _wait = Timer(Duration(milliseconds: (widget.flight.delay * 1000).round()), () {
-      if (mounted) _c.forward().whenComplete(() => widget.onLanded(widget.flight.id));
-    });
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_FlightLayer old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.flights.isNotEmpty && !_ticker.isActive) _ticker.start();
+    if (widget.flights.isEmpty && _ticker.isActive) _ticker.stop();
   }
 
   @override
   void dispose() {
-    _wait?.cancel();
-    _c.dispose();
+    _ticker.dispose();
+    _now.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final f = widget.flight;
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (context, child) {
-        final t = _c.value;
-        if (t == 0) return const SizedBox.shrink();
-        final e = Curves.easeInOutCubic.transform(t);
-        // an arc: up and over towards the player's corner
-        final lift = Offset(0, -math.min(140.0, (f.to - f.from).distance * 0.35));
-        final mid = Offset.lerp(f.from, f.to, 0.5)! + lift;
-        final p = f.from * ((1 - e) * (1 - e)) + mid * (2 * e * (1 - e)) + f.to * (e * e);
-        final scale = t < 0.18 ? 0.5 + t / 0.18 * 0.75 : 1.25 - (t - 0.18) / 0.82 * 0.55;
-        final opacity = t > 0.88 ? (1 - t) / 0.12 : 1.0;
-        return Positioned(
-          left: p.dx - 18,
-          top: p.dy - 25,
-          child: IgnorePointer(
-            child: Opacity(
-              opacity: opacity.clamp(0.0, 1.0),
-              child: Transform.rotate(
-                angle: (1 - e) * -0.5,
-                child: Transform.scale(scale: scale, child: child),
-              ),
-            ),
-          ),
-        );
-      },
-      child: _CardFace(resource: f.resource, lore: f.lore),
-    );
-  }
+  Widget build(BuildContext context) => IgnorePointer(
+    child: CustomPaint(painter: _FlightPainter(List.of(widget.flights), _now), size: Size.infinite),
+  );
 }
 
-/// A small playing card: a resource's picture, a lore card's seal, or a card's back.
-class _CardFace extends StatelessWidget {
-  const _CardFace({this.resource, this.lore = false});
-  final Resource? resource;
-  final bool lore;
+class _FlightPainter extends CustomPainter {
+  _FlightPainter(this.flights, this.now) : super(repaint: now);
+  final List<_Flight> flights;
+  final ValueNotifier<double> now;
+
+  static const _w = 36.0, _h = 50.0;
 
   @override
-  Widget build(BuildContext context) {
-    final r = resource;
-    final edge = r != null ? Look.resource(r) : Look.bronze;
-    return Container(
-      width: 36,
-      height: 50,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF2A2219), Color(0xFF120E0A)],
-        ),
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: edge, width: 1.6),
-        boxShadow: [
-          BoxShadow(color: edge.withValues(alpha: 0.55), blurRadius: 14),
-          const BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 3)),
-        ],
-      ),
-      child: r != null
-          ? ResourceIcon(r, size: 26)
-          : Icon(lore ? Icons.auto_stories : Icons.style, size: 22, color: Look.bronze),
-    );
+  void paint(Canvas c, Size size) {
+    for (final f in flights) {
+      final t = (now.value - f.start) / _Flight.duration;
+      if (t <= 0 || t >= 1) continue;
+      final e = Curves.easeInOutCubic.transform(t);
+      // an arc: up and over towards the player's corner
+      final lift = Offset(0, -math.min(140.0, (f.to - f.from).distance * 0.35));
+      final mid = Offset.lerp(f.from, f.to, 0.5)! + lift;
+      final p = f.from * ((1 - e) * (1 - e)) + mid * (2 * e * (1 - e)) + f.to * (e * e);
+      final scale = t < 0.18 ? 0.5 + t / 0.18 * 0.75 : 1.25 - (t - 0.18) / 0.82 * 0.55;
+      final alpha = (t > 0.88 ? (1 - t) / 0.12 : 1.0).clamp(0.0, 1.0);
+      c
+        ..save()
+        ..translate(p.dx, p.dy)
+        ..rotate((1 - e) * -0.5)
+        ..scale(scale);
+      _card(c, f, alpha);
+      c.restore();
+    }
   }
+
+  void _card(Canvas c, _Flight f, double alpha) {
+    final r = f.resource;
+    final edge = r != null ? Look.resource(r) : Look.bronze;
+    final card = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset.zero, width: _w, height: _h),
+      const Radius.circular(7),
+    );
+    c
+      ..drawRRect(
+        card.inflate(4),
+        Paint()
+          ..color = edge.withValues(alpha: 0.45 * alpha)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+      )
+      ..drawRRect(
+        card,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              const Color(0xFF2A2219).withValues(alpha: alpha),
+              const Color(0xFF120E0A).withValues(alpha: alpha),
+            ],
+          ).createShader(card.outerRect),
+      )
+      ..drawRRect(
+        card,
+        Paint()
+          ..color = edge.withValues(alpha: alpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+    final sprite = r == null ? null : IslesArt.instance.sprites['res_${r.name}'];
+    if (sprite != null) {
+      final img = sprite.image;
+      c.drawImageRect(
+        img,
+        Offset.zero & Size(img.width.toDouble(), img.height.toDouble()),
+        Rect.fromCenter(center: Offset.zero, width: 38, height: 38),
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          ..color = Color.fromRGBO(255, 255, 255, alpha),
+      );
+      return;
+    }
+    final icon = r != null ? Look.resourceIcon(r) : (f.lore ? Icons.auto_stories : Icons.style);
+    final tp = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          fontSize: 22,
+          height: 1,
+          color: (r != null ? Look.resource(r) : Look.bronze).withValues(alpha: alpha),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(c, Offset(-tp.width / 2, -tp.height / 2));
+  }
+
+  @override
+  bool shouldRepaint(_FlightPainter old) => !identical(old.flights, flights) || old.flights.length != flights.length;
 }
 
 // ---- The dice ----------------------------------------------------------------------------------
@@ -656,6 +714,9 @@ String? _hint(TableCubit t, TableState s) {
   final g = t.game;
   final me = t.me;
   if (g.isOver) return null;
+  if (t.timedOut) {
+    return g.actor == me ? 'Time is up: your turn is finished for you.' : 'Time is up for ${g.players[g.actor].name}.';
+  }
   if (!t.myMove || me == null) {
     final who = g.players[g.actor].name;
     return g.offer != null ? '$who is thinking about the offer…' : '$who is playing…';

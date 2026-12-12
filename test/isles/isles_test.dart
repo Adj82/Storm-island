@@ -707,6 +707,20 @@ void main() {
     });
   });
 
+  test('when a person runs out of time, the bot only finishes their turn and spends nothing', () {
+    final g = afterSetup(seed: 3);
+    final p = g.current;
+    final bot = Bot(p);
+    g.players[p].hand.add(Bag({for (final r in Resource.values) r: 5}));
+    var moves = 0;
+    while (g.current == p && moves++ < 10) {
+      final a = bot.finish(g);
+      expect(a, anyOf(isA<Roll>(), isA<PlaceTotem>(), isA<EndTurn>()));
+      g.apply(a);
+    }
+    expect(g.current, isNot(p));
+  });
+
   group('whole games', () {
     for (final players in [3, 4]) {
       test('$players bots finish games, and a replay of the actions gives the same game', () {

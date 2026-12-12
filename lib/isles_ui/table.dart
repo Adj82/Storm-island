@@ -92,6 +92,25 @@ class TableCubit extends Cubit<TableState> {
     viewer = online!.mySeat;
     _seenVersion = online!.version;
     online!.addListener(_onRoom);
+    // Redraw the moment the turn timer runs out, so the moves lock at once.
+    _clock = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      final out = timedOut;
+      if (out != _wasTimedOut) {
+        _wasTimedOut = out;
+        _emit();
+      }
+    });
+  }
+
+  Timer? _clock;
+  bool _wasTimedOut = false;
+
+  /// Online: the player to move ran out of time, and a bot is finishing their turn.
+  bool get timedOut {
+    final o = online;
+    final r = o?.room;
+    if (o == null || r == null || r.status != RoomStatus.playing || game.isOver) return false;
+    return o.secondsLeft() == 0;
   }
 
   final RoomSession? online;
@@ -158,7 +177,7 @@ class TableCubit extends Cubit<TableState> {
   }
 
   /// True when [me] may act now.
-  bool get myMove => me != null && me == game.actor && !game.isOver;
+  bool get myMove => me != null && me == game.actor && !game.isOver && !timedOut;
 
   void takeDevice() {
     viewer = game.actor;
@@ -249,6 +268,7 @@ class TableCubit extends Cubit<TableState> {
   Future<void> close() {
     online?.removeListener(_onRoom);
     _botTimer?.cancel();
+    _clock?.cancel();
     return super.close();
   }
 }
