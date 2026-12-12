@@ -25,13 +25,13 @@ class Panel extends StatelessWidget {
       margin: margin,
       padding: padding,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xEE1E1813), Color(0xF2110D0A)],
+          colors: [Color(0xEE1C1713), Color(0xF2100D0A)],
         ),
-        border: Border.all(color: edge.withValues(alpha: accent == null ? 0.45 : 0.6)),
+        border: Border.all(color: edge.withValues(alpha: accent == null ? 0.16 : 0.32)),
         boxShadow: [
           const BoxShadow(color: Colors.black87, blurRadius: 30, offset: Offset(0, 10)),
           if (accent != null) BoxShadow(color: edge.withValues(alpha: 0.10), blurRadius: 36),
@@ -98,7 +98,7 @@ class _ForgeButtonState extends State<ForgeButton> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: faces),
             border: Border.all(
               color: iron ? Look.bronze.withValues(alpha: hover ? 0.9 : 0.55) : Colors.black.withValues(alpha: 0.5),
@@ -115,7 +115,7 @@ class _ForgeButtonState extends State<ForgeButton> {
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               onTap: widget.onTap,
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: widget.big ? 28 : 20, vertical: widget.big ? 17 : 13),

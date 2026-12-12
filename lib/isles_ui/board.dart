@@ -170,7 +170,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
                 child: CustomPaint(
                   size: size,
                   painter: ready
-                      ? _ArtBoardPainter(g, widget.version, widget.targets, layout, _art)
+                      ? _ArtBoardPainter(g, widget.version, widget.targets, layout, _art, floating: widget.preview)
                       : _BoardPainter(g, widget.version, widget.targets, layout),
                 ),
               ),
@@ -178,7 +178,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
                 IgnorePointer(
                   child: CustomPaint(
                     size: size,
-                    painter: FxPainter(game: g, l: layout, clock: _clock, fx: _fx, weather: !calm),
+                    painter: FxPainter(game: g, l: layout, clock: _clock, fx: _fx, weather: !calm && !widget.preview),
                   ),
                 ),
             ],
@@ -590,9 +590,13 @@ class _BoardPainter extends CustomPainter {
 /// The island in its rendered art, seen from the art's camera: the sea, the tiles in their
 /// current state, then everything standing on them, painted from the back (north) forwards.
 class _ArtBoardPainter extends _BoardPainter {
-  _ArtBoardPainter(super.g, super.version, super.targets, super.l, this.art);
+  _ArtBoardPainter(super.g, super.version, super.targets, super.l, this.art, {this.floating = false});
 
   final IslesArt art;
+
+  /// A preview floating on a page: the sea melts away to nothing at its edges instead of
+  /// filling a dark box.
+  final bool floating;
 
   static final _smooth = Paint()
     ..filterQuality = FilterQuality.medium
@@ -647,8 +651,27 @@ class _ArtBoardPainter extends _BoardPainter {
 
   void _seaArt(Canvas c, Size size) {
     const deep = Color(0xFF03070A);
-    c.drawRect(Offset.zero & size, Paint()..color = deep);
     final s = art.sprites['sea'];
+    if (floating) {
+      if (s == null) return;
+      // fade over the box itself: the sea picture is larger than the box and would be cut by it
+      final rect = Offset.zero & size;
+      c.saveLayer(rect, Paint());
+      _sprite(c, 'sea', l.center);
+      c.drawRect(
+        rect,
+        Paint()
+          ..blendMode = BlendMode.dstIn
+          ..shader = RadialGradient(
+            radius: 0.52,
+            colors: [Colors.white, Colors.white.withValues(alpha: 0.75), Colors.white.withValues(alpha: 0)],
+            stops: const [0, 0.55, 1],
+          ).createShader(rect),
+      );
+      c.restore();
+      return;
+    }
+    c.drawRect(Offset.zero & size, Paint()..color = deep);
     if (s == null) return;
     final k = u / s.ppu;
     final rect = Rect.fromLTWH(l.center.dx - s.ax * k, l.center.dy - s.ay * k, s.image.width * k, s.image.height * k);

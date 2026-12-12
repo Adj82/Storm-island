@@ -135,7 +135,11 @@ class _DieFace extends CustomPainter {
     for (final (x, y) in _pips[value]!) {
       final at = Offset(x * s, y * s);
       c
-        ..drawCircle(at + Offset(0, s * 0.012), s * 0.085, Paint()..color = const Color(0xFFFFF6E0).withValues(alpha: 0.6))
+        ..drawCircle(
+          at + Offset(0, s * 0.012),
+          s * 0.085,
+          Paint()..color = const Color(0xFFFFF6E0).withValues(alpha: 0.6),
+        )
         ..drawCircle(at, s * 0.08, Paint()..color = const Color(0xFF241A10));
     }
   }

@@ -342,19 +342,23 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       body: Stack(
         children: [
           Positioned.fill(child: StormBackdrop(animation: storm)),
-          // on wide screens, a dark wash behind the headline so it reads over the island art
+          // a dark wash from the left, so the headline reads over the island art
           Positioned.fill(
             child: LayoutBuilder(
-              builder: (context, box) => box.maxWidth < 900
-                  ? const SizedBox()
-                  : const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Color(0xCC04070A), Color(0x9904070A), Color(0x0004070A)],
-                          stops: [0.2, 0.45, 0.62],
+              builder: (context, box) => DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: box.maxWidth < 900
+                      ? const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x9904070A), Color(0x6604070A), Color(0xCC04070A)],
+                        )
+                      : const LinearGradient(
+                          colors: [Color(0xDD04070A), Color(0x8804070A), Color(0x2204070A)],
+                          stops: [0.15, 0.45, 0.75],
                         ),
-                      ),
-                    ),
+                ),
+              ),
             ),
           ),
           SafeArea(
@@ -362,33 +366,36 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
               builder: (context, box) {
                 final wide = box.maxWidth >= 900;
                 return SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(horizontal: wide ? 40 : 16, vertical: 16),
+                  padding: EdgeInsets.symmetric(horizontal: wide ? 56 : 20, vertical: 18),
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1180),
+                      constraints: const BoxConstraints(maxWidth: 1160),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Rise(order: 0, child: _topBar(wide)),
-                          SizedBox(height: wide ? 36 : 20),
-                          Rise(order: 1, child: _hero(wide)),
-                          if (Prefs.islesRoom.value.isNotEmpty) ...[
-                            const SizedBox(height: 28),
-                            Rise(order: 2, child: _rejoinCard()),
-                          ],
+                          ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: wide ? box.maxHeight * 0.78 : 0),
+                            child: Center(
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(vertical: wide ? 24 : 28),
+                                child: Rise(order: 1, child: _hero(wide)),
+                              ),
+                            ),
+                          ),
+                          if (saved == null) ...[const _Ornament(), SizedBox(height: wide ? 64 : 44)],
                           if (saved != null) ...[
-                            const SizedBox(height: 28),
                             Rise(order: 2, child: _continueCard(wide)),
+                            SizedBox(height: wide ? 64 : 44),
+                            const _Ornament(),
+                            SizedBox(height: wide ? 64 : 44),
                           ],
-                          const SizedBox(height: 40),
-                          const Rise(order: 3, child: SectionLabel('CHOOSE YOUR STORM')),
-                          const SizedBox(height: 14),
                           Rise(order: 3, child: _modes(wide)),
-                          const SizedBox(height: 40),
-                          const Rise(order: 4, child: SectionLabel('WHAT RULES THE ISLAND')),
-                          const SizedBox(height: 14),
+                          SizedBox(height: wide ? 64 : 44),
+                          const _Ornament(),
+                          SizedBox(height: wide ? 64 : 44),
                           Rise(order: 4, child: _features(wide)),
-                          const SizedBox(height: 32),
+                          SizedBox(height: wide ? 72 : 48),
                           Rise(order: 5, child: _footer()),
                         ],
                       ),
@@ -403,103 +410,112 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
     );
   }
 
+  static const _heading = TextStyle(
+    fontFamily: 'Cinzel',
+    fontSize: 26,
+    fontWeight: FontWeight.w700,
+    color: Look.parchment,
+    height: 1.2,
+  );
+  static final _body = TextStyle(fontSize: 15.5, height: 1.55, color: Look.parchment.withValues(alpha: 0.68));
+
   Widget _topBar(bool wide) {
+    final name = Prefs.name.value.trim();
     return Row(
       children: [
         _Crest(animation: storm),
         const SizedBox(width: 12),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'STORMBOUND ISLES',
-                  style: TextStyle(
-                    fontFamily: 'Cinzel',
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: wide ? 4 : 1.5,
-                    fontSize: wide ? 19 : 15,
-                    color: Look.parchment,
-                  ),
-                ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Stormbound Isles',
+              style: TextStyle(
+                fontFamily: 'Cinzel',
+                fontWeight: FontWeight.w700,
+                letterSpacing: wide ? 2 : 1,
+                fontSize: wide ? 18 : 15,
+                color: Look.parchment,
               ),
-              if (wide)
-                const Text('Build · trade · outlast the storm', style: TextStyle(color: Colors.white54, fontSize: 12)),
-            ],
+            ),
           ),
         ),
-        _Pill(
-          icon: Icons.sailing,
-          text: Prefs.name.value.trim().isEmpty ? (wide ? 'Set your name' : 'Name') : Prefs.name.value.trim(),
-          onTap: _editName,
+        TextButton.icon(
+          onPressed: _editName,
+          style: TextButton.styleFrom(foregroundColor: Look.parchment.withValues(alpha: 0.85)),
+          icon: const Icon(Icons.sailing, size: 18, color: Look.bronze),
+          label: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: wide ? 160 : 70),
+            child: Text(name.isEmpty ? (wide ? 'Set your name' : 'Name') : name, overflow: TextOverflow.ellipsis),
+          ),
         ),
-        const SizedBox(width: 8),
         ValueListenableBuilder<bool>(
           valueListenable: Prefs.sound,
           builder: (context, on, _) => IconButton(
             tooltip: on ? 'Sound on' : 'Sound off',
             onPressed: () => Prefs.sound.value = !on,
-            icon: Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: Look.parchment),
+            icon: Icon(
+              on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+              color: Look.parchment.withValues(alpha: 0.7),
+            ),
           ),
         ),
         IconButton(
           tooltip: 'How to play',
           onPressed: () => showRulesSheet(context),
-          icon: const Icon(Icons.menu_book_rounded, color: Look.parchment),
+          icon: Icon(Icons.menu_book_rounded, color: Look.parchment.withValues(alpha: 0.7)),
         ),
       ],
     );
   }
 
   Widget _hero(bool wide) {
+    final align = wide ? CrossAxisAlignment.start : CrossAxisAlignment.center;
+    final textAlign = wide ? TextAlign.start : TextAlign.center;
+    final room = Prefs.islesRoom.value;
     final text = Column(
-      crossAxisAlignment: wide ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      crossAxisAlignment: align,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _Beacon(animation: storm),
-        const SizedBox(height: 18),
-        // gilded lettering: parchment at the top, worked bronze below
+        const _Flourish(text: 'A game of islands and disasters'),
+        const SizedBox(height: 14),
         ShaderMask(
           shaderCallback: (r) => const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [Color(0xFFF6EDD6), Color(0xFFE2C27F), Look.bronze],
-            stops: [0.0, 0.55, 1.0],
+            stops: [0.0, 0.6, 1.0],
           ).createShader(r),
           child: Text(
             'Build. Trade.\nSurvive the storm.',
-            textAlign: wide ? TextAlign.start : TextAlign.center,
+            textAlign: textAlign,
             style: TextStyle(
               fontFamily: 'Cinzel',
               color: Colors.white,
-              fontSize: wide ? 54 : 32,
-              height: 1.12,
+              fontSize: wide ? 50 : 31,
+              height: 1.14,
               fontWeight: FontWeight.w700,
               shadows: const [Shadow(color: Colors.black, blurRadius: 18, offset: Offset(0, 4))],
             ),
           ),
         ),
-        const SizedBox(height: 16),
-        Text(
-          'Claim corners of a hex island, dig Tunnels, raise Bunkers and Strongholds. '
-          'First to ${Rules.targetPoints} points wins. Every ${Rules.eventEvery} rounds a Flood, '
-          'a Volcano or the Apocalypse tears the map apart.',
-          textAlign: wide ? TextAlign.start : TextAlign.center,
-          style: TextStyle(
-            fontSize: 17,
-            height: 1.5,
-            color: Look.parchment.withValues(alpha: 0.78),
-            shadows: const [Shadow(color: Colors.black, blurRadius: 10)],
+        const SizedBox(height: 18),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 470),
+          child: Text(
+            'Settle a hex island, trade with your rivals and race to ${Rules.targetPoints} points, '
+            'while Floods, Volcanoes and the Apocalypse tear the map apart.',
+            textAlign: textAlign,
+            style: _body.copyWith(fontSize: 17, shadows: const [Shadow(color: Colors.black, blurRadius: 10)]),
           ),
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 32),
         Wrap(
           spacing: 14,
           runSpacing: 12,
           alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             ForgeButton(
               key: const Key('playOnline'),
@@ -510,7 +526,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
             ),
             ForgeButton(
               key: const Key('soloBots'),
-              label: 'Solo vs bots',
+              label: 'Play vs bots',
               icon: Icons.smart_toy_rounded,
               metal: Metal.iron,
               big: true,
@@ -518,130 +534,85 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
             ),
           ],
         ),
-        const SizedBox(height: 24),
-        Wrap(
-          spacing: 26,
-          runSpacing: 10,
-          alignment: wide ? WrapAlignment.start : WrapAlignment.center,
-          children: [
-            _Stat(value: '${Rules.minPlayers}–${Rules.maxPlayers}', label: 'players'),
-            _Stat(value: '${Rules.targetPoints}', label: 'points to win'),
-            _Stat(value: '${dailyIsland.tiles.length}', label: 'hex tiles'),
-            const _Stat(value: '3', label: 'disasters'),
-          ],
-        ),
+        if (room.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextButton.icon(
+                key: const Key('rejoin'),
+                style: TextButton.styleFrom(
+                  foregroundColor: Look.ember,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: () => _online(OnlineGo.rejoin, room),
+                icon: const Icon(Icons.wifi_tethering_rounded, size: 18),
+                label: Text('Back to your online table  $room'),
+              ),
+              IconButton(
+                tooltip: 'Forget it',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() => Prefs.islesRoom.value = ''),
+                icon: const Icon(Icons.close_rounded, size: 16, color: Colors.white30),
+              ),
+            ],
+          ),
+        ],
       ],
     );
 
-    final island = _islandCard();
-    if (!wide) return Column(children: [text, const SizedBox(height: 28), island]);
+    final island = _island(wide);
+    if (!wide) return Column(children: [text, const SizedBox(height: 36), island]);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(flex: 11, child: text),
-        const SizedBox(width: 32),
-        Expanded(flex: 10, child: island),
+        Expanded(flex: 10, child: text),
+        const SizedBox(width: 40),
+        Expanded(flex: 11, child: island),
       ],
     );
   }
 
-  /// Today's island, drawn by the board itself: the rendered tiles, plaques and harbours,
-  /// with its weather moving over it.
-  Widget _islandCard() {
-    return Panel(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.today_rounded, size: 18, color: Look.bronze),
-              const SizedBox(width: 8),
-              const Expanded(child: Text("TODAY'S ISLAND", style: Look.label)),
-              Text('#$daily', style: const TextStyle(color: Colors.white38, fontSize: 12)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: RadialGradient(radius: 0.9, colors: [Color(0xFF1A2830), Look.deepSea]),
-              ),
-              child: AspectRatio(aspectRatio: 1.2, child: IslesBoard(game: dailyIsland, version: 0, preview: true)),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            alignment: WrapAlignment.center,
-            children: [
-              for (final t in Terrain.values)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (t.resource case final r?)
-                      ResourceIcon(r, size: 15)
-                    else
-                      Icon(Look.terrainIcon(t), size: 14, color: Look.terrain(t)),
-                    const SizedBox(width: 4),
-                    Text(t.label, style: const TextStyle(fontSize: 11, color: Colors.white60)),
-                  ],
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Solo matches are played on this island. Come back tomorrow for a new one.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white38, fontSize: 12),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _rejoinCard() {
-    final code = Prefs.islesRoom.value;
-    return Panel(
-      accent: Look.ember,
-      padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
-      child: Row(
-        children: [
-          const Icon(Icons.wifi_tethering_rounded, color: Look.ember),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(text: 'You have an online table waiting  '),
-                  TextSpan(
-                    text: code,
-                    style: const TextStyle(
-                      fontFamily: 'Cinzel',
-                      letterSpacing: 3,
-                      fontWeight: FontWeight.w700,
-                      color: Look.ember,
-                    ),
+  /// Today's island, drawn by the board itself, floating free over the sea with a soft
+  /// glow under it: no frame around it.
+  Widget _island(bool wide) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    radius: 0.62,
+                    colors: [Look.bronze.withValues(alpha: 0.10), Colors.transparent],
                   ),
-                ],
+                ),
               ),
             ),
+            AspectRatio(aspectRatio: 1.15, child: IslesBoard(game: dailyIsland, version: 0, preview: true)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text.rich(
+          TextSpan(
+            children: [
+              const TextSpan(
+                text: "Today's island  ",
+                style: TextStyle(fontFamily: 'Cinzel', color: Look.bronze, letterSpacing: 1),
+              ),
+              TextSpan(
+                text: '· solo games are played here, a new one every day',
+                style: TextStyle(color: Look.parchment.withValues(alpha: 0.45)),
+              ),
+            ],
           ),
-          TextButton.icon(
-            key: const Key('rejoin'),
-            onPressed: () => _online(OnlineGo.rejoin, code),
-            icon: const Icon(Icons.replay_rounded),
-            label: const Text('Back to it'),
-          ),
-          IconButton(
-            tooltip: 'Forget it',
-            onPressed: () => setState(() => Prefs.islesRoom.value = ''),
-            icon: const Icon(Icons.close_rounded, color: Colors.white38),
-          ),
-        ],
-      ),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 13),
+        ),
+      ],
     );
   }
 
@@ -653,42 +624,31 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       if (g.points(p) > g.points(lead)) lead = p;
     }
     final status = g.phase == Phase.setup ? 'Placing first buildings' : 'Round ${g.round}';
-    return Panel(
-      accent: Look.bronze,
-      padding: const EdgeInsets.all(18),
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        color: const Color(0xCC14110E),
+        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 40, offset: Offset(0, 14))],
+      ),
       child: Flex(
         direction: wide ? Axis.horizontal : Axis.vertical,
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: wide ? CrossAxisAlignment.center : CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFF221D18),
-                  border: Border.all(color: Look.bronze, width: 1.5),
-                ),
-                child: const Icon(Icons.hourglass_top_rounded, color: Look.bronze),
+              const Text(
+                'Your match',
+                style: TextStyle(fontFamily: 'Cinzel', fontSize: 13, letterSpacing: 1.5, color: Look.bronze),
               ),
-              const SizedBox(width: 14),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('MATCH IN PROGRESS', style: Look.label),
-                    Text(
-                      status,
-                      style: const TextStyle(fontFamily: 'Cinzel', fontSize: 20, fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-              ),
+              const SizedBox(height: 2),
+              Text(status, style: _heading.copyWith(fontSize: 22)),
             ],
           ),
-          SizedBox(width: wide ? 32 : 0, height: wide ? 0 : 16),
+          SizedBox(width: wide ? 40 : 0, height: wide ? 0 : 16),
           _ExpandIf(
             wide,
             child: Column(
@@ -699,8 +659,8 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(
                       children: [
-                        Sigil(p, g.players[p].name, size: 22),
-                        const SizedBox(width: 8),
+                        Sigil(p, g.players[p].name, size: 20),
+                        const SizedBox(width: 10),
                         SizedBox(
                           width: 110,
                           child: Row(
@@ -709,13 +669,16 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                                 child: Text(
                                   g.players[p].name,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontWeight: p == lead ? FontWeight.w800 : FontWeight.w500),
+                                  style: TextStyle(
+                                    fontWeight: p == lead ? FontWeight.w700 : FontWeight.w400,
+                                    color: Look.parchment.withValues(alpha: p == lead ? 1 : 0.75),
+                                  ),
                                 ),
                               ),
                               if (s.seats[p] == Seat.bot)
                                 const Padding(
                                   padding: EdgeInsets.only(left: 4),
-                                  child: Icon(Icons.smart_toy, size: 13, color: Colors.white38),
+                                  child: Icon(Icons.smart_toy, size: 13, color: Colors.white30),
                                 ),
                             ],
                           ),
@@ -724,20 +687,20 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(3),
                             child: LinearProgressIndicator(
-                              minHeight: 7,
+                              minHeight: 5,
                               value: (g.points(p) / Rules.targetPoints).clamp(0.0, 1.0),
                               color: Look.player(p),
-                              backgroundColor: Colors.white10,
+                              backgroundColor: Colors.white.withValues(alpha: 0.06),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         SizedBox(
-                          width: 44,
+                          width: 40,
                           child: Text(
                             '${g.points(p)}/${Rules.targetPoints}',
                             textAlign: TextAlign.end,
-                            style: const TextStyle(color: Colors.white60, fontSize: 12),
+                            style: const TextStyle(color: Colors.white54, fontSize: 12),
                           ),
                         ),
                       ],
@@ -746,7 +709,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
               ],
             ),
           ),
-          SizedBox(width: wide ? 28 : 0, height: wide ? 0 : 16),
+          SizedBox(width: wide ? 36 : 0, height: wide ? 0 : 16),
           Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -757,13 +720,12 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                 icon: Icons.play_arrow_rounded,
                 onTap: () => _open(TableScreen(config: s.config, seats: s.seats, actions: s.actions)),
               ),
-              const SizedBox(height: 8),
-              TextButton.icon(
+              const SizedBox(height: 4),
+              TextButton(
                 key: const Key('endSaved'),
-                style: TextButton.styleFrom(foregroundColor: const Color(0xFFE0806A)),
+                style: TextButton.styleFrom(foregroundColor: Colors.white38),
                 onPressed: _endSaved,
-                icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                label: const Text('End match'),
+                child: const Text('End match'),
               ),
             ],
           ),
@@ -773,85 +735,86 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
   }
 
   Widget _modes(bool wide) {
-    final cards = [
-      _ModeCard(
-        key: const Key('modeFriends'),
-        icon: Icons.vpn_key_rounded,
-        tag: 'ONLINE',
-        title: 'Friends room',
-        text: 'Make a private room and share the code, or join a friend\'s room with theirs.',
-        extra: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final friends = Column(
+      key: const Key('modeFriends'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Play with friends', style: _heading),
+        const SizedBox(height: 10),
+        const _Rule(width: 64),
+        const SizedBox(height: 8),
+        Text('Open a private room and send the code, or join a friend\'s room with theirs.', style: _body),
+        const SizedBox(height: 20),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const SizedBox(height: 14),
             ForgeButton(
               key: const Key('createRoom'),
               label: 'Create a room',
               icon: Icons.add_home_work_rounded,
               onTap: () => _online(OnlineGo.create),
             ),
-            const SizedBox(height: 12),
-            const Row(
-              children: [
-                Expanded(child: Divider(color: Colors.white12)),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10),
-                  child: Text('OR JOIN', style: TextStyle(fontSize: 11, letterSpacing: 2, color: Colors.white38)),
-                ),
-                Expanded(child: Divider(color: Colors.white12)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('landingCode'),
-              controller: roomCode,
-              textCapitalization: TextCapitalization.characters,
-              maxLength: 7,
-              onSubmitted: (_) => _joinRoom(),
-              style: const TextStyle(fontFamily: 'Cinzel', letterSpacing: 5, fontWeight: FontWeight.w700),
-              decoration: InputDecoration(
-                isDense: true,
-                counterText: '',
-                hintText: 'ROOM CODE',
-                hintStyle: const TextStyle(letterSpacing: 3, color: Colors.white24),
-                filled: true,
-                fillColor: Colors.black38,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: Look.bronze.withValues(alpha: 0.35)),
-                ),
-                suffixIcon: IconButton(
-                  key: const Key('joinRoom'),
-                  tooltip: 'Join',
-                  onPressed: _joinRoom,
-                  icon: const Icon(Icons.arrow_forward_rounded, color: Look.bronze),
+            SizedBox(
+              width: 210,
+              child: TextField(
+                key: const Key('landingCode'),
+                controller: roomCode,
+                textCapitalization: TextCapitalization.characters,
+                maxLength: 7,
+                onSubmitted: (_) => _joinRoom(),
+                style: const TextStyle(fontFamily: 'Cinzel', letterSpacing: 4, fontWeight: FontWeight.w700),
+                decoration: InputDecoration(
+                  isDense: true,
+                  counterText: '',
+                  hintText: 'Room code',
+                  hintStyle: TextStyle(letterSpacing: 1, color: Look.parchment.withValues(alpha: 0.3)),
+                  filled: true,
+                  fillColor: Colors.white.withValues(alpha: 0.04),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: Look.bronze.withValues(alpha: 0.6)),
+                  ),
+                  suffixIcon: IconButton(
+                    key: const Key('joinRoom'),
+                    tooltip: 'Join',
+                    onPressed: _joinRoom,
+                    icon: const Icon(Icons.arrow_forward_rounded, color: Look.bronze),
+                  ),
                 ),
               ),
             ),
           ],
         ),
-      ),
-      _ModeCard(
-        key: const Key('modePass'),
-        icon: Icons.groups_rounded,
-        tag: 'ONE DEVICE',
-        title: 'Pass & play',
-        text: '3 or 4 seats around one screen. Mix people and bots, pick any island number.',
-        action: 'Set the table',
-        onTap: _passAndPlaySheet,
-      ),
-    ];
-    if (!wide) {
-      return Column(
-        children: [for (final c in cards) Padding(padding: const EdgeInsets.only(bottom: 14), child: c)],
-      );
-    }
+      ],
+    );
+    final pass = Column(
+      key: const Key('modePass'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Pass & play', style: _heading),
+        const SizedBox(height: 10),
+        const _Rule(width: 64),
+        const SizedBox(height: 8),
+        Text('Three or four seats around one screen. Mix people and bots, and pick any island.', style: _body),
+        const SizedBox(height: 20),
+        ForgeButton(label: 'Set the table', icon: Icons.groups_rounded, metal: Metal.iron, onTap: _passAndPlaySheet),
+      ],
+    );
+    if (!wide) return Column(children: [friends, const SizedBox(height: 44), pass]);
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < cards.length; i++) ...[if (i > 0) const SizedBox(width: 16), Expanded(child: cards[i])],
+          Expanded(child: friends),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 48),
+            child: VerticalDivider(width: 1, color: Look.bronze.withValues(alpha: 0.18)),
+          ),
+          Expanded(child: pass),
         ],
       ),
     );
@@ -859,85 +822,113 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
 
   Widget _features(bool wide) {
     final items = [
-      _Feature(
-        icon: Icons.castle_rounded,
-        color: Look.bronze,
-        title: 'Build to ${Rules.targetPoints}',
-        text:
-            'Tunnels link your corners. Bunkers score ${Rules.bunkerPoints}, Strongholds score ${Rules.strongholdPoints} and produce double.',
+      (
+        Icons.castle_rounded,
+        'Build to ${Rules.targetPoints}',
+        'Tunnels link your corners. Bunkers score ${Rules.bunkerPoints}, Strongholds score '
+            '${Rules.strongholdPoints} and produce double.',
       ),
-      _Feature(
-        icon: Icons.flood_rounded,
-        color: Look.event(EventKind.flood),
-        title: 'Floods & Volcanoes',
-        text:
-            'A disaster every ${Rules.eventEvery} rounds, warned one round early. Each one makes some resources boom and others crash.',
+      (
+        Icons.volcano_rounded,
+        'Floods & Volcanoes',
+        'A disaster every ${Rules.eventEvery} rounds, warned a round early. Some resources boom, others crash.',
       ),
-      _Feature(
-        icon: Icons.dangerous_rounded,
-        color: Look.event(EventKind.apocalypse),
-        title: 'The Apocalypse',
-        text: 'Grows likelier with every disaster. When it hits, every Stronghold drops to a Bunker.',
+      (
+        Icons.dangerous_rounded,
+        'The Apocalypse',
+        'Grows likelier with every disaster. When it hits, every Stronghold falls to a Bunker.',
       ),
-      _Feature(
-        icon: Icons.casino_rounded,
-        color: Look.ember,
-        title: 'Roll a 7: the totem',
-        text:
-            'Move the totem anywhere and steal ${Rules.totemSteal} from a rival there. The next disaster hits its tile too.',
+      (
+        Icons.casino_rounded,
+        'Roll a 7',
+        'Move the totem and steal ${Rules.totemSteal} from a rival there. The next disaster hits its tile too.',
       ),
-      _Feature(
-        icon: Icons.anchor_rounded,
-        color: Look.resource(Resource.fish),
-        title: 'Harbours & trade',
-        text:
-            'Bank at ${Rules.bankRate}:1, harbours at ${Rules.harbourRate}:1 or ${Rules.specialHarbourRate}:1, or deal with rivals.',
+      (
+        Icons.anchor_rounded,
+        'Harbours & trade',
+        'Bank at ${Rules.bankRate}:1, harbours at ${Rules.harbourRate}:1 or ${Rules.specialHarbourRate}:1, '
+            'or strike a deal with a rival.',
       ),
-      _Feature(
-        icon: Icons.explore_rounded,
-        color: Look.resource(Resource.wood),
-        title: 'Expeditions',
-        text: 'Each Stronghold sends one Expedition a turn to a tile next to it and brings back loot.',
+      (
+        Icons.explore_rounded,
+        'Expeditions',
+        'Each Stronghold sends one Expedition a turn to a tile beside it and brings back loot.',
       ),
     ];
     final columns = wide ? 3 : 1;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final w = (box.maxWidth - 14 * (columns - 1)) / columns;
-        return Wrap(
-          spacing: 14,
-          runSpacing: 14,
-          children: [for (final f in items) SizedBox(width: w, child: f)],
-        );
-      },
+    return Column(
+      crossAxisAlignment: wide ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      children: [
+        Text('How the island fights back', style: _heading, textAlign: wide ? TextAlign.start : TextAlign.center),
+        const SizedBox(height: 10),
+        const _Rule(width: 64),
+        const SizedBox(height: 32),
+        LayoutBuilder(
+          builder: (context, box) {
+            final gap = wide ? 40.0 : 0.0;
+            final w = (box.maxWidth - gap * (columns - 1)) / columns;
+            return Wrap(
+              spacing: gap,
+              runSpacing: 32,
+              children: [
+                for (final (icon, title, text) in items)
+                  SizedBox(
+                    width: w,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _Seal(icon),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  fontFamily: 'Cinzel',
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15.5,
+                                  color: Look.parchment,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(text, style: _body.copyWith(fontSize: 14.5)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 
   Widget _footer() {
     return Column(
       children: [
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          runSpacing: 8,
+        Divider(color: Look.bronze.withValues(alpha: 0.12), height: 1),
+        const SizedBox(height: 20),
+        Row(
           children: [
-            for (final r in Resource.values)
-              Chip(
-                avatar: ResourceIcon(r, size: 18),
-                label: Text(r.label),
-                backgroundColor: Colors.black45,
-                side: BorderSide(color: Look.bronze.withValues(alpha: 0.3)),
+            Expanded(
+              child: Text(
+                'Stormbound Isles · early build',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Look.parchment.withValues(alpha: 0.3), fontSize: 12),
               ),
+            ),
+            TextButton(
+              onPressed: () => showRulesSheet(context),
+              style: TextButton.styleFrom(foregroundColor: Look.bronze),
+              child: const Text('Full rules'),
+            ),
           ],
         ),
-        const SizedBox(height: 18),
-        TextButton.icon(
-          onPressed: () => showRulesSheet(context),
-          icon: const Icon(Icons.menu_book_rounded),
-          label: const Text('Read the full rules'),
-        ),
-        const SizedBox(height: 4),
-        const Text('Stormbound Isles · early build', style: TextStyle(color: Colors.white24, fontSize: 12)),
       ],
     );
   }
@@ -959,297 +950,110 @@ class _ExpandIf extends StatelessWidget {
 
 // ---- Pieces --------------------------------------------------------------------------------
 
-/// One way to play: a stone card that lifts and warms its bronze edge on hover.
-class _ModeCard extends StatefulWidget {
-  const _ModeCard({
-    super.key,
-    required this.icon,
-    required this.tag,
-    required this.title,
-    required this.text,
-    this.action,
-    this.onTap,
-    this.extra,
-  });
-
-  final IconData icon;
-  final String tag, title, text;
-  final String? action;
-  final VoidCallback? onTap;
-  final Widget? extra;
+/// A short bronze rule that thins out at both ends, like an engraved line.
+class _Rule extends StatelessWidget {
+  const _Rule({this.width = 64, this.flip = false});
+  final double width;
+  final bool flip;
 
   @override
-  State<_ModeCard> createState() => _ModeCardState();
-}
-
-class _ModeCardState extends State<_ModeCard> {
-  bool hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      onEnter: (_) => setState(() => hover = true),
-      onExit: (_) => setState(() => hover = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-        transform: Matrix4.translationValues(0, hover ? -5 : 0, 0),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xEE1E1813), Color(0xF2110D0A)],
-          ),
-          border: Border.all(
-            color: Look.bronze.withValues(alpha: hover ? 0.85 : 0.4),
-            width: hover ? 1.5 : 1,
-          ),
-          boxShadow: [
-            const BoxShadow(color: Colors.black87, blurRadius: 30, offset: Offset(0, 10)),
-            BoxShadow(color: Look.ember.withValues(alpha: hover ? 0.18 : 0), blurRadius: 36),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: widget.onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(11),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0xFF221D18),
-                          border: Border.all(color: Look.bronze, width: 1.5),
-                        ),
-                        child: Icon(widget.icon, color: Look.bronze, size: 26),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.all(color: Look.bronze.withValues(alpha: 0.5)),
-                        ),
-                        child: Text(
-                          widget.tag,
-                          style: const TextStyle(
-                            fontFamily: 'Cinzel',
-                            fontSize: 10,
-                            letterSpacing: 2,
-                            color: Look.bronze,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    widget.title,
-                    style: const TextStyle(
-                      fontFamily: 'Cinzel',
-                      fontSize: 23,
-                      fontWeight: FontWeight.w700,
-                      color: Look.parchment,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(widget.text, style: const TextStyle(color: Colors.white60, height: 1.45)),
-                  ?widget.extra,
-                  if (widget.action != null) ...[
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Text(
-                          widget.action!,
-                          style: const TextStyle(fontFamily: 'Cinzel', color: Look.bronze, fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(width: 6),
-                        AnimatedSlide(
-                          offset: Offset(hover ? 0.3 : 0, 0),
-                          duration: const Duration(milliseconds: 200),
-                          child: const Icon(Icons.arrow_forward_rounded, size: 18, color: Look.bronze),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Container(
+    width: width,
+    height: 1.4,
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        colors: flip
+            ? [Look.bronze.withValues(alpha: 0), Look.bronze]
+            : [Look.bronze, Look.bronze.withValues(alpha: 0)],
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _Feature extends StatelessWidget {
-  const _Feature({required this.icon, required this.color, required this.title, required this.text});
-
-  final IconData icon;
-  final Color color;
-  final String title, text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Panel(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            icon,
-            color: color,
-            size: 28,
-            shadows: const [Shadow(color: Colors.black, blurRadius: 8)],
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: 'Cinzel',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
-                    color: Look.parchment,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(text, style: const TextStyle(color: Colors.white60, height: 1.4, fontSize: 13)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label});
-
-  final String value, label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontFamily: 'Cinzel',
-            fontSize: 26,
-            fontWeight: FontWeight.w700,
-            color: Look.bronze,
-            shadows: [Shadow(color: Colors.black, blurRadius: 10)],
-          ),
-        ),
-        Text(label.toUpperCase(), style: const TextStyle(fontSize: 10, letterSpacing: 1.5, color: Colors.white54)),
-      ],
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill({required this.icon, required this.text, required this.onTap});
-
-  final IconData icon;
+/// Small Cinzel words between two engraved rules and lozenges: ⟡ text ⟡.
+class _Flourish extends StatelessWidget {
+  const _Flourish({required this.text});
   final String text;
-  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.black45,
-      shape: StadiumBorder(side: BorderSide(color: Look.bronze.withValues(alpha: 0.55))),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 16, color: Look.bronze),
-              const SizedBox(width: 6),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 120),
-                child: Text(
-                  text,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600, color: Look.parchment),
-                ),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const _Rule(width: 28, flip: true),
+      const SizedBox(width: 8),
+      const _Lozenge(),
+      const SizedBox(width: 10),
+      Flexible(
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontFamily: 'Cinzel', fontSize: 13.5, letterSpacing: 1.6, color: Look.bronze),
         ),
       ),
-    );
-  }
+      const SizedBox(width: 10),
+      const _Lozenge(),
+      const SizedBox(width: 8),
+      const _Rule(width: 28),
+    ],
+  );
 }
 
-/// A small banner over the headline, its signal fire flickering.
-class _Beacon extends StatelessWidget {
-  const _Beacon({required this.animation});
-
-  final Animation<double> animation;
+class _Lozenge extends StatelessWidget {
+  const _Lozenge({this.size = 6});
+  final double size;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+  Widget build(BuildContext context) => Transform.rotate(
+    angle: math.pi / 4,
+    child: Container(
+      width: size,
+      height: size,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(4),
-        color: Colors.black54,
-        border: Border.all(color: Look.bronze.withValues(alpha: 0.4)),
+        color: Look.bronze,
+        boxShadow: [BoxShadow(color: Look.bronze.withValues(alpha: 0.5), blurRadius: 6)],
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedBuilder(
-            animation: animation,
-            builder: (context, _) {
-              final v = animation.value * math.pi * 2;
-              final flicker = 0.55 + 0.25 * math.sin(v * 9) + 0.2 * math.sin(v * 23);
-              return Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Look.ember,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Look.ember.withValues(alpha: flicker),
-                      blurRadius: 4 + 8 * flicker,
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          const SizedBox(width: 8),
-          const Flexible(
-            child: Text(
-              'ONLINE · PASS & PLAY · SOLO',
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontFamily: 'Cinzel', fontSize: 11, letterSpacing: 2, color: Look.parchment),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    ),
+  );
+}
+
+/// A centred divider between sections: rule, three lozenges, rule.
+class _Ornament extends StatelessWidget {
+  const _Ornament();
+
+  @override
+  Widget build(BuildContext context) => const Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      _Rule(width: 120, flip: true),
+      SizedBox(width: 12),
+      _Lozenge(size: 4),
+      SizedBox(width: 8),
+      _Lozenge(size: 8),
+      SizedBox(width: 8),
+      _Lozenge(size: 4),
+      SizedBox(width: 12),
+      _Rule(width: 120),
+    ],
+  );
+}
+
+/// An icon pressed into a round bronze seal.
+class _Seal extends StatelessWidget {
+  const _Seal(this.icon);
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40,
+    height: 40,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      gradient: const RadialGradient(colors: [Color(0xFF2A2119), Color(0xFF15110D)]),
+      border: Border.all(color: Look.bronze.withValues(alpha: 0.55), width: 1.2),
+      boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 3))],
+    ),
+    child: Icon(icon, size: 19, color: Look.bronze),
+  );
 }
 
 /// The game's crest: a wave in a bronze ring, lit from below as if by a lantern.
