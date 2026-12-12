@@ -67,7 +67,8 @@ class _Rules extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         p(
-          'First to ${Rules.targetPoints} points wins. A Bunker is worth ${Rules.bunkerPoints}, a Stronghold ${Rules.strongholdPoints}.',
+          'First to ${Rules.targetPoints} points wins, on your own turn. A Bunker is worth ${Rules.bunkerPoints}, '
+          'a Stronghold ${Rules.strongholdPoints}, each award ${Rules.awardPoints}, and each Ancient Relic 1.',
         ),
         p(
           'Setup: everyone places 2 Bunkers, each with a Tunnel, going round and then back. '
@@ -87,6 +88,38 @@ class _Rules extends StatelessWidget {
         cost(BuildKind.tunnel, 'Connects to your buildings or Tunnels'),
         cost(BuildKind.bunker, 'On a corner by your Tunnel, no building next to it'),
         cost(BuildKind.stronghold, 'Upgrades one of your Bunkers'),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              const Icon(Icons.auto_stories, size: 18),
+              const SizedBox(width: 8),
+              const SizedBox(
+                width: 92,
+                child: Text('Lore card', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              BagChips(Rules.cardCost, size: 15),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text('The top card of the lore deck', style: TextStyle(color: Colors.white60, fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text('Lore cards', style: h),
+        p(
+          'Buy them like Catan\'s development cards. Play at most one a turn, and never on the turn you bought it. '
+          'A Totem Call may be played before you roll.',
+        ),
+        for (final c in DevCard.values) p('${c.label} (${c.count} in the deck): ${c.text}'),
+        const SizedBox(height: 8),
+        const Text('Awards', style: h),
+        for (final a in Award.values) p('${a.label}, ${Rules.awardPoints} points: ${a.text}.'),
+        p(
+          'A rival\'s building on a corner cuts a line of Tunnels. Whoever holds an award keeps it on a tie; '
+          'someone must do strictly better to take it.',
+        ),
         const SizedBox(height: 8),
         const Text('Expeditions', style: h),
         p(
@@ -136,7 +169,7 @@ class _Rules extends StatelessWidget {
         p(
           'Instead of a disaster, the Apocalypse can come. It is never first, grows likelier with every disaster '
           'without one (+${Rules.apocalypseStep}% each, up to ${Rules.apocalypseCap}%), and has only a ${Rules.apocalypseAgain}% chance to come twice in a row. When it strikes, every Stronghold drops to a Bunker '
-          'and every other Bunker is destroyed, except Homes. Tunnels stay.',
+          'and every other Bunker is destroyed, except Homes and buildings guarded by a Storm Ward. Tunnels stay.',
         ),
       ],
     );

@@ -58,7 +58,7 @@ class BoardSnapshot {
     if (g.dice case (final a, final b) when newRoll) {
       cues.add(('isles_dice', 0));
       if (a + b == 7) {
-        cues.add(('isles_seven', 0.6));
+        cues.add(('isles_seven', 1.1));
       } else if (g.tiles.values.any(
         (t) =>
             t.number == a + b &&
@@ -66,7 +66,7 @@ class BoardSnapshot {
             t.multiplier(g.round) > 0 &&
             t.hex.corners.any(g.buildings.containsKey),
       )) {
-        cues.add(('isles_harvest', 0.7));
+        cues.add(('isles_harvest', 1.2));
       }
     }
     final struck = {
@@ -120,7 +120,7 @@ class BoardSnapshot {
               if (g.buildings[v] case final b?)
                 if ((b.stronghold ? 2 : 1) * m > 0) (v, b.owner, (b.stronghold ? 2 : 1) * m),
           ];
-          fx.add(HarvestFx(now + 0.35 + i * 0.12, t.hex, r, gains, m));
+          fx.add(HarvestFx(now + 0.9 + i * 0.3, t.hex, r, gains, m));
           i++;
         }
       }
@@ -169,8 +169,8 @@ double _bump(double t, double fadeIn, double fadeOut) =>
 
 /// A new building or tunnel: a ring of its owner's colour and a puff of dust.
 class BuildFx extends Fx {
-  BuildFx.corner(double start, Vertex this.vertex, this.colour, {this.big = false}) : edge = null, super(start, 1.1);
-  BuildFx.side(double start, Edge this.edge, this.colour) : vertex = null, big = false, super(start, 0.9);
+  BuildFx.corner(double start, Vertex this.vertex, this.colour, {this.big = false}) : edge = null, super(start, 1.7);
+  BuildFx.side(double start, Edge this.edge, this.colour) : vertex = null, big = false, super(start, 1.4);
 
   final Vertex? vertex;
   final Edge? edge;
@@ -234,7 +234,7 @@ class BuildFx extends Fx {
 
 /// A tile producing on a roll: its plaque flares and each building's share rises from it.
 class HarvestFx extends Fx {
-  HarvestFx(double start, this.hex, this.resource, this.gains, this.multiplier) : super(start, 2.1);
+  HarvestFx(double start, this.hex, this.resource, this.gains, this.multiplier) : super(start, 3.2);
 
   final Hex hex;
   final Resource resource;
@@ -356,7 +356,7 @@ void _token(
 
 /// The totem leaping to its new tile, trailing spirit-light.
 class TotemFx extends Fx {
-  TotemFx(double start, this.from, this.to) : super(start, 1.3);
+  TotemFx(double start, this.from, this.to) : super(start, 2.0);
   final Hex? from;
   final Hex to;
 

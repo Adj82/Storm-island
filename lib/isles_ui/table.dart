@@ -15,7 +15,7 @@ import '../online/room_session.dart';
 enum Seat { human, bot, remote }
 
 /// What a tap on the board does.
-enum Tool { none, tunnel, bunker, stronghold, expedition }
+enum Tool { none, tunnel, bunker, stronghold, expedition, ward }
 
 class TableState {
   const TableState({required this.version, this.tool = Tool.none, this.message});
@@ -219,9 +219,21 @@ class TableCubit extends Cubit<TableState> {
   void _afterChange() {
     onSave?.call(game.isOver ? '' : SavedTable(game.config, seats, game.history).encode());
     _botTimer?.cancel();
-    if (!game.isOver && isBot(game.actor)) _botTimer = Timer(botDelay, _botMove);
+    if (!game.isOver && isBot(game.actor)) _botTimer = Timer(pauseAfter(game.history.lastOrNull), _botMove);
     _emit();
   }
+
+  /// How long a bot waits after [last] before its next move, so people can follow the play:
+  /// longest after a roll (the dice tumble, then the harvest flies to each player).
+  Duration pauseAfter(Action? last) =>
+      botDelay *
+      switch (last) {
+        Roll() => 4.2,
+        PlaceTotem() || PlayCard() || BuyCard() => 2.6,
+        BuildTunnel() || BuildBunker() || BuildStronghold() || Expedition() || BankTrade() => 2.2,
+        EndTurn() || PlaceTunnel() => 1.8,
+        _ => 1.5,
+      };
 
   void _botMove() {
     if (isClosed || game.isOver || !isBot(game.actor)) return;

@@ -365,7 +365,13 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
-  late final session = RoomSession(widget.service, widget.code, tick: widget.tick);
+  late final session = RoomSession(
+    widget.service,
+    widget.code,
+    tick: widget.tick,
+    botDelay: const Duration(milliseconds: 1400),
+    afterRoll: const Duration(milliseconds: 3000),
+  );
   late final Timer _clock = Timer.periodic(const Duration(seconds: 1), (_) {
     if (mounted && session.room?.status == RoomStatus.lobby) setState(() {});
   });

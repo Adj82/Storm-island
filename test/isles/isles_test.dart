@@ -525,6 +525,188 @@ void main() {
     });
   });
 
+  group('lore cards and awards', () {
+    /// A game after setup where the current player has rolled, with an empty hand.
+    (Game, int) rolled() {
+      final g = afterSetup(seed: 5);
+      final p = g.current;
+      g.apply(Roll(p));
+      if (g.placingTotem) g.apply(Bot(p).decide(g));
+      final hand = g.players[p].hand;
+      hand.subtract(hand.copy());
+      return (g, p);
+    }
+
+    test('costs follow Catan: settlement 4 different, city 3 stone + 2 wheat, card stone + fish + wheat', () {
+      expect(Rules.cost(BuildKind.tunnel).toJson(), {'wood': 1, 'clay': 1});
+      expect(Rules.cost(BuildKind.bunker).toJson(), {'wheat': 1, 'wood': 1, 'fish': 1, 'clay': 1});
+      expect(Rules.cost(BuildKind.stronghold).toJson(), {'wheat': 2, 'stone': 3});
+      expect(Rules.cardCost.toJson(), {'wheat': 1, 'stone': 1, 'fish': 1});
+    });
+
+    test('the deck: 24 cards, more Storm Wards than Totem Calls, shuffled by the seed', () {
+      final g = newGame();
+      expect(g.deck, hasLength(24));
+      expect(
+        g.deck.where((c) => c == DevCard.ward).length,
+        greaterThan(g.deck.where((c) => c == DevCard.totem).length),
+      );
+      expect(newGame().deck, g.deck);
+      expect(newGame(seed: 2).deck, isNot(g.deck));
+    });
+
+    test('buying draws the top card; it cannot be played the same turn; one card a turn', () {
+      final (g, p) = rolled();
+      final me = g.players[p];
+      expect(g.validate(BuyCard(p)), contains('need'));
+      g.deck
+        ..add(DevCard.bounty)
+        ..add(DevCard.bounty);
+      me.hand.add(Rules.cardCost);
+      g.apply(BuyCard(p));
+      expect(me.cards, [DevCard.bounty]);
+      expect(me.hand.isEmpty, isTrue);
+      expect(g.validate(PlayCard(p, DevCard.bounty, picks: [Resource.wood, Resource.clay])), contains('next turn'));
+      g.apply(EndTurn(p));
+      playToRound(g, g.round + 1);
+      while (g.current != p) {
+        g.apply(Roll(g.current));
+        if (g.placingTotem) g.apply(Bot(g.current).decide(g));
+        g.apply(EndTurn(g.current));
+      }
+      g.apply(Roll(p));
+      if (g.placingTotem) g.apply(Bot(p).decide(g));
+      final before = me.hand.copy();
+      expect(g.validate(PlayCard(p, DevCard.bounty, picks: [Resource.wood])), contains('Pick 2'));
+      g.apply(PlayCard(p, DevCard.bounty, picks: [Resource.wood, Resource.clay]));
+      expect(me.hand[Resource.wood], before[Resource.wood] + 1);
+      expect(me.hand[Resource.clay], before[Resource.clay] + 1);
+      me.cards.add(DevCard.tribute);
+      expect(g.validate(PlayCard(p, DevCard.tribute, picks: [Resource.wood])), contains('one lore card'));
+    });
+
+    test('a Totem Call can be played before rolling and moves the totem', () {
+      final g = afterSetup(seed: 5);
+      final p = g.current;
+      g.players[p].cards.add(DevCard.totem);
+      g.apply(PlayCard(p, DevCard.totem));
+      expect(g.placingTotem, isTrue);
+      expect(g.validate(Roll(p)), contains('totem'));
+      g.apply(Bot(p).decide(g));
+      expect(g.placingTotem, isFalse);
+      expect(g.rolled, isFalse);
+      expect(g.validate(Roll(p)), isNull);
+      expect(g.players[p].played[DevCard.totem], 1);
+    });
+
+    test('a Tribute takes all of one resource from every rival; Sappers dig 2 free Tunnels', () {
+      final (g, p) = rolled();
+      for (var i = 0; i < g.playerCount; i++) {
+        if (i != p) g.players[i].hand[Resource.fish] = 2;
+      }
+      g.players[p].cards.addAll([DevCard.tribute, DevCard.sappers]);
+      g.apply(PlayCard(p, DevCard.tribute, picks: [Resource.fish]));
+      expect(g.players[p].hand[Resource.fish], 2 * (g.playerCount - 1));
+      for (var i = 0; i < g.playerCount; i++) {
+        if (i != p) expect(g.players[i].hand[Resource.fish], 0);
+      }
+      g.cardPlayed = false; // as on a later turn
+      g.apply(PlayCard(p, DevCard.sappers));
+      expect(g.freeTunnels, 2);
+      g.apply(BuildTunnel(p, g.tunnelSpots(p).first));
+      g.apply(BuildTunnel(p, g.tunnelSpots(p).first));
+      expect(g.freeTunnels, 0);
+      expect(g.validate(BuildTunnel(p, g.tunnelSpots(p).first)), contains('need'));
+    });
+
+    test('a Storm Ward keeps one building whole through the Apocalypse, once', () {
+      final g = afterSetup();
+      playToRound(g, 4);
+      g.apply(Roll(0));
+      if (g.placingTotem) g.apply(Bot(0).decide(g));
+      final second = g.buildings.entries.firstWhere((e) => e.value.owner == 0 && !e.value.home).key;
+      final home = g.buildings.entries.firstWhere((e) => e.value.owner == 0 && e.value.home).key;
+      g.buildings[second]!.stronghold = true;
+      g.players[0].cards.addAll([DevCard.ward, DevCard.ward]);
+      expect(g.validate(PlayCard(0, DevCard.ward, at: home)), contains('Home'));
+      g.apply(PlayCard(0, DevCard.ward, at: second));
+      expect(g.buildings[second]!.warded, isTrue);
+      expect(g.players[0].cards, [DevCard.ward]);
+      g.apply(EndTurn(0));
+      g.next = const Announcement(EventKind.apocalypse, 5);
+      playToRound(g, 5);
+      expect(g.hadApocalypse, isTrue);
+      expect(g.buildings[second]?.stronghold, isTrue, reason: 'the guarded Stronghold stands as it was');
+      expect(g.buildings[second]!.warded, isFalse, reason: 'the Ward is spent');
+      expect(g.log.any((l) => l.contains('guarded building')), isTrue);
+    });
+
+    test('the Great Tunnel: 5 in a line, a rival building cuts it, the holder keeps a tie', () {
+      final g = afterSetup(players: 3);
+      final p = g.current;
+      g.tunnels.clear();
+      // A straight walk of 6 tunnels around the centre tile.
+      final ring = Hex.origin.sides;
+      final path = [for (final v in Hex.origin.corners) v];
+      expect(path, hasLength(6));
+      g.buildings.removeWhere((v, b) => path.contains(v) || ring.any((e) => e.ends.contains(v)));
+      for (var i = 0; i < 5; i++) {
+        final e = path[i].edges.firstWhere((e) => e.ends.contains(path[i + 1]));
+        g.tunnels[e] = p;
+      }
+      expect(g.longestTunnel(p), 5);
+      g.apply(Roll(p));
+      if (g.placingTotem) g.apply(Bot(p).decide(g));
+      expect(g.awards[Award.tunnel], p);
+      expect(g.publicPoints(p), g.bunkers(p) + 2 * g.strongholds(p) + Rules.awardPoints);
+      // A rival building in the middle cuts the line into 2 and 3.
+      g.buildings[path[2]] = Building((p + 1) % 3, home: false);
+      expect(g.longestTunnel(p), 3);
+      g.apply(EndTurn(p));
+      expect(g.awards[Award.tunnel], isNull);
+    });
+
+    test('the Island Warden: 3 Totem Calls and Storm Wards played', () {
+      final g = afterSetup(players: 3);
+      final p = g.current;
+      g.players[p].played[DevCard.totem] = 2;
+      g.players[p].played[DevCard.ward] = 1;
+      g.apply(Roll(p));
+      if (g.placingTotem) g.apply(Bot(p).decide(g));
+      expect(g.awards[Award.warden], p);
+      final q = (p + 1) % 3;
+      g.players[q].played[DevCard.totem] = 3;
+      g.apply(EndTurn(p));
+      expect(g.awards[Award.warden], p, reason: 'a tie leaves it with the holder');
+      g.players[q].played[DevCard.ward] = 1;
+      g.apply(Roll(q));
+      expect(g.awards[Award.warden], q);
+    });
+
+    test('hidden Relics count towards the win', () {
+      final (g, p) = rolled();
+      final me = g.players[p];
+      me.cards.addAll(List.filled(Rules.targetPoints - g.points(p) - 1, DevCard.relic));
+      expect(g.isOver, isFalse);
+      g.deck.add(DevCard.relic);
+      me.hand.add(Rules.cardCost);
+      g.apply(BuyCard(p));
+      expect(g.winner, p);
+      expect(g.validate(PlayCard(p, DevCard.relic)), isNotNull);
+    });
+
+    test('lore cards survive JSON', () {
+      for (final a in [
+        BuyCard(1),
+        PlayCard(2, DevCard.bounty, picks: const [Resource.wood, Resource.fish]),
+        PlayCard(0, DevCard.ward, at: Hex.origin.corners.first),
+        PlayCard(3, DevCard.totem),
+      ]) {
+        expect(Action.fromJson(jsonDecode(jsonEncode(a.toJson())) as Map<String, dynamic>).toJson(), a.toJson());
+      }
+    });
+  });
+
   group('whole games', () {
     for (final players in [3, 4]) {
       test('$players bots finish games, and a replay of the actions gives the same game', () {

@@ -79,7 +79,7 @@ void main() {
     expect(g.actor, 1);
     expect(await tester.runAsync(() async => device('ben').play(code, Bot(1).decide(g))), isNull);
     await settle(tester);
-    expect(find.text('Ben is placing'), findsOneWidget);
+    expect(find.text('Ben is playing…'), findsOneWidget);
 
     // Leaving asks first, then a bot takes the seat.
     await tester.tap(find.byTooltip('Leave the match'));

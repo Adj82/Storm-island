@@ -16,9 +16,19 @@ class Bot {
     if (g.phase == Phase.setup) return _setup(g);
     final o = g.offer;
     if (o != null && o.to == seat) return AnswerOffer(seat, accept: _wants(g, o));
-    if (!g.rolled) return Roll(seat);
     if (g.placingTotem) return _totem(g);
-    final hand = g.players[seat].hand;
+    final me = g.players[seat];
+    // A Totem Call before rolling: the lore counts towards the Island Warden.
+    if (!g.rolled && !g.cardPlayed && me.playable(DevCard.totem) > 0) return PlayCard(seat, DevCard.totem);
+    if (!g.rolled) return Roll(seat);
+    final hand = me.hand;
+    final card = _card(g);
+    if (card != null) return card;
+    // Free Tunnels from Sappers.
+    if (g.freeTunnels > 0) {
+      final e = _bestTunnel(g, g.tunnelSpots(seat)) ?? (g.tunnelSpots(seat).isEmpty ? null : g.tunnelSpots(seat).first);
+      if (e != null) return BuildTunnel(seat, e);
+    }
 
     // Expeditions: one free resource from each Stronghold.
     for (final MapEntry(key: v, value: b) in g.buildings.entries) {
@@ -63,6 +73,10 @@ class Bot {
       final e = _bestTunnel(g, g.tunnelSpots(seat));
       if (e != null) return BuildTunnel(seat, e);
     }
+    // A lore card when there is nothing better to build.
+    if (g.deck.isNotEmpty && hand.covers(Rules.cardCost) && _target(g) != BuildKind.stronghold) {
+      return BuyCard(seat);
+    }
     // Bank trade when it brings the next build closer.
     final target = _target(g);
     if (target != null) {
@@ -81,6 +95,57 @@ class Bot {
       }
     }
     return EndTurn(seat);
+  }
+
+  // ---- Lore cards ---------------------------------------------------------------------------
+
+  /// A lore card worth playing now, if any.
+  PlayCard? _card(Game g) {
+    if (g.cardPlayed) return null;
+    final me = g.players[seat];
+    bool can(DevCard c) => me.playable(c) > 0;
+    // Guard the best building when the Apocalypse is coming.
+    if (can(DevCard.ward) && g.next?.kind == EventKind.apocalypse) {
+      final mine = [
+        for (final e in g.buildings.entries)
+          if (e.value.owner == seat && !e.value.home && !e.value.warded) e.key,
+      ];
+      if (mine.isNotEmpty) {
+        double worth(Vertex v) => (g.buildings[v]!.stronghold ? 100 : 0) + _value(g, v);
+        mine.sort((x, y) => worth(y).compareTo(worth(x)));
+        return PlayCard(seat, DevCard.ward, at: mine.first);
+      }
+    }
+    if (can(DevCard.sappers) && g.bunkerSpots(seat).isEmpty && g.validate(PlayCard(seat, DevCard.sappers)) == null) {
+      return PlayCard(seat, DevCard.sappers);
+    }
+    final need = _need(g);
+    if (can(DevCard.bounty) && need.total > 0) {
+      final picks = <Resource>[
+        for (final r in Resource.values)
+          for (var i = 0; i < need[r]; i++) r,
+      ];
+      while (picks.length < Rules.bountyTake) {
+        picks.add(picks.isEmpty ? Resource.stone : picks.first);
+      }
+      return PlayCard(seat, DevCard.bounty, picks: picks.take(Rules.bountyTake).toList());
+    }
+    if (can(DevCard.tribute)) {
+      Resource? best;
+      var most = 2;
+      for (final r in Resource.values) {
+        var n = 0;
+        for (var i = 0; i < g.playerCount; i++) {
+          if (i != seat) n += g.players[i].hand[r];
+        }
+        if (n > most || (n == most && need[r] > 0)) {
+          most = n;
+          best = r;
+        }
+      }
+      if (best != null) return PlayCard(seat, DevCard.tribute, picks: [best]);
+    }
+    return null;
   }
 
   // ---- Setup --------------------------------------------------------------------------------

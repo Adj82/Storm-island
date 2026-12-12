@@ -17,7 +17,7 @@ class RollingDice extends StatefulWidget {
 }
 
 class _RollingDiceState extends State<RollingDice> with SingleTickerProviderStateMixin {
-  late final _roll = AnimationController(vsync: this, duration: const Duration(milliseconds: 750));
+  late final _roll = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
   final _rnd = math.Random();
 
   @override

@@ -82,11 +82,15 @@ and your **Strongholds** (which drop back to Bunkers) survive it.
 
 ### 3.2 Resources and costs
 
-| Build | Cost | Points | Limit |
-|---|---|---|---|
-| Tunnel | 1 Wood + 1 Clay | 0 | 15 per player |
-| Bunker | 2 Wood + 1 Clay + 1 Stone | 1 | 5 per player |
-| Stronghold (upgrades a Bunker) | 2 Stone + 1 Clay + 1 Wheat + 1 Fish | 2 | 4 per player |
+Since Dec 12, 2026 the costs follow Catan's (Adhiraj): Wood is lumber, Clay brick, Wheat grain, Fish wool and
+Stone ore.
+
+| Build | Cost | Points | Limit | Catan's |
+|---|---|---|---|---|
+| Tunnel | 1 Wood + 1 Clay | 0 | 15 per player | Road |
+| Bunker | 1 Wood + 1 Clay + 1 Wheat + 1 Fish | 1 | 5 per player | Settlement |
+| Stronghold (upgrades a Bunker) | 3 Stone + 2 Wheat | 2 | 4 per player | City |
+| Lore card | 1 Stone + 1 Fish + 1 Wheat | – | 24 in the deck | Development card |
 
 ### 3.3 Setup
 1. Order is a **snake**: with 4 players, 1-2-3-4 then 4-3-2-1. The player who places first places last.
@@ -106,6 +110,7 @@ A **round** = every player takes one turn. On your turn:
 2. Then do any of these, in any order, as often as you can afford:
    - **build** a Tunnel, Bunker or Stronghold;
    - send **Expeditions** from your Strongholds (section 3.7);
+   - **buy** a lore card, or **play** one (at most one a turn, section 3.13);
    - **trade** with the bank, a harbour or another player (section 3.8).
 3. **End your turn.**
 
@@ -212,7 +217,8 @@ Points always come from the buildings you have **now**, so destroyed buildings t
 **The game continues** after an Apocalypse.
 
 ### 3.11 Winning
-- You **win the moment you reach 10 points** (Bunker 1, Stronghold 2), on your own build.
+- You **win the moment you reach 10 points on your own turn**: Bunker 1, Stronghold 2, each award 2
+  (section 3.14) and each hidden Ancient Relic 1.
 - There is no round limit and no end-of-game scoring.
 
 ### 3.12 The totem (rolling a 7)
@@ -238,6 +244,33 @@ points.
 **On screen:** after your 7 every tile lights up ("Totem", or "Totem +1" where you can take a resource); tap one,
 and pick a player if more than one could be robbed. The totem is drawn on its tile, and the warning outline
 follows it.
+
+### 3.13 Lore cards (development cards)
+
+Added Dec 12, 2026 (Adhiraj): Catan's development cards, with far fewer Totem Calls than Catan has Knights and
+the Storm Ward in their place. One shuffled deck of 24; buy the top card for 1 Stone + 1 Fish + 1 Wheat.
+
+| Card | In the deck | What it does | Catan's |
+|---|---|---|---|
+| Storm Ward | 7 | Guard one of your buildings (not your Home, which is safe anyway). The next Apocalypse leaves it as it is: a Stronghold stays a Stronghold, a Bunker stands. Play it **before** the Apocalypse strikes; it is spent when it strikes. One card guards one building, once. | – |
+| Totem Call | 6 | Move the totem as on a 7 and take 1 resource from a rival there. May be played before rolling. | Knight (14) |
+| Ancient Relic | 4 | 1 point, hidden from rivals until the end. Never played. | Victory Point (5) |
+| Sappers | 2 | Dig 2 Tunnels for free this turn. | Road Building |
+| Bounty | 3 | Take any 2 resources from the bank. | Year of Plenty |
+| Tribute | 2 | Name a resource: every rival hands you all of it. | Monopoly |
+
+- At most **one lore card a turn**, and never one bought that same turn.
+- Your lore cards show in your hand; tap one to read it and play it. A guarded building wears a pale shield.
+
+### 3.14 Awards (like Longest Road and Largest Army)
+
+| Award | Points | Who holds it |
+|---|---|---|
+| **Great Tunnel** | 2 | The longest unbroken line of your Tunnels, at least 5. A rival's building on a corner cuts the line. |
+| **Island Warden** | 2 | The most Totem Calls and Storm Wards played, at least 3 (13 such cards in the deck, about Catan's 14 Knights). |
+
+The holder keeps an award on a tie; someone must do strictly better to take it. If the holder drops below the
+minimum, or ties with someone after losing the lead, nobody holds it. Awards show on the player's corner card.
 
 ---
 
@@ -292,14 +325,22 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
   buildings in player colours; Home marked "H" (also on a Home Stronghold); legal spots light up when you are
   building; disaster effects (×0, ×2, 5-box pattern strip); the totem; warning outlines (coast or crater, plus
   the totem's tile) and a crater marker before an event.
-- **Side panel:** whose turn, dice, your hand with your trade rate per resource, build buttons with cost and the
-  reason when you can't build, Expedition button, Trade window (bank/harbour and player offers), End turn, all
-  players' points, buildings, card counts and harbours, and a running log.
+- **Corner cards (Dec 12):** the side panel is gone. Each player has a card in one corner of the board (player 1
+  top left, then clockwise): points, cards in hand, lore cards, Bunkers, Strongholds, longest Tunnel line and
+  awards; the player to move glows. Resources fly as cards from the producing tile to the receiving player's
+  corner after a roll (also Expeditions, thefts, Bounty and Tribute).
+- **Dock (Dec 12):** along the bottom: your resource cards and lore cards, a hint or the latest event, and your
+  moves (Tunnel, Bunker, Stronghold, Lore card, Expedition, Trade, End turn) with costs. The full log is behind
+  the scroll button in the top bar.
+- **Pacing (Dec 12):** dice tumble for 1.4 s, harvest marks rise more slowly, and bots wait longer between
+  moves (about 3 s after a roll, 1.5 s after a build) so everyone can follow the play. Online bots wait 3 s
+  after a roll.
 - **Top bar:** round, the announced event (or when the next announcement comes and the Apocalypse chance), rules.
 - **Rules sheet:** built from the rule numbers, so it always matches the code.
 - **End screen:** winner, ranking, Play again (same players, new island) or Home.
 - **Saving:** the match is saved after every move, in the browser or phone storage, so a refresh doesn't lose it.
-- Works on desktop (board + side panel) and phones (board above, panel below).
+- Works on desktop (board full width, cards in its corners, dock below) and phones (two cards above the board,
+  two below, dock at the bottom).
 
 ---
 
@@ -432,6 +473,21 @@ people will probably be a little faster.
 | Bank trades made at a harbour | 31% | 44% |
 | Totem moves per game (with a steal) | 9.8 (99%) | 9.6 (99.7%) |
 | Floods and Volcanoes where the totem added a tile | 71% | 79% |
+
+**Dec 12, 2026, with Catan's costs, lore cards and awards** (300 bot games each):
+
+| | 3 players | 4 players |
+|---|---|---|
+| Rounds to win (median) | 20 | 14 |
+| Middle half of games | 14–27 rounds | 12–18 rounds |
+| Tunnels / Bunkers / Strongholds built per game | 15 / 11 / 6.5 | 20 / 11 / 7.6 |
+| Lore cards bought per game | 7.3 | 8.5 |
+| Played per game: Ward / Totem Call / Sappers / Bounty / Tribute | 0.8 / 1.8 / 0.5 / 0.8 / 0.5 | 0.6 / 2.1 / 0.5 / 0.9 / 0.6 |
+| Great Tunnel held at the end | 73% | 90% |
+| Island Warden held at the end | 28% | 22% |
+| Winner's points from awards / Relics | 1.4 / 0.5 | 1.5 / 0.6 |
+
+Bots play a Storm Ward only once the Apocalypse is announced.
 
 ---
 

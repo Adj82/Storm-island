@@ -227,7 +227,11 @@ class OnlineService {
   /// enough, frees stale lobby seats, plays bot seats and seats whose time ran out. Every
   /// device in the room calls this regularly; one is in charge (see [inCharge]), and the
   /// others step in only if it goes quiet. Returns whether it changed the room.
-  Future<bool> tend(String code, {Duration botDelay = const Duration(milliseconds: 800)}) async {
+  Future<bool> tend(
+    String code, {
+    Duration botDelay = const Duration(milliseconds: 800),
+    Duration afterRoll = Duration.zero,
+  }) async {
     await signIn();
     return store.transact(code, (room, write) {
       if (room == null || !room.has(_me)) return false;
@@ -249,7 +253,9 @@ class OnlineService {
           final actor = g.actor;
           final timedOut = t > room.deadline;
           if (!room.botPlays(actor, t) && !timedOut) return false;
-          if (t - room.updatedAt < botDelay.inMilliseconds) return false;
+          // Bots wait longer after a roll, so everyone sees the dice and the harvest.
+          final wait = g.history.lastOrNull is Roll && afterRoll > botDelay ? afterRoll : botDelay;
+          if (t - room.updatedAt < wait.inMilliseconds) return false;
           final a = Bot(actor).decide(g);
           if (g.validate(a) != null) return false;
           room.addMove(g, a, t);

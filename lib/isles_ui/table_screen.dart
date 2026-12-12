@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Action;
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../core/prefs.dart';
 import '../isles/isles.dart';
 import '../online/room_session.dart';
+import 'art.dart';
 import 'board.dart';
 import 'dice.dart';
 import 'look.dart';
@@ -65,52 +67,154 @@ class TableScreen extends StatelessWidget {
   }
 }
 
-class _Table extends StatelessWidget {
+class _Table extends StatefulWidget {
   const _Table();
+
+  @override
+  State<_Table> createState() => _TableState();
+}
+
+/// The table: the island fills the screen, each player's card sits in a corner of it, and the
+/// player on the device has their hand and moves in a dock along the bottom. Resources fly
+/// from the tiles to the corner of whoever receives them.
+class _TableState extends State<_Table> {
+  final _stack = GlobalKey();
+  final _board = GlobalKey();
+  final _dice = GlobalKey();
+  final _seats = [for (var i = 0; i < Rules.maxPlayers; i++) GlobalKey()];
+  final List<_Flight> _flights = [];
+  int _ids = 0;
+
+  /// The match and how many of its moves have been animated.
+  late int _seed;
+  late int _seen;
+
+  @override
+  void initState() {
+    super.initState();
+    final g = context.read<TableCubit>().game;
+    _seed = g.config.seed;
+    _seen = g.history.length;
+  }
+
+  void _onChange(TableCubit t) {
+    final g = t.game;
+    final h = g.history;
+    if (g.config.seed != _seed || h.length < _seen) {
+      _seed = g.config.seed;
+      _seen = h.length;
+      return;
+    }
+    final fresh = h.sublist(_seen);
+    _seen = h.length;
+    if (fresh.isEmpty || fresh.length > 8) return;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _launch(g, fresh);
+    });
+  }
+
+  static Offset? _centre(GlobalKey k) {
+    final box = k.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(box.size.center(Offset.zero));
+  }
+
+  /// Starts the cards flying for [actions], just played in [g].
+  void _launch(Game g, List<Action> actions) {
+    final stack = _stack.currentContext?.findRenderObject() as RenderBox?;
+    if (stack == null || !stack.hasSize) return;
+    Offset? local(Offset? global) => global == null ? null : stack.globalToLocal(global);
+    Offset? seat(int p) => p < _seats.length ? local(_centre(_seats[p])) : null;
+    Offset? onTile(Hex h) {
+      final box = _board.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return null;
+      final l = BoardLayout(box.size, angled: IslesArt.instance.ready);
+      return local(box.localToGlobal(l.onHex(h, 0, 0)));
+    }
+
+    final middle = local(_centre(_dice)) ?? stack.size.center(Offset.zero);
+    final out = <_Flight>[];
+    void fly(Offset? from, Offset? to, {Resource? r, bool lore = false, required double delay}) {
+      if (from == null || to == null) return;
+      out.add(_Flight(_ids++, from, to, resource: r, lore: lore, delay: delay));
+    }
+
+    for (final a in actions) {
+      switch (a) {
+        case Roll():
+          final d = g.dice;
+          if (d == null || d.$1 + d.$2 == 7) break;
+          var i = 0;
+          for (final tile in g.tiles.values) {
+            final r = tile.terrain.resource;
+            if (tile.number != d.$1 + d.$2 || r == null) continue;
+            final m = tile.multiplier(g.round);
+            for (final v in tile.hex.corners) {
+              final b = g.buildings[v];
+              if (b == null) continue;
+              for (var k = 0; k < (b.stronghold ? 2 : 1) * m; k++) {
+                fly(onTile(tile.hex), seat(b.owner), r: r, delay: 1.5 + i++ * 0.22);
+              }
+            }
+          }
+        case PlaceTotem(:final player, :final from?):
+          fly(seat(from), seat(player), delay: 0.9);
+        case Expedition(:final player, :final tile):
+          final r = g.tiles[tile]!.terrain.resource;
+          for (var k = 0; k < g.expeditionYield(tile); k++) {
+            fly(onTile(tile), seat(player), r: r, delay: 0.2 + k * 0.22);
+          }
+        case BuyCard(:final player):
+          fly(middle, seat(player), lore: true, delay: 0.1);
+        case PlayCard(:final player, card: DevCard.bounty, :final picks):
+          for (final (k, r) in picks.indexed) {
+            fly(middle, seat(player), r: r, delay: 0.2 + k * 0.22);
+          }
+        case PlayCard(:final player, card: DevCard.tribute, :final picks):
+          for (var p = 0; p < g.playerCount; p++) {
+            if (p != player) fly(seat(p), seat(player), r: picks.single, delay: 0.2 + p * 0.2);
+          }
+        default:
+      }
+    }
+    if (out.isNotEmpty) setState(() => _flights.addAll(out));
+  }
+
+  void _landed(int id) {
+    if (mounted) setState(() => _flights.removeWhere((f) => f.id == id));
+  }
 
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<TableCubit, TableState>(
-      listenWhen: (_, s) => s.message != null,
-      listener: (context, s) => ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(s.message!), duration: const Duration(seconds: 3))),
+      listener: (context, s) {
+        if (s.message != null) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(s.message!), duration: const Duration(seconds: 3)));
+        }
+        _onChange(context.read<TableCubit>());
+      },
       builder: (context, s) {
         final t = context.read<TableCubit>();
-        final board = _Board(t, s);
+        final board = _Board(t, s, boardKey: _board);
         return Scaffold(
           body: Container(
             decoration: const BoxDecoration(gradient: RadialGradient(radius: 1.2, colors: [Look.sea, Look.deepSea])),
             child: SafeArea(
               child: Stack(
+                key: _stack,
                 children: [
-                  LayoutBuilder(
-                    builder: (context, box) {
-                      final wide = box.maxWidth >= 860 && box.maxWidth > box.maxHeight;
-                      if (wide) {
-                        return Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  _TopBar(t),
-                                  Expanded(child: board),
-                                ],
-                              ),
-                            ),
-                            SizedBox(width: 380, child: _Panel(t, s)),
-                          ],
-                        );
-                      }
-                      return Column(
-                        children: [
-                          _TopBar(t),
-                          Expanded(flex: 5, child: board),
-                          Expanded(flex: 5, child: _Panel(t, s)),
-                        ],
-                      );
-                    },
+                  Positioned.fill(
+                    child: LayoutBuilder(
+                      builder: (context, box) {
+                        final wide = box.maxWidth >= 900 && box.maxWidth >= box.maxHeight * 1.2;
+                        return wide ? _wide(t, s, board) : _narrow(t, s, board);
+                      },
+                    ),
                   ),
+                  for (final f in _flights) _FlyingCard(f, _landed, key: ValueKey(f.id)),
                   if (t.mustPass) _PassCurtain(t),
                   if (t.game.isOver) _GameOver(t),
                 ],
@@ -121,14 +225,1017 @@ class _Table extends StatelessWidget {
       },
     );
   }
+
+  Widget _seat(TableCubit t, int p, {required bool compact}) =>
+      p < t.game.playerCount ? _SeatCard(t, p, compact: compact, key: _seats[p]) : const SizedBox();
+
+  /// A wide screen: the island fills everything between a slim bar and the dock, with the
+  /// four players' cards over the sea in its corners.
+  Widget _wide(TableCubit t, TableState s, Widget board) {
+    const w = 250.0;
+    return Column(
+      children: [
+        _TopBar(t),
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(child: board),
+              Positioned(
+                top: 8,
+                left: w + 22,
+                child: _DiceShow(t.game, key: _dice),
+              ),
+              Positioned(top: 6, left: 10, width: w, child: _seat(t, 0, compact: false)),
+              Positioned(top: 6, right: 10, width: w, child: _seat(t, 1, compact: false)),
+              Positioned(bottom: 6, right: 10, width: w, child: _seat(t, 2, compact: false)),
+              Positioned(bottom: 6, left: 10, width: w, child: _seat(t, 3, compact: false)),
+            ],
+          ),
+        ),
+        _Dock(t, s, wide: true),
+      ],
+    );
+  }
+
+  /// A phone or a narrow window: two players' cards above the island, two below it, and
+  /// the dock at the bottom.
+  Widget _narrow(TableCubit t, TableState s, Widget board) {
+    return Column(
+      children: [
+        _TopBar(t),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            children: [
+              Expanded(child: _seat(t, 0, compact: true)),
+              const SizedBox(width: 6),
+              Expanded(child: _seat(t, 1, compact: true)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(child: board),
+              Positioned(top: 2, left: 4, child: _DiceShow(t.game, size: 30, key: _dice)),
+              Positioned(bottom: 2, left: 8, right: 8, child: _Banner(t, s)),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            children: [
+              Expanded(child: _seat(t, 3, compact: true)),
+              const SizedBox(width: 6),
+              Expanded(child: _seat(t, 2, compact: true)),
+            ],
+          ),
+        ),
+        _Dock(t, s, wide: false),
+      ],
+    );
+  }
+}
+
+// ---- Cards flying to a player's corner --------------------------------------------------------
+
+class _Flight {
+  _Flight(this.id, this.from, this.to, {this.resource, this.lore = false, required this.delay});
+  final int id;
+  final Offset from, to;
+
+  /// The resource on the card; null for a face-down card (a theft) or a lore card.
+  final Resource? resource;
+  final bool lore;
+
+  /// Seconds to wait before taking off.
+  final double delay;
+}
+
+class _FlyingCard extends StatefulWidget {
+  const _FlyingCard(this.flight, this.onLanded, {super.key});
+  final _Flight flight;
+  final ValueChanged<int> onLanded;
+
+  @override
+  State<_FlyingCard> createState() => _FlyingCardState();
+}
+
+class _FlyingCardState extends State<_FlyingCard> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1250));
+  Timer? _wait;
+
+  @override
+  void initState() {
+    super.initState();
+    _wait = Timer(Duration(milliseconds: (widget.flight.delay * 1000).round()), () {
+      if (mounted) _c.forward().whenComplete(() => widget.onLanded(widget.flight.id));
+    });
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = widget.flight;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, child) {
+        final t = _c.value;
+        if (t == 0) return const SizedBox.shrink();
+        final e = Curves.easeInOutCubic.transform(t);
+        // an arc: up and over towards the player's corner
+        final lift = Offset(0, -math.min(140.0, (f.to - f.from).distance * 0.35));
+        final mid = Offset.lerp(f.from, f.to, 0.5)! + lift;
+        final p = f.from * ((1 - e) * (1 - e)) + mid * (2 * e * (1 - e)) + f.to * (e * e);
+        final scale = t < 0.18 ? 0.5 + t / 0.18 * 0.75 : 1.25 - (t - 0.18) / 0.82 * 0.55;
+        final opacity = t > 0.88 ? (1 - t) / 0.12 : 1.0;
+        return Positioned(
+          left: p.dx - 18,
+          top: p.dy - 25,
+          child: IgnorePointer(
+            child: Opacity(
+              opacity: opacity.clamp(0.0, 1.0),
+              child: Transform.rotate(
+                angle: (1 - e) * -0.5,
+                child: Transform.scale(scale: scale, child: child),
+              ),
+            ),
+          ),
+        );
+      },
+      child: _CardFace(resource: f.resource, lore: f.lore),
+    );
+  }
+}
+
+/// A small playing card: a resource's picture, a lore card's seal, or a card's back.
+class _CardFace extends StatelessWidget {
+  const _CardFace({this.resource, this.lore = false});
+  final Resource? resource;
+  final bool lore;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = resource;
+    final edge = r != null ? Look.resource(r) : Look.bronze;
+    return Container(
+      width: 36,
+      height: 50,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF2A2219), Color(0xFF120E0A)],
+        ),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: edge, width: 1.6),
+        boxShadow: [
+          BoxShadow(color: edge.withValues(alpha: 0.55), blurRadius: 14),
+          const BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 3)),
+        ],
+      ),
+      child: r != null
+          ? ResourceIcon(r, size: 26)
+          : Icon(lore ? Icons.auto_stories : Icons.style, size: 22, color: Look.bronze),
+    );
+  }
+}
+
+// ---- The dice ----------------------------------------------------------------------------------
+
+/// This turn's dice, large over the sea by the island's top corner.
+class _DiceShow extends StatelessWidget {
+  const _DiceShow(this.g, {super.key, this.size = 44});
+  final Game g;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = g.dice;
+    if (d == null) return const SizedBox(width: 1, height: 1);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+      decoration: BoxDecoration(
+        gradient: RadialGradient(colors: [Colors.black.withValues(alpha: 0.55), Colors.transparent]),
+        borderRadius: BorderRadius.circular(40),
+      ),
+      child: RollingDice(d.$1, d.$2, size: size, key: ValueKey((g.round, g.current))),
+    );
+  }
+}
+
+// ---- A player's card in a corner ---------------------------------------------------------------
+
+class _SeatCard extends StatelessWidget {
+  const _SeatCard(this.t, this.p, {super.key, required this.compact});
+  final TableCubit t;
+  final int p;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = t.game;
+    final colour = Look.player(p);
+    final active = !g.isOver && (g.phase == Phase.setup ? g.actor == p : g.current == p || g.offer?.to == p);
+    final player = g.players[p];
+    final mine = t.me == p || g.isOver;
+    final relics = player.has(DevCard.relic);
+    final shown = mine ? g.points(p) : g.publicPoints(p);
+    final status = t.isBot(p)
+        ? null
+        : t.isAway(p)
+        ? 'Away · a bot plays'
+        : t.online != null && p == t.me
+        ? 'You'
+        : null;
+    final awards = [
+      for (final a in Award.values)
+        if (g.awards[a] == p) a,
+    ];
+    final name = Text(
+      player.name,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontFamily: 'Cinzel',
+        fontSize: compact ? 13 : 16,
+        fontWeight: FontWeight.w700,
+        color: Look.parchment,
+      ),
+    );
+    final points = Tooltip(
+      message: mine && relics > 0 ? '$shown points, $relics from hidden Relics' : '$shown points',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.star, size: compact ? 14 : 18, color: const Color(0xFFE3B04B)),
+          const SizedBox(width: 2),
+          Text(
+            '$shown',
+            style: TextStyle(
+              fontFamily: 'Cinzel',
+              fontSize: compact ? 16 : 22,
+              fontWeight: FontWeight.w800,
+              color: Look.parchment,
+            ),
+          ),
+        ],
+      ),
+    );
+    final stats = Wrap(
+      spacing: compact ? 6 : 10,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _stat(Icons.style_outlined, player.hand.total, 'Resource cards in hand'),
+        _stat(Icons.auto_stories_outlined, player.cards.length, 'Lore cards in hand'),
+        if (!compact) ...[
+          _stat(Icons.cottage_outlined, g.bunkers(p), 'Bunkers'),
+          _stat(Icons.fort_outlined, g.strongholds(p), 'Strongholds'),
+          _stat(Icons.route_outlined, g.longestTunnel(p), 'Longest line of Tunnels'),
+        ],
+        for (final a in awards) _AwardBadge(a, compact: compact),
+      ],
+    );
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
+      padding: EdgeInsets.fromLTRB(compact ? 6 : 10, compact ? 5 : 8, compact ? 8 : 12, compact ? 5 : 8),
+      margin: EdgeInsets.symmetric(vertical: compact ? 3 : 0),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(Look.panel, colour, active ? 0.22 : 0.08)!.withValues(alpha: 0.92),
+            Look.panel.withValues(alpha: 0.82),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(compact ? 14 : 20),
+        border: Border.all(color: active ? colour : Colors.white12, width: active ? 2 : 1),
+        boxShadow: [
+          if (active) BoxShadow(color: colour.withValues(alpha: 0.45), blurRadius: 18),
+          const BoxShadow(color: Colors.black45, blurRadius: 10, offset: Offset(0, 4)),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Sigil(p, player.name, size: compact ? 28 : 46),
+          SizedBox(width: compact ? 6 : 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    if (t.isBot(p))
+                      const Tooltip(
+                        message: 'A bot',
+                        child: Padding(
+                          padding: EdgeInsets.only(right: 4),
+                          child: Icon(Icons.smart_toy, size: 14, color: Colors.white60),
+                        ),
+                      )
+                    else if (t.isAway(p))
+                      const Tooltip(
+                        message: 'Away: a bot plays for them until they are back',
+                        child: Padding(
+                          padding: EdgeInsets.only(right: 4),
+                          child: Icon(Icons.wifi_off, size: 14, color: Colors.white60),
+                        ),
+                      ),
+                    Expanded(child: name),
+                    points,
+                  ],
+                ),
+                if (status != null && !compact)
+                  Text(status, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+                const SizedBox(height: 3),
+                stats,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AwardBadge extends StatelessWidget {
+  const _AwardBadge(this.a, {this.compact = false});
+  final Award a;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: '${a.label}: ${a.text}. Worth ${Rules.awardPoints} points.',
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 6, vertical: 1),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE3B04B).withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE3B04B).withValues(alpha: 0.7)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(_awardIcon(a), size: 12, color: const Color(0xFFE3B04B)),
+            if (!compact) ...[
+              const SizedBox(width: 3),
+              Text(a.label, style: const TextStyle(fontSize: 10.5, color: Color(0xFFE3B04B))),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+IconData _awardIcon(Award a) => switch (a) {
+  Award.tunnel => Icons.route,
+  Award.warden => Icons.shield_moon,
+};
+
+IconData _loreIcon(DevCard c) => switch (c) {
+  DevCard.ward => Icons.shield,
+  DevCard.totem => Icons.temple_buddhist,
+  DevCard.relic => Icons.diamond,
+  DevCard.sappers => Icons.construction,
+  DevCard.bounty => Icons.agriculture,
+  DevCard.tribute => Icons.paid,
+};
+
+// ---- What is going on, over the bottom of the island -------------------------------------------
+
+/// A hint for the player on the device, or else the latest thing that happened.
+class _Banner extends StatelessWidget {
+  const _Banner(this.t, this.s);
+  final TableCubit t;
+  final TableState s;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = t.game;
+    final hint = _hint(t, s);
+    final text = hint ?? (g.log.isEmpty ? '' : g.log.last);
+    return IgnorePointer(
+      child: Center(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 400),
+          child: Container(
+            key: ValueKey(text),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: hint != null ? Look.bronze : Colors.white70, fontSize: 13.5),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String? _hint(TableCubit t, TableState s) {
+  final g = t.game;
+  final me = t.me;
+  if (g.isOver) return null;
+  if (!t.myMove || me == null) {
+    final who = g.players[g.actor].name;
+    return g.offer != null ? '$who is thinking about the offer…' : '$who is playing…';
+  }
+  if (g.phase == Phase.setup) {
+    if (g.setupBunker != null) return 'Tap a glowing side next to it for its free Tunnel.';
+    return g.setupStep >= g.playerCount
+        ? 'Place your second Bunker on a glowing corner. You get 1 of each resource around it.'
+        : 'Place your Home Bunker on a glowing corner. No Apocalypse can destroy it.';
+  }
+  if (g.offer case final o?) {
+    if (o.to == me)
+      return o.counters == 0
+          ? '${g.players[o.from].name} offers you a trade.'
+          : '${g.players[o.from].name} sends back a counter-offer.';
+    return 'Waiting for ${g.players[o.to].name} to answer your offer.';
+  }
+  if (g.placingTotem) {
+    return 'Tap any tile to move the totem there and take 1 resource from a rival on it. '
+        'The next Flood or Volcano also hits the totem\'s tile.';
+  }
+  if (!g.rolled) return 'Your turn: roll the dice.';
+  return switch (s.tool) {
+    Tool.tunnel =>
+      g.freeTunnels > 0 ? 'Tap a glowing side to dig a free Tunnel.' : 'Tap a glowing side to dig a Tunnel.',
+    Tool.bunker => 'Tap a glowing corner to build a Bunker.',
+    Tool.stronghold => 'Tap one of your Bunkers to raise it into a Stronghold.',
+    Tool.expedition => 'Tap a tile: the number shows what it gives this round.',
+    Tool.ward => 'Tap one of your buildings to guard it with the Storm Ward.',
+    Tool.none =>
+      g.freeTunnels > 0
+          ? 'Sappers: you have ${g.freeTunnels} free Tunnel${g.freeTunnels == 1 ? '' : 's'} to dig.'
+          : null,
+  };
+}
+
+// ---- The dock: the hand and the moves of the player on the device ------------------------------
+
+class _Dock extends StatelessWidget {
+  const _Dock(this.t, this.s, {required this.wide});
+  final TableCubit t;
+  final TableState s;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final hand = _Hand(t, s);
+    final moves = _Moves(t, s);
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Look.deepSea.withValues(alpha: 0), Look.deepSea.withValues(alpha: 0.9)],
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+      child: wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                hand,
+                const SizedBox(width: 12),
+                Expanded(flex: 2, child: _Banner(t, s)),
+                const SizedBox(width: 12),
+                Flexible(
+                  flex: 3,
+                  child: Align(alignment: Alignment.centerRight, child: moves),
+                ),
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SingleChildScrollView(scrollDirection: Axis.horizontal, child: hand),
+                const SizedBox(height: 6),
+                moves,
+              ],
+            ),
+    );
+  }
+}
+
+/// The resource cards and lore cards of the player on the device.
+class _Hand extends StatelessWidget {
+  const _Hand(this.t, this.s);
+  final TableCubit t;
+  final TableState s;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = t.game;
+    final me = t.me;
+    if (me == null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(
+          t.shared && !g.isOver
+              ? (t.mustPass ? 'Hands are hidden until the device is passed.' : 'Hands are hidden while the bots play.')
+              : '',
+          style: const TextStyle(color: Colors.white54),
+        ),
+      );
+    }
+    final player = g.players[me];
+    final rates = g.phase == Phase.play ? {for (final r in Resource.values) r: g.tradeRate(me, r)} : null;
+    final lore = [
+      for (final c in DevCard.values)
+        if (player.has(c) > 0) c,
+    ];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (final r in Resource.values)
+          _HandCard(
+            colour: Look.resource(r),
+            icon: ResourceIcon(r, size: 28),
+            count: player.hand[r],
+            label: r.label,
+            corner: rates != null && rates[r]! < Rules.bankRate ? '${rates[r]}:1' : null,
+            tooltip: '${player.hand[r]} ${r.label}${rates == null ? '' : ' · the bank takes ${rates[r]} for 1'}',
+          ),
+        if (lore.isNotEmpty) const SizedBox(width: 10),
+        for (final c in lore)
+          _HandCard(
+            colour: Look.bronze,
+            icon: Icon(_loreIcon(c), size: 24, color: c == DevCard.relic ? const Color(0xFFE3B04B) : Look.bronze),
+            count: player.has(c),
+            label: c.label.split(' ').last,
+            lore: true,
+            dim: c != DevCard.relic && _loreBlock(g, me, c) != null,
+            tooltip: '${c.label}: ${c.text}',
+            onTap: () => showDialog<void>(context: context, builder: (_) => _LoreDialog(t, me, c)),
+          ),
+      ],
+    );
+  }
+}
+
+class _HandCard extends StatelessWidget {
+  const _HandCard({
+    required this.colour,
+    required this.icon,
+    required this.count,
+    required this.label,
+    required this.tooltip,
+    this.corner,
+    this.lore = false,
+    this.dim = false,
+    this.onTap,
+  });
+  final Color colour;
+  final Widget icon;
+  final int count;
+  final String label;
+  final String tooltip;
+  final String? corner;
+  final bool lore, dim;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = count == 0;
+    return Tooltip(
+      message: tooltip,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(9),
+          child: Opacity(
+            opacity: empty ? 0.35 : (dim ? 0.6 : 1),
+            child: Container(
+              width: 54,
+              height: 72,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color.lerp(const Color(0xFF2A2219), colour, 0.18)!, const Color(0xFF120E0A)],
+                ),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: colour.withValues(alpha: empty ? 0.3 : 0.9),
+                  width: lore ? 1.6 : 1.2,
+                ),
+                boxShadow: [if (!empty) BoxShadow(color: colour.withValues(alpha: 0.25), blurRadius: 10)],
+              ),
+              child: Stack(
+                children: [
+                  Align(alignment: const Alignment(0, -0.35), child: icon),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(label, style: const TextStyle(fontSize: 9.5, color: Colors.white60)),
+                    ),
+                  ),
+                  Positioned(
+                    top: 2,
+                    right: 4,
+                    child: Text(
+                      '$count',
+                      style: const TextStyle(
+                        fontFamily: 'Cinzel',
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                        color: Look.parchment,
+                      ),
+                    ),
+                  ),
+                  if (corner != null)
+                    Positioned(
+                      top: 3,
+                      left: 4,
+                      child: Text(corner!, style: const TextStyle(fontSize: 9, color: Look.bronze)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Why [me] cannot play [c] now, or null if they can.
+String? _loreBlock(Game g, int me, DevCard c) {
+  if (c == DevCard.relic) return 'An Ancient Relic counts 1 point by itself.';
+  if (g.actor != me || g.phase != Phase.play) return 'Lore cards are played on your own turn.';
+  final probe = switch (c) {
+    DevCard.ward => PlayCard(
+      me,
+      c,
+      at: [
+        for (final e in g.buildings.entries)
+          if (e.value.owner == me && !e.value.home && !e.value.warded) e.key,
+      ].firstOrNull,
+    ),
+    DevCard.bounty => PlayCard(me, c, picks: const [Resource.wood, Resource.wood]),
+    DevCard.tribute => PlayCard(me, c, picks: const [Resource.wood]),
+    _ => PlayCard(me, c),
+  };
+  final why = g.validate(probe);
+  if (why == 'Pick one of your buildings to guard.')
+    return 'You have no building to guard yet (your Home is safe already).';
+  return why;
+}
+
+/// A lore card in close-up: what it does, and playing it.
+class _LoreDialog extends StatefulWidget {
+  const _LoreDialog(this.t, this.me, this.card);
+  final TableCubit t;
+  final int me;
+  final DevCard card;
+
+  @override
+  State<_LoreDialog> createState() => _LoreDialogState();
+}
+
+class _LoreDialogState extends State<_LoreDialog> {
+  Bag picks = Bag();
+  Resource? named;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.t;
+    final g = t.game;
+    final c = widget.card;
+    final me = widget.me;
+    final block = _loreBlock(g, me, c);
+    final List<Resource> chosen = [
+      for (final r in Resource.values)
+        for (var i = 0; i < picks[r]; i++) r,
+    ];
+    final ready =
+        block == null &&
+        switch (c) {
+          DevCard.bounty => chosen.length == Rules.bountyTake,
+          DevCard.tribute => named != null,
+          _ => true,
+        };
+    void play() {
+      final String? error;
+      switch (c) {
+        case DevCard.ward:
+          Navigator.pop(context);
+          if (t.state.tool != Tool.ward) t.setTool(Tool.ward);
+          return;
+        case DevCard.bounty:
+          error = t.act(PlayCard(me, c, picks: chosen));
+        case DevCard.tribute:
+          error = t.act(PlayCard(me, c, picks: [named!]));
+        case DevCard.sappers:
+          error = t.act(PlayCard(me, c));
+          if (error == null && t.state.tool != Tool.tunnel) t.setTool(Tool.tunnel);
+        case DevCard.totem || DevCard.relic:
+          error = t.act(PlayCard(me, c));
+      }
+      if (error == null) Navigator.pop(context);
+    }
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(16),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 440),
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
+        decoration: Look.card(radius: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('LORE CARD', style: Look.label),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(_loreIcon(c), size: 34, color: Look.bronze),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    c.label,
+                    style: const TextStyle(fontFamily: 'Cinzel', fontSize: 22, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Text('×${g.players[me].has(c)}', style: const TextStyle(color: Colors.white54)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(c.text, style: const TextStyle(color: Colors.white70, height: 1.35)),
+            if (c == DevCard.bounty && block == null) ...[
+              const SizedBox(height: 12),
+              Text('Pick ${Rules.bountyTake}', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+              BagPicker(
+                value: picks,
+                onChanged: (b) => setState(() => picks = b.total <= Rules.bountyTake ? b : picks),
+              ),
+            ],
+            if (c == DevCard.tribute && block == null) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final r in Resource.values)
+                    _ResourceCard(r, selected: named == r, enabled: true, onTap: () => setState(() => named = r)),
+                ],
+              ),
+            ],
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(block ?? '', style: const TextStyle(color: Look.ember, fontSize: 12)),
+                ),
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+                if (c != DevCard.relic) ...[
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: ready ? play : null,
+                    child: Text(c == DevCard.ward ? 'Choose a building' : 'Play'),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The moves open to the player on the device.
+class _Moves extends StatelessWidget {
+  const _Moves(this.t, this.s);
+  final TableCubit t;
+  final TableState s;
+
+  Game get g => t.game;
+
+  @override
+  Widget build(BuildContext context) {
+    final me = t.me;
+    if (g.isOver || !t.myMove || me == null || g.phase == Phase.setup) return const SizedBox(height: 4);
+
+    Widget wrap(List<Widget> children) => Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: children,
+    );
+
+    if (g.offer case final o?) {
+      if (o.to == me) {
+        final left = Rules.maxCounters - o.counters;
+        return wrap([
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('You get ', style: TextStyle(color: Colors.white60)),
+              BagChips(o.give, size: 18),
+              const Text('   for   ', style: TextStyle(color: Colors.white60)),
+              BagChips(o.get, size: 18),
+            ],
+          ),
+          FilledButton(
+            onPressed: g.validate(AnswerOffer(me, accept: true)) == null
+                ? () => t.act(AnswerOffer(me, accept: true))
+                : null,
+            child: const Text('Accept'),
+          ),
+          OutlinedButton(onPressed: () => t.act(AnswerOffer(me, accept: false)), child: const Text('Decline')),
+          Tooltip(
+            message: 'Send back a changed offer. $left more on this trade.',
+            child: OutlinedButton.icon(
+              onPressed: o.canCounter
+                  ? () => showDialog<void>(context: context, builder: (_) => _CounterDialog(t, me, o))
+                  : null,
+              icon: const Icon(Icons.reply, size: 18),
+              label: Text(o.canCounter ? 'Counter ($left left)' : 'No counters left'),
+            ),
+          ),
+        ]);
+      }
+      return wrap([OutlinedButton(onPressed: () => t.act(CancelOffer(me)), child: const Text('Withdraw the offer'))]);
+    }
+
+    if (!g.rolled) {
+      return wrap([
+        FilledButton.icon(
+          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18)),
+          onPressed: g.placingTotem ? null : () => t.act(Roll(me)),
+          icon: const Icon(Icons.casino),
+          label: const Text('Roll the dice', style: TextStyle(fontSize: 16)),
+        ),
+      ]);
+    }
+    if (g.placingTotem) return const SizedBox(height: 4);
+
+    final hand = g.players[me].hand;
+    final free = [
+      for (final e in g.buildings.entries)
+        if (e.value.owner == me && e.value.stronghold && !g.expeditionsUsed.contains(e.key)) e.key,
+    ];
+    String? blocked(BuildKind k) {
+      final (left, spots) = switch (k) {
+        BuildKind.tunnel => (g.tunnelCount(me) < Rules.maxTunnels, g.tunnelSpots(me).isNotEmpty),
+        BuildKind.bunker => (g.bunkers(me) < Rules.maxBunkers, g.bunkerSpots(me).isNotEmpty),
+        BuildKind.stronghold => (
+          g.strongholds(me) < Rules.maxStrongholds,
+          g.buildings.values.any((b) => b.owner == me && !b.stronghold),
+        ),
+      };
+      if (!left) return 'None left';
+      if (!spots) return k == BuildKind.bunker ? 'No free corner on your Tunnels' : 'Nowhere to build';
+      if (k == BuildKind.tunnel && g.freeTunnels > 0) return null;
+      if (!hand.covers(Rules.cost(k))) return 'Need ${hand.shortfall(Rules.cost(k))}';
+      return null;
+    }
+
+    final buyBlock = g.validate(BuyCard(me));
+    return wrap([
+      for (final (k, tk) in [
+        (BuildKind.tunnel, Tool.tunnel),
+        (BuildKind.bunker, Tool.bunker),
+        (BuildKind.stronghold, Tool.stronghold),
+      ])
+        _MoveButton(
+          icon: Look.buildIcon(k),
+          title: k == BuildKind.tunnel && g.freeTunnels > 0 ? 'Free Tunnel ×${g.freeTunnels}' : Look.buildName(k),
+          cost: k == BuildKind.tunnel && g.freeTunnels > 0 ? null : Rules.cost(k),
+          why: blocked(k),
+          selected: s.tool == tk,
+          onTap: () => t.setTool(tk),
+        ),
+      _MoveButton(
+        icon: Icons.auto_stories,
+        title: 'Lore card',
+        cost: Rules.cardCost,
+        why: buyBlock,
+        selected: false,
+        note: '${g.deck.length} left',
+        onTap: () => t.act(BuyCard(me)),
+      ),
+      if (free.isNotEmpty)
+        _MoveButton(
+          icon: Icons.explore,
+          title: 'Expedition ×${free.length}',
+          selected: s.tool == Tool.expedition,
+          onTap: () => t.setTool(Tool.expedition),
+        ),
+      _MoveButton(
+        icon: Icons.swap_horiz,
+        title: 'Trade',
+        selected: false,
+        onTap: () => showDialog<void>(context: context, builder: (_) => _TradeDialog(t, me)),
+      ),
+      FilledButton.icon(
+        style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18)),
+        onPressed: () => t.act(EndTurn(me)),
+        icon: const Icon(Icons.done),
+        label: const Text('End turn'),
+      ),
+    ]);
+  }
+}
+
+class _MoveButton extends StatelessWidget {
+  const _MoveButton({
+    required this.icon,
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.cost,
+    this.why,
+    this.note,
+  });
+  final IconData icon;
+  final String title;
+  final Bag? cost;
+
+  /// Why it cannot be used now; null when it can.
+  final String? why;
+  final String? note;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = why == null;
+    return Tooltip(
+      message: why ?? note ?? title,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: on ? onTap : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? Look.bronzeDark : Colors.white.withValues(alpha: on ? 0.07 : 0.03),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: selected ? Look.bronze : Colors.white.withValues(alpha: on ? 0.16 : 0.06)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 18, color: on ? Look.parchment : Colors.white30),
+                  const SizedBox(width: 6),
+                  Text(
+                    title,
+                    style: TextStyle(fontWeight: FontWeight.w600, color: on ? Look.parchment : Colors.white38),
+                  ),
+                ],
+              ),
+              if (cost != null) ...[
+                const SizedBox(height: 3),
+                Opacity(opacity: on ? 1 : 0.5, child: BagChips(cost!, size: 13)),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ---- The board, and what a tap on it does -----------------------------------------------------
 
 class _Board extends StatelessWidget {
-  const _Board(this.t, this.s);
+  const _Board(this.t, this.s, {this.boardKey});
   final TableCubit t;
   final TableState s;
+  final Key? boardKey;
 
   Game get g => t.game;
 
@@ -182,6 +1289,12 @@ class _Board extends StatelessWidget {
             for (final h in g.expeditionTiles(v)) h: '+${g.expeditionYield(h)}',
         },
       ),
+      Tool.ward => BoardTargets(
+        corners: {
+          for (final e in g.buildings.entries)
+            if (e.value.owner == p && !e.value.home && !e.value.warded) e.key,
+        },
+      ),
       Tool.none => BoardTargets.none,
     };
   }
@@ -222,6 +1335,7 @@ class _Board extends StatelessWidget {
     return InteractiveViewer(
       maxScale: 3,
       child: IslesBoard(
+        key: boardKey,
         game: g,
         version: s.version * 10 + s.tool.index,
         targets: _targets(),
@@ -232,6 +1346,8 @@ class _Board extends StatelessWidget {
             t.act(BuildBunker(p, v));
           } else if (s.tool == Tool.stronghold) {
             t.act(BuildStronghold(p, v));
+          } else if (s.tool == Tool.ward) {
+            if (t.act(PlayCard(p, DevCard.ward, at: v)) == null) t.setTool(Tool.ward);
           }
         },
         onSide: (e) {
@@ -328,6 +1444,17 @@ class _TopBar extends StatelessWidget {
               icon: const Icon(Icons.stop_circle_outlined, color: Color(0xFFE0806A)),
               onPressed: () => endMatch(context, t),
             ),
+          IconButton(
+            tooltip: 'What happened',
+            icon: const Icon(Icons.history_edu),
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              backgroundColor: Look.panel,
+              builder: (_) => SafeArea(
+                child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: _Log(g)),
+              ),
+            ),
+          ),
           IconButton(tooltip: 'Rules', icon: const Icon(Icons.menu_book), onPressed: () => showRulesSheet(context)),
         ],
       ),
@@ -456,282 +1583,6 @@ class _EventChip extends StatelessWidget {
   }
 }
 
-// ---- The side panel --------------------------------------------------------------------------
-
-class _Panel extends StatelessWidget {
-  const _Panel(this.t, this.s);
-  final TableCubit t;
-  final TableState s;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: Look.panel.withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Look.bronze.withValues(alpha: 0.35)),
-        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 18, offset: Offset(0, 6))],
-      ),
-      child: ListView(
-        padding: const EdgeInsets.all(12),
-        children: [_TurnCard(t, s), const SizedBox(height: 10), _Players(t), const SizedBox(height: 10), _Log(t.game)],
-      ),
-    );
-  }
-}
-
-class _TurnCard extends StatelessWidget {
-  const _TurnCard(this.t, this.s);
-  final TableCubit t;
-  final TableState s;
-
-  Game get g => t.game;
-
-  @override
-  Widget build(BuildContext context) {
-    final actor = g.actor;
-    final me = t.me;
-    final children = <Widget>[
-      Row(
-        children: [
-          CircleAvatar(radius: 7, backgroundColor: Look.player(g.phase == Phase.setup ? actor : g.current)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              g.phase == Phase.setup ? '${g.players[actor].name} is placing' : '${g.players[g.current].name}\'s turn',
-              style: const TextStyle(
-                fontFamily: 'Cinzel',
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Look.parchment,
-              ),
-            ),
-          ),
-          if (g.dice case (final a, final b)) RollingDice(a, b, size: 30),
-        ],
-      ),
-      const SizedBox(height: 8),
-    ];
-
-    if (me != null) {
-      children.add(
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${g.players[me].name}\'s hand',
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white60),
-              ),
-            ),
-            Text('${g.points(me)} / ${Rules.targetPoints} points', style: const TextStyle(color: Colors.white60)),
-          ],
-        ),
-      );
-      children.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: BagChips(
-            g.players[me].hand,
-            size: 20,
-            showZero: true,
-            rates: g.phase == Phase.play ? {for (final r in Resource.values) r: g.tradeRate(me, r)} : null,
-          ),
-        ),
-      );
-    } else if (t.shared && !g.isOver) {
-      children.add(
-        Text(
-          t.mustPass ? 'Hands are hidden until the device is passed.' : 'Hands are hidden while the bots play.',
-          style: const TextStyle(color: Colors.white54),
-        ),
-      );
-    }
-
-    children.addAll(_moves(context));
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
-  }
-
-  List<Widget> _moves(BuildContext context) {
-    final me = t.me;
-    if (g.isOver) return const [];
-    if (!t.myMove || me == null) {
-      final who = g.players[g.actor].name;
-      return [
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Row(
-            children: [
-              const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-              const SizedBox(width: 10),
-              Text(g.offer != null ? '$who is thinking about the offer…' : '$who is playing…'),
-            ],
-          ),
-        ),
-      ];
-    }
-
-    if (g.phase == Phase.setup) {
-      final second = g.setupStep >= g.playerCount;
-      final text = g.setupBunker != null
-          ? 'Tap a glowing side next to it for its free Tunnel.'
-          : second
-          ? 'Place your second Bunker on a glowing corner. You get 1 of each resource around it.'
-          : 'Place your Home Bunker on a glowing corner. No Apocalypse can destroy it.';
-      return [_Hint(text)];
-    }
-
-    if (g.offer case final o?) {
-      if (o.to == me) {
-        final from = g.players[o.from].name;
-        final left = Rules.maxCounters - o.counters;
-        return [
-          _Hint(o.counters == 0 ? '$from offers you a trade.' : '$from sends back a counter-offer.'),
-          _OfferLine('You get', o.give),
-          _OfferLine('You give', o.get),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: g.validate(AnswerOffer(me, accept: true)) == null
-                      ? () => t.act(AnswerOffer(me, accept: true))
-                      : null,
-                  child: const Text('Accept'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => t.act(AnswerOffer(me, accept: false)),
-                  child: const Text('Decline'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Tooltip(
-            message: 'Send back a changed offer. $left more on this trade.',
-            child: OutlinedButton.icon(
-              onPressed: o.canCounter
-                  ? () => showDialog<void>(context: context, builder: (_) => _CounterDialog(t, me, o))
-                  : null,
-              icon: const Icon(Icons.reply, size: 18),
-              label: Text(o.canCounter ? 'Counter ($left left)' : 'No counters left: accept or decline'),
-            ),
-          ),
-        ];
-      }
-      return [
-        _Hint('Waiting for ${g.players[o.to].name} to answer your offer.'),
-        OutlinedButton(onPressed: () => t.act(CancelOffer(me)), child: const Text('Withdraw the offer')),
-      ];
-    }
-
-    if (!g.rolled) {
-      return [
-        FilledButton.icon(
-          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-          onPressed: () => t.act(Roll(me)),
-          icon: const Icon(Icons.casino),
-          label: const Text('Roll the dice', style: TextStyle(fontSize: 16)),
-        ),
-      ];
-    }
-
-    if (g.placingTotem) {
-      return const [
-        _Hint(
-          'You rolled a 7. Tap any tile to move the totem there. You take 1 resource from a rival '
-          'with a building on that tile. The next Flood or Volcano also hits the tile the totem stands on.',
-        ),
-      ];
-    }
-
-    final hand = g.players[me].hand;
-    final free = [
-      for (final e in g.buildings.entries)
-        if (e.value.owner == me && e.value.stronghold && !g.expeditionsUsed.contains(e.key)) e.key,
-    ];
-    String? blocked(BuildKind k) {
-      final (left, spots) = switch (k) {
-        BuildKind.tunnel => (g.tunnelCount(me) < Rules.maxTunnels, g.tunnelSpots(me).isNotEmpty),
-        BuildKind.bunker => (g.bunkers(me) < Rules.maxBunkers, g.bunkerSpots(me).isNotEmpty),
-        BuildKind.stronghold => (
-          g.strongholds(me) < Rules.maxStrongholds,
-          g.buildings.values.any((b) => b.owner == me && !b.stronghold),
-        ),
-      };
-      if (!left) return 'None left';
-      if (!spots) return k == BuildKind.bunker ? 'No free corner on your Tunnels' : 'Nowhere to build';
-      if (!hand.covers(Rules.cost(k))) return 'Need ${hand.shortfall(Rules.cost(k))}';
-      return null;
-    }
-
-    final tool = s.tool;
-    return [
-      for (final (k, tk) in [
-        (BuildKind.tunnel, Tool.tunnel),
-        (BuildKind.bunker, Tool.bunker),
-        (BuildKind.stronghold, Tool.stronghold),
-      ])
-        _BuildButton(kind: k, selected: tool == tk, blocked: blocked(k), onTap: () => t.setTool(tk)),
-      if (free.isNotEmpty)
-        _ToolButton(
-          icon: Icons.explore,
-          title: 'Send an Expedition (${free.length} left)',
-          subtitle: 'Fetch what one tile next to a Stronghold makes this round',
-          selected: tool == Tool.expedition,
-          onTap: () => t.setTool(Tool.expedition),
-        ),
-      if (tool != Tool.none)
-        _Hint(switch (tool) {
-          Tool.tunnel => 'Tap a glowing side to dig a Tunnel.',
-          Tool.bunker => 'Tap a glowing corner to build a Bunker.',
-          Tool.stronghold => 'Tap one of your Bunkers to raise it into a Stronghold.',
-          Tool.expedition => 'Tap a tile: the number shows what it gives this round.',
-          Tool.none => '',
-        }),
-      const SizedBox(height: 6),
-      Row(
-        children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: () => _trade(context, me),
-              icon: const Icon(Icons.swap_horiz),
-              label: const Text('Trade'),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: FilledButton.icon(
-              onPressed: () => t.act(EndTurn(me)),
-              icon: const Icon(Icons.done),
-              label: const Text('End turn'),
-            ),
-          ),
-        ],
-      ),
-    ];
-  }
-
-  void _trade(BuildContext context, int me) {
-    showDialog<void>(context: context, builder: (_) => _TradeDialog(t, me));
-  }
-}
-
-class _Hint extends StatelessWidget {
-  const _Hint(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Text(text, style: const TextStyle(color: Look.bronze)),
-  );
-}
-
 /// Sending a changed offer back: it starts from the offer as it stands, seen from this side.
 class _CounterDialog extends StatefulWidget {
   const _CounterDialog(this.t, this.me, this.offer);
@@ -804,103 +1655,6 @@ class _CounterDialogState extends State<_CounterDialog> {
               ],
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _OfferLine extends StatelessWidget {
-  const _OfferLine(this.label, this.bag);
-  final String label;
-  final Bag bag;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      children: [
-        SizedBox(width: 72, child: Text(label)),
-        Expanded(child: BagChips(bag)),
-      ],
-    ),
-  );
-}
-
-class _BuildButton extends StatelessWidget {
-  const _BuildButton({required this.kind, required this.selected, required this.blocked, required this.onTap});
-  final BuildKind kind;
-  final bool selected;
-  final String? blocked;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final points = switch (kind) {
-      BuildKind.tunnel => '',
-      BuildKind.bunker => ' · ${Rules.bunkerPoints} point',
-      BuildKind.stronghold => ' · ${Rules.strongholdPoints} points',
-    };
-    return _ToolButton(
-      icon: Look.buildIcon(kind),
-      title: 'Build a ${Look.buildName(kind)}$points',
-      subtitle: blocked,
-      cost: Rules.cost(kind),
-      selected: selected,
-      onTap: blocked == null ? onTap : null,
-    );
-  }
-}
-
-class _ToolButton extends StatelessWidget {
-  const _ToolButton({
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    this.cost,
-    required this.selected,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final Bag? cost;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final on = onTap != null;
-    return Card(
-      color: selected ? Look.bronzeDark : Colors.white.withValues(alpha: on ? 0.07 : 0.03),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              Icon(icon, color: on ? Colors.white : Colors.white30),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(fontWeight: FontWeight.w600, color: on ? null : Colors.white38),
-                    ),
-                    if (subtitle != null)
-                      Text(
-                        subtitle!,
-                        style: TextStyle(fontSize: 12, color: on ? Colors.white60 : Colors.orange.shade200),
-                      ),
-                  ],
-                ),
-              ),
-              if (cost != null) BagChips(cost!, size: 14),
-            ],
-          ),
         ),
       ),
     );
@@ -1134,86 +1888,24 @@ class _ResourceCard extends StatelessWidget {
   }
 }
 
-// ---- Players and the log ---------------------------------------------------------------------
+// ---- The chronicle -------------------------------------------------------------------------
 
-class _Players extends StatelessWidget {
-  const _Players(this.t);
-  final TableCubit t;
-
-  @override
-  Widget build(BuildContext context) {
-    final g = t.game;
-    return Column(
-      children: [
-        for (var p = 0; p < g.playerCount; p++)
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 2),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
-              border: Border.all(color: p == g.actor && !g.isOver ? Look.player(p) : Colors.transparent, width: 2),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(radius: 7, backgroundColor: Look.player(p)),
-                const SizedBox(width: 8),
-                if (t.isBot(p))
-                  const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.smart_toy, size: 15))
-                else if (t.isAway(p))
-                  const Tooltip(
-                    message: 'Away: a bot plays for them until they are back',
-                    child: Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.wifi_off, size: 15)),
-                  )
-                else if (t.online != null && p == t.me)
-                  const Padding(
-                    padding: EdgeInsets.only(right: 4),
-                    child: Text('(you)', style: TextStyle(fontSize: 12)),
-                  ),
-                Expanded(child: Text(g.players[p].name, overflow: TextOverflow.ellipsis)),
-                Tooltip(
-                  message: 'Bunkers · Strongholds · cards in hand · harbours',
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _stat(Icons.cottage_outlined, g.bunkers(p)),
-                      _stat(Icons.fort_outlined, g.strongholds(p)),
-                      _stat(Icons.style_outlined, g.players[p].hand.total),
-                      if (g.harboursOf(p).isNotEmpty) _stat(Icons.anchor, g.harboursOf(p).length),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${g.points(p)}',
-                  style: const TextStyle(
-                    fontFamily: 'Cinzel',
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: Look.parchment,
-                  ),
-                ),
-                const SizedBox(width: 2),
-                const Icon(Icons.star, size: 16, color: Color(0xFFE3B04B)),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-Widget _stat(IconData icon, int n) => Padding(
-  padding: const EdgeInsets.only(left: 8),
-  child: Row(
+Widget _stat(IconData icon, int n, [String? tooltip]) {
+  final w = Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(icon, size: 13, color: Colors.white38),
-      const SizedBox(width: 2),
-      Text('$n', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+      Icon(icon, size: 15, color: Colors.white54),
+      const SizedBox(width: 3),
+      Text(
+        '$n',
+        style: const TextStyle(fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
+      ),
     ],
-  ),
-);
+  );
+  return tooltip == null
+      ? Padding(padding: const EdgeInsets.only(left: 8), child: w)
+      : Tooltip(message: tooltip, child: w);
+}
 
 class _Log extends StatelessWidget {
   const _Log(this.g);

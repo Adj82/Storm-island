@@ -34,6 +34,13 @@ sealed class Action {
       'answerOffer' => AnswerOffer(p, accept: j['accept'] as bool),
       'counterOffer' => CounterOffer(p, bag('give'), bag('get')),
       'cancelOffer' => CancelOffer(p),
+      'buyCard' => BuyCard(p),
+      'playCard' => PlayCard(
+        p,
+        DevCard.values.byName(j['card'] as String),
+        at: j['at'] == null ? null : v(),
+        picks: [for (final r in (j['picks'] as List<dynamic>? ?? const [])) Resource.values.byName(r as String)],
+      ),
       'endTurn' => EndTurn(p),
       final t => throw FormatException('Unknown action $t'),
     };
@@ -186,6 +193,35 @@ class CancelOffer extends Action {
   String get type => 'cancelOffer';
   @override
   Map<String, Object?> toJson() => {'type': type, 'player': player};
+}
+
+/// Buy the top lore card of the deck for [Rules.cardCost].
+class BuyCard extends Action {
+  const BuyCard(super.player);
+  @override
+  String get type => 'buyCard';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player};
+}
+
+/// Play a lore card from your hand: at most one a turn, and not one bought this turn.
+/// A Storm Ward names the building it guards in [at]; a Bounty names its 2 resources in
+/// [picks], a Tribute its 1. A Totem Call may be played before rolling.
+class PlayCard extends Action {
+  const PlayCard(super.player, this.card, {this.at, this.picks = const []});
+  final DevCard card;
+  final Vertex? at;
+  final List<Resource> picks;
+  @override
+  String get type => 'playCard';
+  @override
+  Map<String, Object?> toJson() => {
+    'type': type,
+    'player': player,
+    'card': card.name,
+    if (at != null) 'at': at!.toJson(),
+    if (picks.isNotEmpty) 'picks': [for (final r in picks) r.name],
+  };
 }
 
 class EndTurn extends Action {

@@ -22,8 +22,8 @@ const _sqrt3 = 1.7320508075688772;
 class BoardLayout {
   BoardLayout(Size size, {this.angled = false})
     : unit = angled
-          ? math.min(size.width / 10.2, size.height / 8.3)
-          : math.min(size.width / (5 * _sqrt3 + 2.4), size.height / 10.4),
+          ? math.min(size.width / 9.4, size.height / 7.4)
+          : math.min(size.width / (5 * _sqrt3 + 1.6), size.height / 9.6),
       center = size.center(Offset.zero) {
     if (angled) center = center.translate(0, -unit * 0.1);
   }
@@ -235,6 +235,7 @@ class _BoardPainter extends CustomPainter {
     }
     for (final MapEntry(key: v, value: b) in g.buildings.entries) {
       _building(canvas, l.corner(v), b);
+      if (b.warded) _ward(canvas, l.corner(v));
     }
     _targets(canvas);
   }
@@ -465,6 +466,28 @@ class _BoardPainter extends CustomPainter {
       );
   }
 
+  /// A Storm Ward's pale shield over a guarded building.
+  void _ward(Canvas c, Offset at) {
+    final glow = Paint()
+      ..color = const Color(0xFF9FD8FF).withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = u * 0.04
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.03);
+    c.drawOval(Rect.fromCenter(center: at, width: u * 0.7, height: u * 0.7 * l.squash), glow);
+    final tag = at + l.lift(0.55) + Offset(u * 0.22, 0);
+    c
+      ..drawCircle(tag, u * 0.13, Paint()..color = const Color(0xE6101820))
+      ..drawCircle(
+        tag,
+        u * 0.13,
+        Paint()
+          ..color = const Color(0xFF9FD8FF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.025,
+      );
+    _icon(c, Icons.shield, tag, u * 0.17, const Color(0xFF9FD8FF));
+  }
+
   void _building(Canvas c, Offset at, Building b) {
     final colour = Look.player(b.owner);
     final border = Paint()
@@ -604,7 +627,7 @@ class _ArtBoardPainter extends _BoardPainter {
 
   /// Where a tile's number plaque lies: south of its middle, clear of the tile's landmark.
   static const _plaqueAt = 0.3;
-  static const _plaqueScale = 0.82;
+  static const _plaqueScale = 1.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -765,7 +788,7 @@ class _ArtBoardPainter extends _BoardPainter {
         ..save()
         ..translate(top.dx, top.dy)
         ..scale(1, l.squash);
-      final tp = _carved('$n', u * 0.24, ink, glow: hot);
+      final tp = _carved('$n', u * 0.28, ink, glow: hot);
       tp.paint(c, Offset(-tp.width / 2, -tp.height * 0.62));
       // odds as tally notches: one per way to roll the number
       final notches = Rules.pips(n);
@@ -973,6 +996,7 @@ class _ArtBoardPainter extends _BoardPainter {
     final colour = IslesArt.colours[b.owner % IslesArt.colours.length];
     final name = '${b.stronghold ? 'stronghold' : 'bunker'}${b.home ? '_home' : ''}_$colour';
     if (!_sprite(c, name, l.corner(v))) _building(c, l.corner(v), b);
+    if (b.warded) _ward(c, l.corner(v));
   }
 
   void _totemArt(Canvas c, Hex h) {

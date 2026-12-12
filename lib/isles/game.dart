@@ -63,6 +63,9 @@ class Building {
   /// The first starting Bunker. An Apocalypse never destroys it.
   final bool home;
   bool stronghold = false;
+
+  /// Guarded by a Storm Ward: the next Apocalypse leaves it as it is.
+  bool warded = false;
 }
 
 /// The next event, announced one round before it strikes.
@@ -118,10 +121,24 @@ class PlayerState {
   PlayerState(this.name);
   final String name;
   final Bag hand = Bag();
+
+  /// Lore cards in hand, Ancient Relics included (they stay there and count as points).
+  final List<DevCard> cards = [];
+
+  /// The cards bought this turn, which cannot be played until the next one.
+  final List<DevCard> fresh = [];
+
+  /// How many of each card this player has played.
+  final Map<DevCard, int> played = {};
+
+  int has(DevCard c) => cards.where((x) => x == c).length;
+
+  /// How many [c] can be played now: those not bought this turn.
+  int playable(DevCard c) => has(c) - fresh.where((x) => x == c).length;
 }
 
 class Game {
-  Game(this.config) : _rng = Rng(config.seed) {
+  Game(this.config) : _rng = Rng(config.seed), _deckRng = Rng(config.seed ^ 0x5EED_DEC4) {
     final n = config.names.length;
     if (n < Rules.minPlayers || n > Rules.maxPlayers) {
       throw ArgumentError('${Rules.minPlayers}–${Rules.maxPlayers} players, not $n');
@@ -131,6 +148,11 @@ class Game {
     }
     _makeIsland();
     _makeHarbours();
+    deck.addAll([
+      for (final c in DevCard.values)
+        for (var i = 0; i < c.count; i++) c,
+    ]);
+    _deckRng.shuffle(deck);
     log.add('A new island rises from the sea. ${players[0].name} places first.');
   }
 
@@ -145,6 +167,21 @@ class Game {
 
   final GameConfig config;
   final Rng _rng;
+
+  /// Shuffles and draws the lore deck, apart from [_rng] so the dice stay the same.
+  final Rng _deckRng;
+
+  /// The lore cards left to buy; the top is the end of the list.
+  final List<DevCard> deck = [];
+
+  /// Who holds each award, if anyone.
+  final Map<Award, int> awards = {};
+
+  /// The current player has played a lore card this turn.
+  bool cardPlayed = false;
+
+  /// Tunnels the current player may still dig for free this turn (from Sappers).
+  int freeTunnels = 0;
 
   final Map<Hex, Tile> tiles = {};
   final Map<Vertex, Building> buildings = {};
@@ -214,7 +251,53 @@ class Game {
   int bunkers(int p) => buildings.values.where((b) => b.owner == p && !b.stronghold).length;
   int strongholds(int p) => buildings.values.where((b) => b.owner == p && b.stronghold).length;
   int tunnelCount(int p) => tunnels.values.where((o) => o == p).length;
-  int points(int p) => bunkers(p) * Rules.bunkerPoints + strongholds(p) * Rules.strongholdPoints;
+
+  /// Everything [p] scores, hidden Ancient Relics included.
+  int points(int p) => publicPoints(p) + players[p].has(DevCard.relic);
+
+  /// What everyone can see [p] has: buildings and awards, without hidden Relics.
+  int publicPoints(int p) =>
+      bunkers(p) * Rules.bunkerPoints +
+      strongholds(p) * Rules.strongholdPoints +
+      awards.values.where((h) => h == p).length * Rules.awardPoints;
+
+  /// The longest unbroken line of [p]'s Tunnels. A rival's building on a corner cuts it.
+  int longestTunnel(int p) {
+    int walk(Vertex at, Set<Edge> used) {
+      final b = buildings[at];
+      if (b != null && b.owner != p) return 0;
+      var best = 0;
+      for (final e in at.edges) {
+        if (tunnels[e] != p || used.contains(e)) continue;
+        used.add(e);
+        best = math.max(best, 1 + walk(e.otherEnd(at), used));
+        used.remove(e);
+      }
+      return best;
+    }
+
+    var best = 0;
+    for (final MapEntry(key: e, value: o) in tunnels.entries) {
+      if (o != p) continue;
+      for (final end in e.ends) {
+        best = math.max(best, 1 + walk(e.otherEnd(end), {e}));
+      }
+    }
+    return best;
+  }
+
+  /// Totem Calls and Storm Wards [p] has played: what the Island Warden counts.
+  int wardenScore(int p) => (players[p].played[DevCard.totem] ?? 0) + (players[p].played[DevCard.ward] ?? 0);
+
+  int awardScore(Award a, int p) => switch (a) {
+    Award.tunnel => longestTunnel(p),
+    Award.warden => wardenScore(p),
+  };
+
+  int awardMin(Award a) => switch (a) {
+    Award.tunnel => Rules.greatTunnelMin,
+    Award.warden => Rules.wardenMin,
+  };
 
   /// Free, on the island, and no building on a neighbouring corner.
   bool spotFree(Vertex v) =>
@@ -324,13 +407,15 @@ class Game {
     }
     if (p != current) return 'It is not your move.';
 
-    if (a is! Roll && !rolled && a is! CancelOffer) return 'Roll the dice first.';
     if (placingTotem && a is! PlaceTotem) return 'Move the totem first.';
+    if (!rolled && a is! Roll && a is! PlaceTotem && !(a is PlayCard && a.card == DevCard.totem)) {
+      return 'Roll the dice first.';
+    }
     switch (a) {
       case Roll():
         return rolled ? 'You have already rolled.' : null;
       case PlaceTotem(:final tile, :final from):
-        if (!placingTotem) return 'The totem moves only on a 7.';
+        if (!placingTotem) return 'The totem moves only on a 7 or a Totem Call.';
         if (!tiles.containsKey(tile)) return 'Put the totem on a land tile.';
         final victims = totemVictims(tile, p);
         if (from == null) return victims.isEmpty ? null : 'Pick who to take a resource from.';
@@ -350,7 +435,7 @@ class Game {
         if (tunnelCount(p) >= Rules.maxTunnels) return 'You have no Tunnels left.';
         if (!edgeOnIsland(at) || tunnels.containsKey(at)) return 'That side is taken.';
         if (!tunnelConnects(at, p)) return 'A Tunnel must connect to your buildings or Tunnels.';
-        return _afford(hand, BuildKind.tunnel);
+        return freeTunnels > 0 ? null : _afford(hand, BuildKind.tunnel);
       case BuildBunker(:final at):
         if (bunkers(p) >= Rules.maxBunkers) return 'You have no Bunkers left.';
         if (!spotFree(at)) return 'Bunkers need a free corner with no building next to it.';
@@ -371,6 +456,11 @@ class Game {
         if (give.isEmpty && get.isEmpty) return 'An offer needs something in it.';
         if (!hand.covers(give)) return 'You do not have what you are offering.';
         return null;
+      case BuyCard():
+        if (deck.isEmpty) return 'The lore deck is empty.';
+        return hand.covers(Rules.cardCost) ? null : 'You need ${hand.shortfall(Rules.cardCost)} more.';
+      case PlayCard():
+        return _validateCard(a);
       case CancelOffer():
         return 'There is no offer to cancel.';
       case EndTurn():
@@ -386,6 +476,34 @@ class Game {
 
   String? _afford(Bag hand, BuildKind k) =>
       hand.covers(Rules.cost(k)) ? null : 'You need ${hand.shortfall(Rules.cost(k))} more.';
+
+  String? _validateCard(PlayCard a) {
+    final p = a.player;
+    final me = players[p];
+    final c = a.card;
+    if (c == DevCard.relic) return 'An Ancient Relic counts by itself: it is never played.';
+    if (me.has(c) == 0) return 'You have no ${c.label}.';
+    if (me.playable(c) == 0) return 'A card bought this turn can be played from your next turn.';
+    if (cardPlayed) return 'Only one lore card a turn.';
+    switch (c) {
+      case DevCard.ward:
+        final b = a.at == null ? null : buildings[a.at];
+        if (b == null || b.owner != p) return 'Pick one of your buildings to guard.';
+        if (b.home) return 'Your Home already stands through any Apocalypse.';
+        if (b.warded) return 'That building is already guarded.';
+        return null;
+      case DevCard.sappers:
+        if (tunnelCount(p) >= Rules.maxTunnels) return 'You have no Tunnels left.';
+        if (tunnelSpots(p).isEmpty) return 'There is nowhere to dig.';
+        return null;
+      case DevCard.bounty:
+        return a.picks.length == Rules.bountyTake ? null : 'Pick ${Rules.bountyTake} resources.';
+      case DevCard.tribute:
+        return a.picks.length == 1 ? null : 'Name one resource.';
+      case DevCard.totem || DevCard.relic:
+        return null;
+    }
+  }
 
   String? _validateCounter(Offer o, CounterOffer a) {
     if (!o.canCounter) return 'No more counter-offers on this trade: accept or decline it.';
@@ -469,7 +587,11 @@ class Game {
               : '${me.name}\'s Expedition brings back $n ${r.label}.',
         );
       case BuildTunnel(:final at):
-        me.hand.subtract(Rules.cost(BuildKind.tunnel));
+        if (freeTunnels > 0) {
+          freeTunnels--;
+        } else {
+          me.hand.subtract(Rules.cost(BuildKind.tunnel));
+        }
         tunnels[at] = p;
         log.add('${me.name} digs a Tunnel.');
       case BuildBunker(:final at):
@@ -477,12 +599,10 @@ class Game {
         buildings[at] = Building(p, home: false);
         ruins.remove(at);
         log.add('${me.name} builds a Bunker.');
-        _checkWin(p);
       case BuildStronghold(:final at):
         me.hand.subtract(Rules.cost(BuildKind.stronghold));
         buildings[at]!.stronghold = true;
         log.add('${me.name} raises a Stronghold.');
-        _checkWin(p);
       case BankTrade(:final give, :final get):
         final rate = tradeRate(p, give);
         me.hand[give] = me.hand[give] - rate;
@@ -511,10 +631,89 @@ class Game {
         final o = offer!;
         offer = Offer(p, o.from, give.copy(), get.copy(), counters: o.counters + 1);
         log.add('${me.name} counters: offers ${players[o.from].name} $give for $get.');
+      case BuyCard():
+        me.hand.subtract(Rules.cardCost);
+        final c = deck.removeLast();
+        me.cards.add(c);
+        me.fresh.add(c);
+        log.add('${me.name} buys a lore card.');
+      case PlayCard():
+        _playCard(a);
       case CancelOffer():
         offer = null;
       case EndTurn():
         _endTurn();
+    }
+    if (phase == Phase.play) {
+      _updateAwards();
+      _checkWin(current);
+    }
+  }
+
+  void _playCard(PlayCard a) {
+    final p = a.player;
+    final me = players[p];
+    me.cards.remove(a.card);
+    me.played[a.card] = (me.played[a.card] ?? 0) + 1;
+    cardPlayed = true;
+    switch (a.card) {
+      case DevCard.totem:
+        placingTotem = true;
+        log.add('${me.name} plays a Totem Call and moves the totem.');
+      case DevCard.ward:
+        buildings[a.at!]!.warded = true;
+        log.add('${me.name} plays a Storm Ward to guard a ${buildings[a.at!]!.stronghold ? 'Stronghold' : 'Bunker'}.');
+      case DevCard.sappers:
+        freeTunnels = math.min(Rules.sappersTunnels, Rules.maxTunnels - tunnelCount(p));
+        log.add('${me.name} plays Sappers: $freeTunnels free Tunnel${freeTunnels == 1 ? '' : 's'}.');
+      case DevCard.bounty:
+        final got = Bag();
+        for (final r in a.picks) {
+          got[r] = got[r] + 1;
+        }
+        me.hand.add(got);
+        log.add('${me.name} plays a Bounty and takes $got.');
+      case DevCard.tribute:
+        final r = a.picks.single;
+        var n = 0;
+        for (var i = 0; i < playerCount; i++) {
+          if (i == p) continue;
+          n += players[i].hand[r];
+          players[i].hand[r] = 0;
+        }
+        me.hand[r] = me.hand[r] + n;
+        log.add('${me.name} plays a Tribute: every rival hands over their ${r.label} ($n in all).');
+      case DevCard.relic:
+        break;
+    }
+  }
+
+  /// Gives each award to whoever has earned it. The holder keeps it on a tie; when nobody
+  /// clearly leads and the holder lost the lead, nobody holds it.
+  void _updateAwards() {
+    for (final a in Award.values) {
+      final scores = [for (var p = 0; p < playerCount; p++) awardScore(a, p)];
+      final best = scores.reduce(math.max);
+      final holder = awards[a];
+      if (best < awardMin(a)) {
+        if (holder != null) {
+          awards.remove(a);
+          log.add('${players[holder].name} loses the ${a.label}.');
+        }
+        continue;
+      }
+      if (holder != null && scores[holder] == best) continue;
+      final leaders = [
+        for (var p = 0; p < playerCount; p++)
+          if (scores[p] == best) p,
+      ];
+      if (leaders.length == 1) {
+        awards[a] = leaders.single;
+        log.add('${players[leaders.single].name} takes the ${a.label}.');
+      } else if (holder != null) {
+        awards.remove(a);
+        log.add('${players[holder].name} loses the ${a.label}.');
+      }
     }
   }
 
@@ -557,6 +756,9 @@ class Game {
   }
 
   void _endTurn() {
+    players[current].fresh.clear();
+    cardPlayed = false;
+    freeTunnels = 0;
     rolled = false;
     dice = null;
     expeditionsUsed.clear();
@@ -568,7 +770,7 @@ class Game {
   }
 
   void _checkWin(int p) {
-    if (points(p) >= Rules.targetPoints) {
+    if (phase == Phase.play && points(p) >= Rules.targetPoints) {
       winner = p;
       phase = Phase.over;
       log.add('${players[p].name} reaches ${points(p)} points and wins!');
@@ -623,10 +825,13 @@ class Game {
     if (e.kind == EventKind.apocalypse) {
       eventsSinceApocalypse = 0;
       hadApocalypse = true;
-      var fell = 0, cracked = 0;
+      var fell = 0, cracked = 0, guarded = 0;
       for (final v in buildings.keys.toList()) {
         final b = buildings[v]!;
-        if (b.stronghold) {
+        if (b.warded) {
+          b.warded = false; // the Ward holds, and is spent
+          guarded++;
+        } else if (b.stronghold) {
           b.stronghold = false; // drops to a Bunker, and survives
           cracked++;
         } else if (!b.home) {
@@ -635,7 +840,10 @@ class Game {
           fell++;
         }
       }
-      log.add('THE APOCALYPSE: $cracked Strongholds crumble to Bunkers, $fell Bunkers are destroyed.');
+      log.add(
+        'THE APOCALYPSE: $cracked Strongholds crumble to Bunkers, $fell Bunkers are destroyed.'
+        '${guarded > 0 ? ' $guarded guarded building${guarded == 1 ? '' : 's'} stand${guarded == 1 ? 's' : ''} untouched.' : ''}',
+      );
       return;
     }
     eventsSinceApocalypse++;

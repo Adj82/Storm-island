@@ -16,6 +16,7 @@ class RoomSession extends ChangeNotifier {
     this.code, {
     this.tick = const Duration(seconds: 1),
     this.botDelay = const Duration(milliseconds: 800),
+    this.afterRoll = Duration.zero,
   });
 
   final OnlineService service;
@@ -24,6 +25,9 @@ class RoomSession extends ChangeNotifier {
   /// How often the room is checked for work (bots, timeouts); checks are local, writes rare.
   final Duration tick;
   final Duration botDelay;
+
+  /// How long a bot waits after a roll before its next move, so people see the harvest.
+  final Duration afterRoll;
 
   Room? room;
 
@@ -106,7 +110,7 @@ class RoomSession extends ChangeNotifier {
         _lastBeat = t;
         await service.heartbeat(code);
       }
-      if (_needsTending(r, t)) await service.tend(code, botDelay: botDelay);
+      if (_needsTending(r, t)) await service.tend(code, botDelay: botDelay, afterRoll: afterRoll);
     } on Object catch (e) {
       debugPrint('Online: $e');
     } finally {
@@ -122,7 +126,8 @@ class RoomSession extends ChangeNotifier {
     }
     final g = game;
     if (g == null || g.isOver) return false;
-    return (r.botPlays(g.actor, t) || t > r.deadline) && t - r.updatedAt >= botDelay.inMilliseconds;
+    final wait = g.history.lastOrNull is Roll && afterRoll > botDelay ? afterRoll : botDelay;
+    return (r.botPlays(g.actor, t) || t > r.deadline) && t - r.updatedAt >= wait.inMilliseconds;
   }
 
   /// Seconds left for the player to move, for the turn timer.

@@ -51,6 +51,38 @@ enum EventKind {
 
 enum BuildKind { tunnel, bunker, stronghold }
 
+/// The island's lore cards, bought from one shuffled deck like Catan's development cards.
+/// Fewer Totem Calls than Catan has Knights; Storm Wards take their place.
+enum DevCard {
+  ward(
+    'Storm Ward',
+    7,
+    'Guard one of your buildings: the next Apocalypse leaves it untouched. Play it before the Apocalypse strikes.',
+  ),
+  totem('Totem Call', 6, 'Move the totem, as on a 7, and take 1 resource from a rival there.'),
+  relic('Ancient Relic', 4, 'Worth 1 point. Kept hidden until the end.'),
+  sappers('Sappers', 2, 'Dig 2 Tunnels for free.'),
+  bounty('Bounty', 3, 'Take any 2 resources from the bank.'),
+  tribute('Tribute', 2, 'Name a resource: every rival hands you all of theirs.');
+
+  const DevCard(this.label, this.count, this.text);
+  final String label;
+
+  /// How many are in the deck.
+  final int count;
+  final String text;
+}
+
+/// The two titles worth points that move between players, like Longest Road and Largest Army.
+enum Award {
+  tunnel('Great Tunnel', 'Longest unbroken line of Tunnels, at least 5'),
+  warden('Island Warden', 'Most Totem Calls and Storm Wards played, at least 3');
+
+  const Award(this.label, this.text);
+  final String label;
+  final String text;
+}
+
 /// A hand of resources.
 class Bag {
   Bag([Map<Resource, int>? counts]) {
@@ -133,11 +165,26 @@ abstract final class Rules {
   /// Spacing between harbours, counted in sea sides along the 30-side coast.
   static const harbourGaps = [3, 3, 4, 3, 3, 4, 3, 3, 4];
 
+  /// Costs follow Catan's: wood is lumber, clay brick, wheat grain, fish wool, stone ore.
+  /// Tunnel = road, Bunker = settlement, Stronghold = city, lore card = development card.
   static Bag cost(BuildKind k) => switch (k) {
     BuildKind.tunnel => Bag({Resource.wood: 1, Resource.clay: 1}),
-    BuildKind.bunker => Bag({Resource.wood: 2, Resource.clay: 1, Resource.stone: 1}),
-    BuildKind.stronghold => Bag({Resource.stone: 2, Resource.clay: 1, Resource.wheat: 1, Resource.fish: 1}),
+    BuildKind.bunker => Bag({Resource.wood: 1, Resource.clay: 1, Resource.wheat: 1, Resource.fish: 1}),
+    BuildKind.stronghold => Bag({Resource.stone: 3, Resource.wheat: 2}),
   };
+
+  static final cardCost = Bag({Resource.stone: 1, Resource.fish: 1, Resource.wheat: 1});
+
+  /// The Great Tunnel and the Island Warden are each worth this many points.
+  static const awardPoints = 2;
+  static const greatTunnelMin = 5;
+  static const wardenMin = 3;
+
+  /// What a Bounty card takes from the bank.
+  static const bountyTake = 2;
+
+  /// The free Tunnels a Sappers card digs.
+  static const sappersTunnels = 2;
 
   // ---- The island ---------------------------------------------------------------------------
 

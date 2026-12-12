@@ -139,7 +139,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.textContaining('You rolled a 7'), findsOneWidget);
+    expect(find.textContaining('Tap any tile to move the totem'), findsOneWidget);
     expect(find.text('End turn'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
