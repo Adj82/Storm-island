@@ -14,28 +14,40 @@ from mathutils import Matrix, Vector
 import isle_art as A
 import tiles as T
 
-SIZE = 192  # pixels square
+SIZE = 512  # pixels square
 EL = math.radians(34)
+
+
+def _ear(name, gold, rng):
+    """One wheat ear: a thin stem, a head of plump kernels in two offset rows, and long awns."""
+    parts = [A.cylinder(name + '_stem', 0.006, 0.62, (0, 0, -0.06), gold, 6)]
+    for k in range(11):
+        z = 0.26 + k * 0.019
+        for side in (-1, 1):
+            a = side * 0.5 + (k % 2) * 0.3
+            g = A.rock(f'{name}_k{k}{side}', 0.016, rng.randint(0, 999), gold,
+                       (0.011 * math.cos(a) * side, 0.011 * math.sin(a), z), squash=1.6, rough=0.12)
+            parts.append(g)
+            awn = A.cone(f'{name}_a{k}{side}', 0.0018, 0.0004, 0.16, (0.02 * side, 0, z + 0.08), gold, 3)
+            awn.rotation_euler = (0, side * 0.32, 0)
+            parts.append(awn)
+    return A.join(parts, name)
 
 
 def _wheat():
     m = T.M()
-    parts = []
     rng = random.Random(4)
-    gold = A.tex_material('ripe', 'thatch_roof_angled', 14.0, bump=0.3, brightness=1.25, tint=(1.0, 0.72, 0.28))
-    for i in range(34):
+    gold = A.tex_material('ripe', 'thatch_roof_angled', 14.0, bump=0.3, brightness=1.3, tint=(1.0, 0.74, 0.32))
+    parts = []
+    for i in range(44):
         a = rng.uniform(0, math.tau)
-        d = rng.uniform(0.01, 0.12)
-        st = T.stalk(f'w{i}')
-        st.data.materials.clear()
-        st.data.materials.append(gold)
-        st.scale = (0.85, 0.85, 0.78 + rng.uniform(-0.05, 0.05))
-        # fan the ears out above the tie, gather the stems below it
-        st.location = (d * math.cos(a) * 0.5, d * math.sin(a) * 0.5, -0.32)
-        st.rotation_euler = (math.sin(a) * d * 4.2, -math.cos(a) * d * 4.2, rng.uniform(0, 3))
-        parts.append(st)
-    band = A.cylinder('band', 0.06, 0.05, (0, 0, -0.08), m['rope'], 16)
-    parts.append(band)
+        d = rng.uniform(0.02, 0.16)
+        e = _ear(f'w{i}', gold, rng)
+        e.location = (d * math.cos(a) * 0.4, d * math.sin(a) * 0.4, -0.05)
+        # fan the heads out above the tie, the stems gathered below it
+        e.rotation_euler = (math.sin(a) * d * 4.4, -math.cos(a) * d * 4.4, rng.uniform(0, 3))
+        parts.append(e)
+    parts.append(A.cylinder('band', 0.045, 0.05, (0, 0, -0.05), m['rope'], 20))
     obj = A.join(parts, 'sheaf')
     obj.rotation_euler = (0.25, 0, 0.3)
     return obj
@@ -75,35 +87,62 @@ def _stone():
     return obj
 
 
+def _fish_body(name, mat, fin):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=40, v_segments=24, radius=1.0)
+    for v in bm.verts:
+        x = v.co.x
+        # a fish body: long, deepest behind the head, pinched to the tail
+        depth = 0.2 * (1 - 0.75 * max(0.0, x)) * (1 - 0.25 * max(0.0, -x))
+        v.co.y *= 0.075 * (1 - 0.6 * max(0.0, x))
+        v.co.z *= depth
+        v.co.x *= 0.5
+    parts = [A.mesh_object(name, bm, [mat], smooth=True)]
+
+    def fin_part(pts, label):
+        f = bmesh.new()
+        vs = [f.verts.new(p) for p in pts]
+        f.faces.new(vs)
+        bmesh.ops.solidify(f, geom=f.faces[:], thickness=0.006)
+        return A.mesh_object(name + label, f, [fin], smooth=False)
+
+    parts.append(fin_part([(0.44, 0, 0), (0.68, 0, 0.15), (0.62, 0, 0.01), (0.68, 0, -0.14)], '_tail'))
+    parts.append(fin_part([(-0.12, 0, 0.17), (0.0, 0, 0.27), (0.16, 0, 0.13)], '_dorsal'))
+    parts.append(fin_part([(0.05, 0, -0.14), (0.12, 0, -0.2), (0.2, 0, -0.1)], '_anal'))
+    pec = fin_part([(-0.24, 0.04, -0.04), (-0.1, 0.1, -0.1), (-0.12, 0.05, -0.02)], '_pec')
+    parts.append(pec)
+    eye_w = A.rock(name + '_eye', 0.03, 1, A.flat_material('fish_eye_w', (0.6, 0.55, 0.4), 0.1),
+                   (-0.37, -0.045, 0.035), squash=1.0, rough=0.0)
+    eye = A.rock(name + '_pupil', 0.017, 2, A.flat_material('fish_eye', (0.0, 0.0, 0.0), 0.02),
+                 (-0.375, -0.062, 0.036), squash=1.0, rough=0.0)
+    parts += [eye_w, eye]
+    return A.join(parts, name)
+
+
 def _fish():
-    scales = A.new_material('fish_skin')
-    mat, nd = scales
+    mat, nd = A.new_material('fish_skin')
     tc = nd.new('ShaderNodeTexCoord')
     sep = nd.new('ShaderNodeSeparateXYZ')
     nd.link(tc.outputs['Object'], sep.inputs['Vector'])
-    # dark back, silver flanks
-    col = nd.ramp([(-0.02, (0.55, 0.6, 0.62)), (0.06, (0.08, 0.13, 0.16))], sep.outputs['Z'])
-    A.finish(nd, col.outputs['Color'], 0.25, extra={'Metallic': 0.6})
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=14, radius=1.0)
-    for v in bm.verts:
-        x = v.co.x
-        # a fish body: long, deep behind the head, pinched to the tail
-        depth = 0.2 * (1 - 0.75 * max(0.0, x)) * (1 - 0.25 * max(0.0, -x))
-        v.co.y *= 0.07 * (1 - 0.6 * max(0.0, x))
-        v.co.z *= depth
-        v.co.x *= 0.5
-    body = A.mesh_object('body', bm, [mat], smooth=True)
-    tail = bmesh.new()
-    pts = [(0.46, 0, 0), (0.66, 0, 0.13), (0.6, 0, 0), (0.66, 0, -0.13)]
-    vs = [tail.verts.new(p) for p in pts]
-    tail.faces.new(vs)
-    bmesh.ops.solidify(tail, geom=tail.faces[:], thickness=0.012)
-    t = A.mesh_object('tail', tail, [mat], smooth=False)
-    eye = A.rock('eye', 0.022, 1, A.flat_material('fish_eye', (0.01, 0.01, 0.01), 0.1), (-0.37, -0.03, 0.03), squash=1.0, rough=0.0)
-    obj = A.join([body, t, eye], 'fish')
-    obj.rotation_euler = (math.radians(-8), math.radians(-14), math.radians(-24))
-    return obj
+    # scales: a fine voronoi lattice catching the light
+    vor = nd.new('ShaderNodeTexVoronoi')
+    vor.inputs['Scale'].default_value = 90.0
+    nd.link(tc.outputs['Object'], vor.inputs['Vector'])
+    # dark mottled blue-green back, a gold line, silver flanks and a pale belly
+    col = nd.ramp([(-0.1, (0.85, 0.86, 0.82)), (-0.02, (0.52, 0.56, 0.58)), (0.03, (0.36, 0.33, 0.22)),
+                   (0.06, (0.05, 0.11, 0.12)), (0.2, (0.02, 0.05, 0.06))], sep.outputs['Z'])
+    A.finish(nd, col.outputs['Color'], 0.22, height=vor.outputs['Distance'], bump=0.25, bump_distance=0.004,
+             extra={'Metallic': 0.55})
+    fin, fnd = A.new_material('fish_fin')
+    A.finish(fnd, (0.16, 0.17, 0.15), 0.4, extra={'Alpha': 0.85})
+    a = _fish_body('fish_a', mat, fin)
+    a.rotation_euler = (math.radians(-8), math.radians(-14), math.radians(-24))
+    b = _fish_body('fish_b', mat, fin)
+    b.rotation_euler = (math.radians(6), math.radians(10), math.radians(200))
+    b.location = (0.04, 0.12, -0.1)
+    b.scale = (0.9, 0.9, 0.9)
+    bpy.context.view_layer.update()
+    return A.join([a, b], 'fish')
 
 
 def _clay():

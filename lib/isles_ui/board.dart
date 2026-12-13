@@ -19,12 +19,12 @@ const _sqrt3 = 1.7320508075688772;
 /// Where hexes, corners and sides sit on screen.
 ///
 /// Flat, the island is seen from straight above. [angled], it is seen from the rendered
-/// art's camera: looking north and down at 55 degrees, so the board's depth is squashed and
+/// art's camera: looking north and down at 38 degrees, so the board's depth is squashed and
 /// heights rise up the screen. Every point given here is on the ground.
 class BoardLayout {
   BoardLayout(Size size, {this.angled = false})
     : unit = angled
-          ? math.min(size.width / 9.4, size.height / 7.4)
+          ? math.min(size.width / 10.4, size.height / 6.8)
           : math.min(size.width / (5 * _sqrt3 + 1.6), size.height / 9.6),
       center = size.center(Offset.zero) {
     if (angled) center = center.translate(0, -unit * 0.1);
@@ -975,6 +975,17 @@ class _ArtBoardPainter extends _BoardPainter {
   void _tileFinish(Canvas c, Tile t) {
     final centre = l.hex(t.hex);
     final edge = l.outline(t.hex);
+    if (inScene) {
+      // one landmass: only a faint line where one field meets the next, as on a real island
+      c.drawPath(
+        _path(edge),
+        Paint()
+          ..color = const Color(0xFF140E08).withValues(alpha: 0.4)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.012,
+      );
+      return;
+    }
     Path inset(double k) => _path([for (final p in edge) centre + (p - centre) * k]);
     final box = _path(edge).getBounds();
     final hue = Look.terrain(t.terrain);

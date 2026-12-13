@@ -1,7 +1,7 @@
 """Renders the game's board sprites into assets/isles/ and records where each one anchors.
 
 blender -b --factory-startup -P tools/art/sprites.py -- <group> [filter...] [--preview] [--samples N]
-groups: tiles | pieces | icons | background | all
+groups: tiles | pieces | icons | all  (the sea under the board: tools/art/seascape.py)
 Every sprite is rendered with the same orthographic camera angle and pixels-per-unit (PPU),
 so the game places it by matching its anchor pixel to the projected board point.
 The manifest assets/isles/sprites.json maps name -> {file, w, h, ax, ay} (anchor in pixels).
@@ -76,7 +76,7 @@ def render_tiles(entries):
             A._mat_cache.clear()
             A.lighting()
             T.build_tile(kind, state, 0, (0, 0, 0))
-            shoot(f'{kind}_{state}', 'tiles', 2.0, 1.02, 1.16, entries)
+            shoot(f'{kind}_{state}', 'tiles', 2.0, 1.0, 1.16, entries)
 
 
 def main():
@@ -91,7 +91,7 @@ def main():
     if GROUP in ('icons', 'all'):
         import icons
         icons.render(entries, ASSETS, PREVIEW, SAMPLES, wanted)
-    if GROUP in ('background', 'all'):
+    if GROUP == 'background':  # the old sea sprite (the table's sea is tools/art/seascape.py now)
         import background
         background.render(entries, ASSETS, PREVIEW, PPU, SAMPLES, '--preview' in FLAGS)
     A.save_manifest(MANIFEST, entries)

@@ -30,7 +30,7 @@ class IslesArt extends ChangeNotifier {
 
   /// The camera's angle above the horizon: the board's depth is squashed by sin of it and
   /// heights rise by cos of it.
-  static const elevation = 55 * math.pi / 180;
+  static const elevation = 38 * math.pi / 180;
   static final double squash = math.sin(elevation);
   static final double rise = math.cos(elevation);
 

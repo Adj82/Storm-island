@@ -414,7 +414,7 @@ def render_all(entries, shoot, wanted, ppu):
                 fresh_scene()
                 fn(colour, home)
                 enlarge()
-                shoot(name, 'pieces', 1.6, 1.0, 0.36, entries)
+                shoot(name, 'pieces', 1.6, 1.38, 0.36, entries)
         for ang in (30, 90, 150):
             name = f'tunnel{ang}_{colour}'
             if not wanted('tunnel', colour, name):
@@ -423,7 +423,7 @@ def render_all(entries, shoot, wanted, ppu):
             tunnel(colour, ang)
             enlarge()
             shoot(name, 'pieces', 1.1, 0.62, 0.4, entries)
-    for name, build, frame in (('totem', totem, (1.4, 0.95, 0.3)), ('ruin', ruin, (1.0, 0.5, 0.3)),
+    for name, build, frame in (('totem', totem, (1.4, 1.3, 0.3)), ('ruin', ruin, (1.0, 0.5, 0.3)),
                                ('plaque', lambda: plaque(False), (0.6, 0.3, 0.26)),
                                ('plaque_hot', lambda: plaque(True), (0.6, 0.3, 0.26))):
         if not wanted(name):
