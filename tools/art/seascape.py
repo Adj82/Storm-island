@@ -1,4 +1,4 @@
-"""The sea round the board's island at dusk: the tiles stand on a rocky landmass whose cliffs
+"""The sea round the board's island at dusk, and the sea fortress the tiles stand in (fortress.py):
 drop straight into the dark water, with only a little broken surf at their foot.
 
 Seen through the board's own camera (orthographic, looking north, 55 degrees down), so the
@@ -23,11 +23,12 @@ from mathutils import Vector, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isle_art as A  # noqa: E402
+import fortress  # noqa: E402
 
 PPU = int(sys.argv[1]) if len(sys.argv) > 1 else 128
 SAMPLES = int(sys.argv[2]) if len(sys.argv) > 2 else 48
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SEA = -0.72  # a tall plinth of stone stands out of the water, as on a real board on a rock
+SEA = -0.5  # the fortress wall stands out of the water
 TOP = -0.015  # the landmass just under the tiles' faces
 LAND = [(q, r) for q in range(-2, 3) for r in range(-2, 3) if abs(-q - r) <= 2]
 
@@ -205,8 +206,8 @@ def water_material():
     # the water soaks up red light and scatters blue-green: sand shows through the shallows
     # as turquoise and the deep goes a dark clear blue
     vol = n.new('ShaderNodeVolumePrincipled', Density=5.0)
-    vol.inputs['Color'].default_value = (0.004, 0.03, 0.045, 1)
-    vol.inputs['Absorption Color'].default_value = (0.03, 0.46, 0.6, 1)
+    vol.inputs['Color'].default_value = (0.007, 0.05, 0.065, 1)
+    vol.inputs['Absorption Color'].default_value = (0.05, 0.45, 0.55, 1)
     n.link(vol.outputs['Volume'], n.out.inputs['Volume'])
     return n.m
 
@@ -222,21 +223,21 @@ def world():
     sky = nt.nodes.new('ShaderNodeTexSky')
     try:
         sky.sky_type = 'MULTIPLE_SCATTERING'
-        sky.sun_elevation = math.radians(-1.0)
+        sky.sun_elevation = math.radians(6.0)
         sky.sun_rotation = math.radians(220)
         sky.sun_disc = False
         sky.dust_density = 2.0
     except (AttributeError, TypeError):
         pass
     bg = nt.nodes.new('ShaderNodeBackground')
-    bg.inputs['Strength'].default_value = 0.35
+    bg.inputs['Strength'].default_value = 0.5
     nt.links.new(sky.outputs['Color'], bg.inputs['Color'])
     nt.links.new(bg.outputs['Background'], out.inputs['Surface'])
     # a low warm key from the south-west as on the tiles, the volcano's glow from the
     # north-west, and a cold moon high in the north glinting on the swell
-    for name, energy, colour, (el, az) in (('key', 0.9, (1.0, 0.6, 0.36), (32, 225)),
-                                           ('fire', 0.35, (1.0, 0.45, 0.15), (18, 300)),
-                                           ('rim', 1.3, (0.6, 0.7, 1.0), (47, 20))):
+    for name, energy, colour, (el, az) in (('key', 1.5, (1.0, 0.72, 0.5), (34, 225)),
+                                           ('fire', 0.4, (1.0, 0.45, 0.15), (18, 300)),
+                                           ('rim', 1.4, (0.65, 0.78, 1.0), (50, 20))):
         d = bpy.data.lights.new(name, 'SUN')
         d.energy = energy
         d.color = colour
@@ -287,105 +288,6 @@ def ocean():
     floor.scale = (46, 36, 1)
     floor.data.materials.append(land_material('floor', floor=True))
     return sea
-
-
-def outline_edges():
-    """The island's coast: every hex side with no land beyond it, as (a, b, outward normal)."""
-    land = set(LAND)
-    dirs = [(1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1)]
-    out = []
-    for q, r in LAND:
-        c = A.hex_center(q, r)
-        for dq, dr in dirs:
-            if (q + dq, r + dr) in land:
-                continue
-            m = (A.hex_center(q + dq, r + dr) - c) / 2  # the side's middle, from the centre
-            n = m.normalized()
-            side = Vector((-n.y, n.x, 0)) * 0.5
-            out.append((c + m - side, c + m + side, n))
-    return out
-
-
-def plinth():
-    """The island as a board on a rock: a wall of rough-cut basalt blocks, course on course,
-    from the tiles down into the sea, with fallen boulders where the surf breaks."""
-    rnd = __import__('random').Random(7)
-    edges = outline_edges()
-    bm = bmesh.new()
-
-    def block(centre, along, n, w, d, h, yaw, tilt):
-        b = bmesh.ops.create_cube(bm, size=1.0)['verts']
-        side = along.normalized()
-        for v in b:
-            x, y, z = v.co.x * w, v.co.y * d, v.co.z * h
-            # a little uneven: the corners of a hand-cut block wander
-            x *= 1 + rnd.uniform(-0.04, 0.04)
-            z += rnd.uniform(-0.008, 0.008)
-            p = side * x + n * y + Vector((0, 0, z))
-            p = p + n * (z * tilt) + side * (y * yaw)
-            v.co = centre + p
-
-    for a, b, n in edges:
-        along = b - a
-        z = TOP - 0.004
-        course = 0
-        while z > SEA - 0.2:
-            h = rnd.uniform(0.085, 0.14)
-            t = -0.1 - rnd.uniform(0, 0.12)
-            # each course steps out a touch, the wall battered like an old sea-wall
-            out = 0.012 * course
-            while t < 1.1:
-                w = rnd.uniform(0.11, 0.24)
-                c = a + along * (t + w / 2) + n * (out + rnd.uniform(-0.01, 0.02)) + Vector((0, 0, z - h / 2))
-                block(c, along, n, w - 0.012, 0.18, h - 0.012, rnd.uniform(-0.12, 0.12), rnd.uniform(-0.1, 0.1))
-                t += w
-            z -= h
-            course += 1
-    mesh = bpy.data.meshes.new('wall')
-    bm.to_mesh(mesh)
-    bm.free()
-    wall = A.link(bpy.data.objects.new('wall', mesh))
-    bev = wall.modifiers.new('bevel', 'BEVEL')
-    bev.width = 0.012
-    bev.segments = 2
-    wall.data.materials.append(A.tex_material('basalt', 'rock_face', 3.0, rough=0.85, bump=0.6, brightness=0.8, sat=0.0))
-
-    # the core behind the blocks, so no gap shows the sea through the wall
-    bm = bmesh.new()
-    for q, r in LAND:
-        c = A.hex_center(q, r)
-        top = [bm.verts.new(v) for v in A.hex_corners(1.0, TOP - 0.01, (c.x, c.y))]
-        bot = [bm.verts.new(v) for v in A.hex_corners(1.0, SEA - 0.6, (c.x, c.y))]
-        bm.faces.new(top)
-        for i in range(6):
-            bm.faces.new((top[i], top[(i + 1) % 6], bot[(i + 1) % 6], bot[i]))
-    mesh = bpy.data.meshes.new('core')
-    bm.to_mesh(mesh)
-    bm.free()
-    core = A.link(bpy.data.objects.new('core', mesh))
-    core.data.materials.append(A.flat_material('core', (0.012, 0.011, 0.01), rough=0.95))
-
-    # boulders tumbled at the foot of the wall, wet and dark, where the waves break
-    rocks = bmesh.new()
-    for a, b, n in edges:
-        for _ in range(9):
-            t = rnd.uniform(-0.05, 1.05)
-            r = rnd.uniform(0.05, 0.15)
-            at = a + (b - a) * t + n * rnd.uniform(0.12, 0.42) + Vector((0, 0, SEA + rnd.uniform(-0.06, 0.03)))
-            ico = bmesh.ops.create_icosphere(rocks, subdivisions=2, radius=1.0)['verts']
-            k = (rnd.uniform(1, 1.6), rnd.uniform(0.8, 1.3), rnd.uniform(0.5, 0.9))
-            seed = rnd.uniform(0, 100)
-            for v in ico:
-                bump = 1 + 0.28 * noise.noise(v.co * 1.7 + Vector((seed, 0, 0)))
-                v.co = at + Vector((v.co.x * k[0], v.co.y * k[1], v.co.z * k[2])) * r * bump
-    mesh = bpy.data.meshes.new('boulders')
-    rocks.to_mesh(mesh)
-    rocks.free()
-    for poly in mesh.polygons:
-        poly.use_smooth = True
-    boulders = A.link(bpy.data.objects.new('boulders', mesh))
-    boulders.data.materials.append(A.tex_material('wet rock', 'dark_rock', 4.0, rough=0.35, bump=0.7, brightness=0.6))
-    return edges
 
 
 def foam_map(path, x0, x1, y0, y1, step=0.04):
@@ -469,7 +371,7 @@ def main():
     A.reset()
     world()
     sea = ocean()
-    plinth()
+    below, above, _ = fortress.build(TOP, SEA)
     add_surf(sea)
     # frame: the island and the water round it, faded out by the game well inside the edges
     width_u, top_u, bottom_u = 20.0, 7.0, 6.0
@@ -477,7 +379,7 @@ def main():
     up = Vector((0, math.sin(el), math.cos(el)))
     A.camera(target=tuple(up * ((top_u - bottom_u) / 2)), width_units=width_u)
     w, h = round(width_u * PPU), round((top_u + bottom_u) * PPU)
-    A.setup_render(w, h, SAMPLES, transparent=False, exposure=0.9)
+    A.setup_render(w, h, SAMPLES, transparent=False, exposure=0.2)
     sc = A.scene()
     sc.cycles.volume_bounces = 1
     ax, ay = A.project((0, 0, 0))
@@ -487,6 +389,17 @@ def main():
     entry = {'file': 'assets/isles/board/sea.webp', 'w': w, 'h': h, 'ax': round(ax, 2), 'ay': round(ay, 2),
              'ppu': PPU}
     print('SEA', json.dumps(entry))
+    # the ramparts alone, over the tiles: everything else (the island's top, the wall, the sea)
+    # holds out what lies behind it
+    for o in bpy.data.objects:
+        if o.type == 'MESH' and o not in above:
+            o.is_holdout = True  # still in front of what it hides, but leaves the picture clear
+    sc.render.film_transparent = True
+    sc.render.image_settings.color_mode = 'RGBA'
+    out = os.path.join(ROOT, 'build', 'art', 'ramparts.png')
+    webp = os.path.join(ROOT, 'assets', 'isles', 'board', 'ramparts.webp')
+    A.render(out, also_webp=webp, quality=88)
+    print('RAMPARTS', json.dumps({**entry, 'file': 'assets/isles/board/ramparts.webp'}))
 
 
 main()

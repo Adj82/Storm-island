@@ -819,7 +819,7 @@ class _ArtBoardPainter extends _BoardPainter {
   static final _daylight = ColorFilter.matrix(_lift(gain: brightness, add: 14, saturation: 1.15));
 
   /// How much brighter the art is drawn (1 = as rendered).
-  static const brightness = 1.4;
+  static const brightness = 1.55;
 
   static List<double> _lift({required double gain, required double add, required double saturation}) {
     // saturation around the luminance, then gain, then a small lift of the shadows
@@ -845,21 +845,26 @@ class _ArtBoardPainter extends _BoardPainter {
     canvas.clipRect(Offset.zero & size);
     // the rendered sea is shown as rendered; the tiles and pieces are lifted to daylight
     if (!floating || inScene) _seaArt(canvas, size);
-    canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
-    _paintArt(canvas, size);
-    canvas.restore();
-    _targets(canvas);
-  }
-
-  void _paintArt(Canvas canvas, Size size) {
-    if (floating && !inScene) _seaArt(canvas, size);
     final tiles = g.tiles.values.toList()..sort((a, b) => l.hex(a.hex).dy.compareTo(l.hex(b.hex).dy));
+    canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
+    if (floating && !inScene) _seaArt(canvas, size);
     for (final t in tiles) {
       _tileArt(canvas, t);
     }
     for (final t in tiles) {
       _tileFinish(canvas, t);
     }
+    canvas.restore();
+    // the fortress's battlements, towers and lighthouses stand in front of the tiles' edges
+    // (rendered with the sea, so shown as rendered)
+    if (inScene) _sprite(canvas, 'ramparts', l.center);
+    canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
+    _paintArt(canvas, size, tiles);
+    canvas.restore();
+    _targets(canvas);
+  }
+
+  void _paintArt(Canvas canvas, Size size, List<Tile> tiles) {
     _warning(canvas);
     for (final h in g.harbours) {
       _harbourBadge(canvas, h);
@@ -1270,8 +1275,9 @@ class _ArtBoardPainter extends _BoardPainter {
       at = l.side(h.side) + (l.hex(sea) - l.side(h.side)) * 0.55 + l.lift(-0.1);
     }
     final r = u * 0.2;
-    // two plank bridges, one to each corner the harbour serves, like a Catan port
-    for (final v in h.side.ends) {
+    // two plank bridges, one to each corner the harbour serves, like a Catan port (in the
+    // scene the rendered fortress has a gate and a jetty there instead)
+    for (final v in inScene ? const <Vertex>[] : h.side.ends) {
       final end = l.corner(v);
       final from = at + (end - at) * (r / (end - at).distance);
       _bridge(c, from, end);

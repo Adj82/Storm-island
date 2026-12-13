@@ -43,7 +43,7 @@ sc.render.resolution_y = H
 sc.render.film_transparent = False
 sc.view_settings.view_transform = 'AgX'
 sc.view_settings.look = 'AgX - Medium High Contrast'
-sc.view_settings.exposure = 0.0
+sc.view_settings.exposure = 0.3
 
 
 def node(nt, kind, **inputs):
@@ -53,7 +53,7 @@ def node(nt, kind, **inputs):
     return n
 
 
-# ---- sky: just after sunset, the light going behind the volcano ------------------------------
+# ---- sky: the sun just above the sea behind the volcano, an evening still light enough to see by ------------------------------
 world = bpy.data.worlds.new('dusk')
 sc.world = world
 world.use_nodes = True
@@ -62,7 +62,7 @@ nt.nodes.clear()
 sky = nt.nodes.new('ShaderNodeTexSky')
 sky.sky_type = 'NISHITA' if 'NISHITA' in [i.identifier for i in sky.bl_rna.properties['sky_type'].enum_items] else sky.sky_type
 try:
-    sky.sun_elevation = math.radians(-2.5)
+    sky.sun_elevation = math.radians(-0.5)
     sky.sun_rotation = math.radians(100)
     sky.altitude = 50
     sky.air_density = 1.6
@@ -71,7 +71,7 @@ try:
     sky.sun_disc = False
 except AttributeError:
     pass
-bg = node(nt, 'ShaderNodeBackground', Strength=0.3)
+bg = node(nt, 'ShaderNodeBackground', Strength=0.42)
 out = nt.nodes.new('ShaderNodeOutputWorld')
 nt.links.new(sky.outputs['Color'], bg.inputs['Color'])
 nt.links.new(bg.outputs['Background'], out.inputs['Surface'])
@@ -79,7 +79,7 @@ nt.links.new(bg.outputs['Background'], out.inputs['Surface'])
 # a low cold moon from the right, for the glints on the water
 bpy.ops.object.light_add(type='SUN', rotation=(math.radians(80), 0, math.radians(-120)))
 moon = bpy.context.object
-moon.data.energy = 0.35
+moon.data.energy = 0.9
 moon.data.color = (0.62, 0.74, 1.0)
 moon.data.angle = math.radians(1.5)
 
@@ -109,7 +109,7 @@ wn.nodes.clear()
 bsdf = node(
     wn,
     'ShaderNodeBsdfPrincipled',
-    **{'Base Color': (0.004, 0.012, 0.016, 1), 'Roughness': 0.06, 'IOR': 1.33, 'Specular IOR Level': 0.6},
+    **{'Base Color': (0.02, 0.1, 0.11, 1), 'Roughness': 0.06, 'IOR': 1.33, 'Specular IOR Level': 0.45},
 )
 wo = wn.nodes.new('ShaderNodeOutputMaterial')
 wn.links.new(bsdf.outputs['BSDF'], wo.inputs['Surface'])
@@ -194,9 +194,9 @@ noise = node(rn, 'ShaderNodeTexNoise', Scale=0.25, Detail=14.0, Roughness=0.7)
 rn.links.new(coords.outputs['Object'], noise.inputs['Vector'])
 ramp = rn.nodes.new('ShaderNodeValToRGB')
 ramp.color_ramp.elements[0].position = 0.35
-ramp.color_ramp.elements[0].color = (0.012, 0.010, 0.010, 1)
+ramp.color_ramp.elements[0].color = (0.04, 0.034, 0.03, 1)
 ramp.color_ramp.elements[1].position = 0.7
-ramp.color_ramp.elements[1].color = (0.06, 0.045, 0.038, 1)
+ramp.color_ramp.elements[1].color = (0.16, 0.13, 0.11, 1)
 rn.links.new(noise.outputs['Fac'], ramp.inputs['Fac'])
 rn.links.new(ramp.outputs['Color'], rb.inputs['Base Color'])
 bump = node(rn, 'ShaderNodeBump', Strength=0.6, Distance=1.0)
