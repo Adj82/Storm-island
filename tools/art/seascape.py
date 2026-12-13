@@ -1,15 +1,16 @@
-"""The sea under the board, as one real place: the game's island stands on a rocky landmass
-whose cliffs drop to beaches and surf, in a dusk sea you can see the shallows through, and to
-the north-west another island holds a smouldering volcano under a plume of smoke.
+"""The sea round the board's island at dusk: the tiles stand on a rocky landmass whose cliffs
+drop to a beach and surf, ringed by a reef shelf you can just see through the dark water.
 
 Seen through the board's own camera (orthographic, looking north, 55 degrees down), so the
-tile sprites drawn on top sit exactly on the landmass. Replaces the `sea` sprite (the game
-clips each tile to its top face, so the rock here forms the island's sides).
+tile sprites drawn on top sit exactly on the landmass. It is the `sea` sprite: the game clips
+each tile to its top face, so the rock here forms the island's sides, and fades the water out
+into the dusk scene behind the table (tools/art/scenery.py), whose volcano lights it from the
+north-west.
 
     python tools/art/seascape.py [ppu] [samples]     (with the `bpy` module, Python 3.11)
 
-Built-in parts only (Ocean modifier, Nishita sky, procedural rock, sand and lava), so it
-needs no downloaded textures. Prints the new sprite entry and the crater's place on it.
+Built-in parts only (procedural rock, sand and water), so it needs no downloaded textures.
+Prints the new sprite entry.
 """
 import json
 import math
@@ -29,9 +30,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SEA = A.SEA_LEVEL
 TOP = -0.015  # the landmass just under the tiles' faces
 LAND = [(q, r) for q in range(-2, 3) for r in range(-2, 3) if abs(-q - r) <= 2]
-VOLCANO = Vector((-6.3, 0.9, 0))  # its island's centre (west, a little north)
-PEAK = 2.6
-BASE = 1.7
 
 
 def hex_sdf(p):
@@ -69,28 +67,6 @@ def island_height(x, y):
     h -= 0.24 * smooth(0.45, 1.5, max(ds, d * 0.6))
     h -= 0.46 * smooth(1.5, 2.6, ds)
     h += 0.025 * noise.noise(Vector((x * 9, y * 9, 4))) * smooth(0.05, 0.4, d) * (1 - smooth(0.6, 2.6, d))
-    return h
-
-
-def volcano_height(x, y):
-    dx, dy = x - VOLCANO.x, y - VOLCANO.y
-    r = math.hypot(dx, dy)
-    ang = math.atan2(dy, dx)
-    r *= 1 + 0.12 * noise.noise(Vector((math.cos(ang) * 2, math.sin(ang) * 2, 7)))
-    base = BASE
-    if r > base * 1.65:
-        return TOP - 1.035
-    t = max(0.0, 1 - r / base)
-    h = SEA - 0.25 + (PEAK + 0.25) * t ** 1.9
-    # the crater bowl
-    if r < 0.22:
-        h -= 0.22 * (1 - r / 0.22) ** 2
-    # ridges and gullies running down the slopes
-    h += 0.08 * noise.noise(Vector((ang * 6, r * 1.5, 3))) * t
-    h += 0.03 * noise.noise(Vector((x * 5, y * 5, 9)))
-    # the shore around it
-    h -= 0.15 * smooth(base * 0.95, base * 1.25, r) + 0.45 * smooth(base * 1.25, base * 1.6, r)
-    h = max(h, TOP - 1.035)
     return h
 
 
@@ -164,7 +140,7 @@ class N:
         return n.outputs[2]
 
 
-def land_material(name, lava=False, floor=False):
+def land_material(name, floor=False):
     n = N(name)
     bsdf = n.new('ShaderNodeBsdfPrincipled')
     n.link(bsdf.outputs['BSDF'], n.out.inputs['Surface'])
@@ -183,15 +159,9 @@ def land_material(name, lava=False, floor=False):
     big = n.new('ShaderNodeTexNoise', Scale=2.5, Detail=6.0, Roughness=0.55)
     n.link(tc.outputs['Object'], big.inputs['Vector'])
     rock = n.ramp(grain.outputs['Fac'], [(0.3, (0.02, 0.018, 0.017)), (0.7, (0.07, 0.06, 0.052))])
-    if lava:  # dark basalt
-        rock = n.ramp(grain.outputs['Fac'], [(0.3, (0.012, 0.011, 0.011)), (0.7, (0.04, 0.034, 0.03))])
     grass = n.ramp(big.outputs['Fac'], [(0.35, (0.03, 0.045, 0.018)), (0.65, (0.07, 0.07, 0.03))])
-    if lava:  # black volcanic sand
-        sand = n.ramp(grain.outputs['Fac'], [(0.3, (0.03, 0.028, 0.026)), (0.7, (0.06, 0.055, 0.05))])
-        wet = n.ramp(grain.outputs['Fac'], [(0.3, (0.015, 0.014, 0.013)), (0.7, (0.03, 0.028, 0.026))])
-    else:
-        sand = n.ramp(grain.outputs['Fac'], [(0.3, (0.17, 0.135, 0.09)), (0.7, (0.24, 0.19, 0.125))])
-        wet = n.ramp(grain.outputs['Fac'], [(0.3, (0.17, 0.14, 0.1)), (0.7, (0.25, 0.21, 0.15))])
+    sand = n.ramp(grain.outputs['Fac'], [(0.3, (0.17, 0.135, 0.09)), (0.7, (0.24, 0.19, 0.125))])
+    wet = n.ramp(grain.outputs['Fac'], [(0.3, (0.17, 0.14, 0.1)), (0.7, (0.25, 0.21, 0.15))])
     # height bands: wet sand at the water line, dry sand a little above, then grass or rock
     above = n.math('SUBTRACT', z, SEA)
     dry = n.ramp(n.math('MULTIPLY', above, 12.0, clamp=True), [(0.0, (0, 0, 0)), (0.25, (1, 1, 1))])
@@ -199,8 +169,6 @@ def land_material(name, lava=False, floor=False):
                   [(0.0, (0, 0, 0)), (1.0, (1, 1, 1))])
     beach = n.mixc(dry, wet, sand)
     top = n.mixc(steep, grass, rock)
-    if lava:
-        top = rock
     col = n.mixc(high, beach, top)
     if floor:
         # under water: pale sand in the shallows, weed and dark rock in the deep
@@ -227,23 +195,6 @@ def land_material(name, lava=False, floor=False):
     bump = n.new('ShaderNodeBump', Strength=0.5, Distance=0.02)
     n.link(grain.outputs['Fac'], bump.inputs['Height'])
     n.link(bump.outputs['Normal'], bsdf.inputs['Normal'])
-    if lava:
-        # thin runs of lava down the upper slopes and the crater's fire
-        dx = n.math('SUBTRACT', sep.outputs['X'], VOLCANO.x)
-        dy = n.math('SUBTRACT', sep.outputs['Y'], VOLCANO.y)
-        ang = n.math('ARCTAN2', dy, dx)
-        comb = n.new('ShaderNodeCombineXYZ')
-        n.link(n.math('MULTIPLY', ang, 4.0), comb.inputs['X'])
-        n.link(n.math('MULTIPLY', z, 1.2), comb.inputs['Y'])
-        runs = n.new('ShaderNodeTexNoise', Scale=1.0, Detail=4.0, Roughness=0.5)
-        n.link(comb.outputs['Vector'], runs.inputs['Vector'])
-        line = n.math('SUBTRACT', 1.0, n.math('MULTIPLY', n.math('ABSOLUTE', n.math('SUBTRACT', runs.outputs['Fac'], 0.5)),
-                                                    70.0), clamp=True)
-        upper = n.math('POWER', n.math('DIVIDE', n.math('MAXIMUM', z, 0.0), PEAK), 2.0)
-        crater = n.math('POWER', n.math('DIVIDE', n.math('MAXIMUM', z, 0.0), PEAK - 0.25), 40.0)
-        glow = n.math('ADD', n.math('MULTIPLY', line, upper), crater)
-        bsdf.inputs['Emission Color'].default_value = (1.0, 0.3, 0.05, 1)
-        n.link(n.math('MULTIPLY', glow, 14.0), bsdf.inputs['Emission Strength'])
     return n.m
 
 
@@ -263,39 +214,6 @@ def water_material():
     return n.m
 
 
-def smoke(at):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(at.x - 0.9, at.y + 0.8, at.z + 1.5))
-    plume = bpy.context.object
-    plume.scale = (3.4, 2.6, 3.2)
-    n = N('smoke')
-    vol = n.new('ShaderNodeVolumePrincipled', Anisotropy=0.3)
-    vol.inputs['Color'].default_value = (0.22, 0.2, 0.19, 1)
-    tc = n.new('ShaderNodeTexCoord')
-    sep = n.new('ShaderNodeSeparateXYZ')
-    n.link(tc.outputs['Object'], sep.inputs['Vector'])
-    up = n.math('ADD', sep.outputs['Z'], 0.5)  # 0 at the box's floor, 1 at its top
-    x = n.math('ADD', sep.outputs['X'], n.math('SUBTRACT', n.math('MULTIPLY', up, 0.36), 0.2))
-    comb = n.new('ShaderNodeCombineXYZ')
-    n.link(x, comb.inputs['X'])
-    n.link(sep.outputs['Y'], comb.inputs['Y'])
-    length = n.new('ShaderNodeVectorMath')
-    length.operation = 'LENGTH'
-    n.link(comb.outputs['Vector'], length.inputs[0])
-    width = n.math('ADD', 0.04, n.math('MULTIPLY', up, 0.26))
-    inside = n.math('SUBTRACT', 1.0, n.math('DIVIDE', length.outputs['Value'], width), clamp=True)
-    billows = n.new('ShaderNodeTexNoise', Scale=3.0, Detail=12.0, Roughness=0.62, Distortion=1.4)
-    n.link(tc.outputs['Object'], billows.inputs['Vector'])
-    puff = n.new('ShaderNodeMapRange')
-    puff.inputs['From Min'].default_value = 0.35
-    puff.inputs['From Max'].default_value = 0.7
-    n.link(billows.outputs['Fac'], puff.inputs['Value'])
-    dens = n.math('MULTIPLY', n.math('MULTIPLY', inside, puff.outputs['Result']),
-                  n.math('SUBTRACT', 1.0, n.math('POWER', up, 1.5)))
-    n.link(n.math('MULTIPLY', dens, 14.0), vol.inputs['Density'])
-    n.link(vol.outputs['Volume'], n.out.inputs['Volume'])
-    plume.data.materials.append(n.m)
-
-
 def world():
     sc = A.scene()
     w = bpy.data.worlds.new('dusk')
@@ -307,23 +225,25 @@ def world():
     sky = nt.nodes.new('ShaderNodeTexSky')
     try:
         sky.sky_type = 'MULTIPLE_SCATTERING'
-        sky.sun_elevation = math.radians(10.0)
+        sky.sun_elevation = math.radians(-1.0)
         sky.sun_rotation = math.radians(220)
         sky.sun_disc = False
         sky.dust_density = 2.0
     except (AttributeError, TypeError):
         pass
     bg = nt.nodes.new('ShaderNodeBackground')
-    bg.inputs['Strength'].default_value = 1.0
+    bg.inputs['Strength'].default_value = 0.35
     nt.links.new(sky.outputs['Color'], bg.inputs['Color'])
     nt.links.new(bg.outputs['Background'], out.inputs['Surface'])
-    # a low warm key from the south-west and a cold moon from the north-east, as on the tiles
-    for name, energy, colour, (el, az) in (('key', 2.6, (1.0, 0.66, 0.42), (32, 225)),
-                                           ('rim', 1.3, (0.75, 0.8, 1.0), (47, 0))):
+    # a low warm key from the south-west as on the tiles, the volcano's glow from the
+    # north-west, and a cold moon high in the north glinting on the swell
+    for name, energy, colour, (el, az) in (('key', 0.9, (1.0, 0.6, 0.36), (32, 225)),
+                                           ('fire', 0.35, (1.0, 0.45, 0.15), (18, 300)),
+                                           ('rim', 0.6, (0.6, 0.7, 1.0), (47, 0))):
         d = bpy.data.lights.new(name, 'SUN')
         d.energy = energy
         d.color = colour
-        d.angle = math.radians(3 if name == 'key' else 8)
+        d.angle = math.radians(8 if name == 'rim' else 3)
         o = bpy.data.objects.new(name, d)
         el, az = math.radians(el), math.radians(az)
         src = Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
@@ -375,13 +295,10 @@ def main():
     A.reset()
     world()
     ocean()
-    # one ground for the whole frame: the game's island, the volcano's island and the sea floor
-    heightfield('island', -7.5, 7.5, -7.0, 7.0, 0.04, island_height, land_material('land', floor=True))
-    heightfield('volcano', VOLCANO.x - 2.6, VOLCANO.x + 2.6, VOLCANO.y - 2.6, VOLCANO.y + 2.6, 0.04, volcano_height,
-                land_material('basalt', lava=True, floor=True))
-    crater = Vector((VOLCANO.x, VOLCANO.y, PEAK - 0.1))
-    # frame: wide enough for any screen the board fills, the volcano at the top left
-    width_u, top_u, bottom_u = 26.0, 9.0, 7.0
+    # one ground for the whole frame: the game's island and the sea floor round it
+    heightfield('island', -10.5, 10.5, -6.0, 9.0, 0.04, island_height, land_material('land', floor=True))
+    # frame: the island and the water round it, faded out by the game well inside the edges
+    width_u, top_u, bottom_u = 20.0, 7.0, 6.0
     el = A.ELEVATION
     up = Vector((0, math.sin(el), math.cos(el)))
     A.camera(target=tuple(up * ((top_u - bottom_u) / 2)), width_units=width_u)
@@ -390,14 +307,12 @@ def main():
     sc = A.scene()
     sc.cycles.volume_bounces = 1
     ax, ay = A.project((0, 0, 0))
-    cx, cy = A.project(crater)
     out = os.path.join(ROOT, 'build', 'art', 'sea.png')
     webp = os.path.join(ROOT, 'assets', 'isles', 'board', 'sea.webp')
     A.render(out, also_webp=webp, quality=84)
     entry = {'file': 'assets/isles/board/sea.webp', 'w': w, 'h': h, 'ax': round(ax, 2), 'ay': round(ay, 2),
              'ppu': PPU}
     print('SEA', json.dumps(entry))
-    print('CRATER', round((cx - ax) / PPU, 4), round((cy - ay) / PPU, 4))
 
 
 main()

@@ -15,7 +15,7 @@ import 'art.dart';
 import 'board.dart';
 import 'cards.dart';
 import 'dice.dart';
-import 'fx.dart' show ForgeButton, Metal;
+import 'fx.dart' show ForgeButton, MatchBackdrop, Metal;
 import 'look.dart';
 import 'rules_sheet.dart';
 import 'table.dart';
@@ -289,10 +289,11 @@ class _TableState extends State<_Table> {
         return _Incoming(
           _incoming(),
           child: Scaffold(
-            backgroundColor: const Color(0xFF05566F),
             body: Stack(
               children: [
-                // the island in its sea fills the screen, under the bars and the players' cards
+                // the dusk sea and the volcano far off, then the island in its own water,
+                // under the bars and the players' cards
+                const Positioned.fill(child: MatchBackdrop()),
                 Positioned.fill(
                   child: SizedBox.expand(
                     key: _sea,
@@ -1626,6 +1627,7 @@ class _Board extends StatelessWidget {
       child: IslesBoard(
         key: boardKey,
         inset: inset,
+        floating: true,
         game: g,
         version: s.version * 10 + s.tool.index,
         targets: _targets(),

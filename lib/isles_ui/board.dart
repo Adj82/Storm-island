@@ -2,6 +2,7 @@
 library;
 
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -237,6 +238,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
                             layout,
                             _art,
                             floating: widget.preview || widget.floating,
+                            inScene: widget.floating && !widget.preview,
                           )
                         : _BoardPainter(g, widget.version, widget.targets, layout),
                   ),
@@ -783,13 +785,26 @@ class _BoardPainter extends CustomPainter {
 /// The island in its rendered art, seen from the art's camera: the sea, the tiles in their
 /// current state, then everything standing on them, painted from the back (north) forwards.
 class _ArtBoardPainter extends _BoardPainter {
-  _ArtBoardPainter(super.g, super.version, super.targets, super.l, this.art, {this.floating = false});
+  _ArtBoardPainter(
+    super.g,
+    super.version,
+    super.targets,
+    super.l,
+    this.art, {
+    this.floating = false,
+    this.inScene = false,
+  });
 
   final IslesArt art;
 
   /// A preview floating on a page: the sea melts away to nothing at its edges instead of
   /// filling a dark box.
   final bool floating;
+
+  /// The island stands in its own water over a scene behind the board (the table's dusk):
+  /// the sea melts away round the island rather than at the box's edges, and the tiles show
+  /// only their faces, the rendered coast forming their sides.
+  final bool inScene;
 
   static final _smooth = Paint()
     ..filterQuality = FilterQuality.medium
@@ -810,7 +825,9 @@ class _ArtBoardPainter extends _BoardPainter {
     // saturation around the luminance, then gain, then a small lift of the shadows
     const lr = 0.2126, lg = 0.7152, lb = 0.0722;
     final s = saturation, t = 1 - s;
-    List<double> row(double r, double g, double b) => [gain * r, gain * g, gain * b, 0, add];
+    // the lift goes in by alpha, so where the layer is empty it stays empty (the scene behind
+    // the table shows through clear, not hazed)
+    List<double> row(double r, double g, double b) => [gain * r, gain * g, gain * b, add / 255, 0];
     return [
       ...row(t * lr + s, t * lg, t * lb),
       ...row(t * lr, t * lg + s, t * lb),
@@ -827,7 +844,7 @@ class _ArtBoardPainter extends _BoardPainter {
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
     // the rendered sea is shown as rendered; the tiles and pieces are lifted to daylight
-    if (!floating) _seaArt(canvas, size);
+    if (!floating || inScene) _seaArt(canvas, size);
     canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
     _paintArt(canvas, size);
     canvas.restore();
@@ -835,7 +852,7 @@ class _ArtBoardPainter extends _BoardPainter {
   }
 
   void _paintArt(Canvas canvas, Size size) {
-    if (floating) _seaArt(canvas, size);
+    if (floating && !inScene) _seaArt(canvas, size);
     final tiles = g.tiles.values.toList()..sort((a, b) => l.hex(a.hex).dy.compareTo(l.hex(b.hex).dy));
     for (final t in tiles) {
       _tileArt(canvas, t);
@@ -878,8 +895,34 @@ class _ArtBoardPainter extends _BoardPainter {
   }
 
   void _seaArt(Canvas c, Size size) {
-    const deep = Color(0xFF066686); // the rendered open sea at its edges
+    const deep = Color(0xFF070B16); // the rendered open sea at its edges
     final s = art.sprites['sea'];
+    if (inScene) {
+      if (s == null) return;
+      // the water fades out into the scene's sea, in a ring round the island
+      final box = Offset.zero & size;
+      c.saveLayer(box, Paint());
+      _sprite(c, 'sea', l.center);
+      final rx = u * 6.2, ry = u * 4.6;
+      c
+        ..save()
+        ..translate(l.center.dx, l.center.dy)
+        ..scale(1, ry / rx)
+        ..drawRect(
+          Rect.fromCircle(center: Offset.zero, radius: rx * 4),
+          Paint()
+            ..blendMode = BlendMode.dstIn
+            ..shader = ui.Gradient.radial(
+              Offset.zero,
+              rx,
+              [Colors.white, Colors.white, Colors.white.withValues(alpha: 0.4), Colors.white.withValues(alpha: 0)],
+              [0, 0.68, 0.84, 1],
+            ),
+        )
+        ..restore()
+        ..restore();
+      return;
+    }
     if (floating) {
       if (s == null) return;
       // fade over the box itself: the sea picture is larger than the box and would be cut by it
@@ -972,7 +1015,7 @@ class _ArtBoardPainter extends _BoardPainter {
   }
 
   void _tileArt(Canvas c, Tile t) {
-    if (floating) {
+    if (floating && !inScene) {
       _sprite(c, _tileSprite(t), l.hex(t.hex));
     } else {
       // only the tile's face: the rendered island below gives the land its cliffs and shore
