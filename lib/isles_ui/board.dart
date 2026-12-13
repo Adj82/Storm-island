@@ -3,6 +3,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -57,9 +58,24 @@ class BoardTargets {
   const BoardTargets({this.corners = const {}, this.sides = const {}, this.tiles = const {}});
   static const none = BoardTargets();
 
+  /// Tile label for a totem spot where a rival can be robbed: drawn as a small hand, not as text.
+  static const steal = '\u{1F91A}';
+
   final Set<Vertex> corners;
   final Set<Edge> sides;
   final Map<Hex, String> tiles;
+
+  // Equal by content: the table makes new targets on every rebuild, and the board must not
+  // repaint (a whole-island redraw) unless they really changed.
+  @override
+  bool operator ==(Object other) =>
+      other is BoardTargets &&
+      setEquals(other.corners, corners) &&
+      setEquals(other.sides, sides) &&
+      mapEquals(other.tiles, tiles);
+
+  @override
+  int get hashCode => Object.hash(corners.length, sides.length, tiles.length);
 }
 
 class IslesBoard extends StatefulWidget {
@@ -72,6 +88,7 @@ class IslesBoard extends StatefulWidget {
     this.onSide,
     this.onTile,
     this.preview = false,
+    this.floating = false,
   });
 
   final Game game;
@@ -79,6 +96,9 @@ class IslesBoard extends StatefulWidget {
   /// A still picture of the island, as on the landing page: its weather moves, but it makes
   /// no sound (no ambience, thunder or game sounds).
   final bool preview;
+
+  /// The island floats over a backdrop: the sea fades out at the edges to show what is behind.
+  final bool floating;
 
   /// Changes whenever [game] does, so the board repaints.
   final int version;
@@ -108,6 +128,25 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   });
   bool _calm = false;
   final List<Fx> _fx = [];
+
+  /// A struck tile the pointer is over (or that was tapped): its card shows what the disaster
+  /// does to it, round by round.
+  Hex? _peek;
+
+  Hex? _struckNear(BoardLayout l, Offset at) {
+    final g = widget.game;
+    Hex? best;
+    var bestD = l.unit * 0.85;
+    for (final t in g.tiles.values) {
+      if (t.activeEffect(g.round) == null || t.terrain.resource == null) continue;
+      final d = (l.hex(t.hex) - at).distance;
+      if (d < bestD) {
+        bestD = d;
+        best = t.hex;
+      }
+    }
+    return best;
+  }
 
   /// The state last shown, taken when it is shown (the game is changed in place).
   late BoardSnapshot _seen;
@@ -161,27 +200,48 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
         final size = box.biggest;
         final layout = BoardLayout(size, angled: ready);
         final g = widget.game;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (d) => _tap(layout, d.localPosition),
-          child: Stack(
-            children: [
-              RepaintBoundary(
-                child: CustomPaint(
-                  size: size,
-                  painter: ready
-                      ? _ArtBoardPainter(g, widget.version, widget.targets, layout, _art, floating: widget.preview)
-                      : _BoardPainter(g, widget.version, widget.targets, layout),
-                ),
-              ),
-              if (ready)
-                IgnorePointer(
+        final peek = _peek;
+        final peekTile = peek == null ? null : g.tiles[peek];
+        return MouseRegion(
+          onHover: widget.preview
+              ? null
+              : (e) {
+                  final h = _struckNear(layout, e.localPosition);
+                  if (h != _peek) setState(() => _peek = h);
+                },
+          onExit: (_) {
+            if (_peek != null) setState(() => _peek = null);
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) => _tap(layout, d.localPosition),
+            child: Stack(
+              children: [
+                RepaintBoundary(
                   child: CustomPaint(
                     size: size,
-                    painter: FxPainter(game: g, l: layout, clock: _clock, fx: _fx, weather: !calm && !widget.preview),
+                    painter: ready
+                        ? _ArtBoardPainter(
+                            g,
+                            widget.version,
+                            widget.targets,
+                            layout,
+                            _art,
+                            floating: widget.preview || widget.floating,
+                          )
+                        : _BoardPainter(g, widget.version, widget.targets, layout),
                   ),
                 ),
-            ],
+                if (ready)
+                  IgnorePointer(
+                    child: CustomPaint(
+                      size: size,
+                      painter: FxPainter(game: g, l: layout, clock: _clock, fx: _fx, weather: !calm && !widget.preview),
+                    ),
+                  ),
+                if (peekTile != null && peekTile.activeEffect(g.round) != null) _peekCard(layout, size, peekTile),
+              ],
+            ),
           ),
         );
       },
@@ -206,6 +266,89 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     if (nearest(targets.corners, l.corner, l.unit * 0.5) case final v?) return widget.onCorner?.call(v);
     if (nearest(targets.sides, l.side, l.unit * 0.45) case final e?) return widget.onSide?.call(e);
     if (nearest(targets.tiles.keys, l.hex, l.unit * 0.9) case final h?) return widget.onTile?.call(h);
+    // a tap anywhere else: show (or hide) a struck tile's card
+    final h = _struckNear(l, at);
+    setState(() => _peek = h == _peek ? null : h);
+  }
+
+  /// What a disaster does to [t]: this round's yield in big type, then every round it lasts.
+  Widget _peekCard(BoardLayout l, Size size, Tile t) {
+    final g = widget.game;
+    final e = t.activeEffect(g.round)!;
+    final r = t.terrain.resource!;
+    final m = t.multiplier(g.round);
+    final end = e.start + e.pattern.boxes.length;
+    const w = 230.0;
+    final at = l.hex(t.hex);
+    final left = (at.dx - w / 2).clamp(4.0, math.max(4.0, size.width - w - 4)).toDouble();
+    final above = at.dy - l.unit * 0.9 > 150;
+    String says(int x) => switch (x) {
+      0 => 'nothing',
+      2 => 'double',
+      _ => 'normal',
+    };
+    Color hue(int x) => switch (x) {
+      0 => const Color(0xFFFF7A6A),
+      2 => const Color(0xFF8CE08A),
+      _ => Colors.white70,
+    };
+    return Positioned(
+      left: left,
+      top: above ? null : at.dy + l.unit * 0.7,
+      bottom: above ? size.height - at.dy + l.unit * 0.7 : null,
+      width: w,
+      child: IgnorePointer(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          decoration: BoxDecoration(
+            color: const Color(0xF0120E0A),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Look.event(e.cause)),
+            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 12)],
+          ),
+          child: DefaultTextStyle(
+            style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.3),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${e.cause.label}: ${t.terrain.label}${t.number == null ? '' : ' · ${t.number}'}',
+                  style: TextStyle(fontFamily: 'Cinzel', fontWeight: FontWeight.w700, color: Look.event(e.cause)),
+                ),
+                const SizedBox(height: 4),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(text: 'This round: '),
+                      TextSpan(
+                        text: m == 1 ? 'normal ${r.label}' : '×$m ${r.label} (${says(m)})',
+                        style: TextStyle(color: hue(m), fontWeight: FontWeight.w800, fontSize: 14),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (var round = g.round + 1; round < end; round++)
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: 'Round $round: '),
+                        TextSpan(
+                          text: '×${t.multiplier(round)} ${says(t.multiplier(round))}',
+                          style: TextStyle(color: hue(t.multiplier(round)), fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                Text('Back to normal from round $end.', style: const TextStyle(color: Colors.white38, fontSize: 11)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -549,11 +692,23 @@ class _BoardPainter extends CustomPainter {
       c.drawPath(
         _path(inner),
         Paint()
-          ..color = Colors.white
+          ..color = Colors.white.withValues(alpha: label.isEmpty ? 0.35 : 0.9)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.07,
+          ..strokeWidth = u * (label.isEmpty ? 0.025 : 0.06),
       );
-      _badge(c, centre - Offset(0, u * 0.2), label, Colors.black, Colors.white);
+      _tileMark(c, centre - Offset(0, u * 0.2), label, Colors.white);
+    }
+  }
+
+  void _tileMark(Canvas c, Offset at, String label, Color fill) {
+    if (label == BoardTargets.steal) {
+      final r = u * 0.13;
+      c
+        ..drawCircle(at + Offset(0, r * 0.15), r * 1.1, Paint()..color = Colors.black54)
+        ..drawCircle(at, r, Paint()..color = fill);
+      _icon(c, Icons.back_hand, at, r * 1.25, const Color(0xFF5A1D10));
+    } else {
+      _badge(c, at, label, Colors.black, fill);
     }
   }
 
@@ -832,10 +987,37 @@ class _ArtBoardPainter extends _BoardPainter {
       }
       c.restore();
     }
+    // what the tile gives, as a small token beside its plaque, so it reads at a glance
+    if (t.terrain.resource case final r?) {
+      final spot = at + Offset(-u * 0.36, -u * 0.1);
+      final rad = u * 0.13;
+      c
+        ..drawCircle(spot + Offset(0, rad * 0.15), rad * 1.08, Paint()..color = Colors.black.withValues(alpha: 0.5))
+        ..drawCircle(spot, rad, Paint()..color = const Color(0xFF1A140E))
+        ..drawCircle(
+          spot,
+          rad,
+          Paint()
+            ..color = Look.resource(r)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.018,
+        );
+      if (art.sprites['res_${r.name}'] case final s?) {
+        final d = rad * 1.7;
+        c.drawImageRect(
+          s.image,
+          Offset.zero & Size(s.image.width.toDouble(), s.image.height.toDouble()),
+          Rect.fromCenter(center: spot, width: d, height: d),
+          _smooth,
+        );
+      } else {
+        _icon(c, Look.resourceIcon(r), spot, rad * 1.2, Look.resource(r));
+      }
+    }
     final effect = t.activeEffect(g.round);
     if (effect != null && t.terrain.resource != null) {
       final m = t.multiplier(g.round);
-      if (m != 1) _tag(c, at + Offset(u * 0.3, -u * 0.08), m);
+      if (m != 1) _tag(c, at + Offset(u * 0.36, -u * 0.1), m);
       _patternBar(c, at + Offset(0, u * 0.3), effect);
     }
   }
@@ -844,8 +1026,8 @@ class _ArtBoardPainter extends _BoardPainter {
   void _tag(Canvas c, Offset at, int m) {
     final gold = m == 2;
     final box = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: at, width: u * 0.3, height: u * 0.2),
-      Radius.circular(u * 0.05),
+      Rect.fromCenter(center: at, width: u * 0.42, height: u * 0.26),
+      Radius.circular(u * 0.07),
     );
     c
       ..drawRRect(box.shift(Offset(0, u * 0.025)), Paint()..color = Colors.black.withValues(alpha: 0.55))
@@ -855,21 +1037,21 @@ class _ArtBoardPainter extends _BoardPainter {
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: gold ? const [Color(0xFF3A2A12), Color(0xFF1C140A)] : const [Color(0xFF23201F), Color(0xFF121010)],
+            colors: gold ? const [Color(0xFF3A2A12), Color(0xFF1C140A)] : const [Color(0xFF3A1210), Color(0xFF1A0807)],
           ).createShader(box.outerRect),
       )
       ..drawRRect(
         box,
         Paint()
-          ..color = gold ? const Color(0xFFD9A441) : const Color(0xFF5E5650)
+          ..color = gold ? const Color(0xFFD9A441) : const Color(0xFFC0473A)
           ..style = PaintingStyle.stroke
           ..strokeWidth = u * 0.016,
       );
     final tp = _carved(
       gold ? '×2' : '×0',
-      u * 0.13,
-      gold ? const Color(0xFFFFD27A) : const Color(0xFF9C948C),
-      glow: gold,
+      u * 0.18,
+      gold ? const Color(0xFFFFD27A) : const Color(0xFFFF8A7A),
+      glow: true,
     );
     tp.paint(c, at - Offset(tp.width / 2, tp.height * 0.52));
   }
@@ -973,6 +1155,12 @@ class _ArtBoardPainter extends _BoardPainter {
       at = l.side(h.side) + (l.hex(sea) - l.side(h.side)) * 0.55 + l.lift(-0.1);
     }
     final r = u * 0.2;
+    // two plank bridges, one to each corner the harbour serves, like a Catan port
+    for (final v in h.side.ends) {
+      final end = l.corner(v);
+      final from = at + (end - at) * (r / (end - at).distance);
+      _bridge(c, from, end);
+    }
     c
       ..drawCircle(at + Offset(0, r * 0.12), r * 1.08, Paint()..color = Colors.black.withValues(alpha: 0.5))
       ..drawCircle(
@@ -1002,6 +1190,38 @@ class _ArtBoardPainter extends _BoardPainter {
       _text(c, '2:1', at + Offset(0, r * 0.5), r * 0.5, const Color(0xFFEDE3CB));
     } else {
       _text(c, '3:1', at, r * 0.72, const Color(0xFFEDE3CB));
+    }
+  }
+
+  void _bridge(Canvas c, Offset a, Offset b) {
+    final d = b - a;
+    final len = d.distance;
+    if (len < 1) return;
+    final n = Offset(-d.dy, d.dx) / len;
+    final w = u * 0.055;
+    final deck = Path()
+      ..moveTo(a.dx + n.dx * w, a.dy + n.dy * w)
+      ..lineTo(b.dx + n.dx * w, b.dy + n.dy * w)
+      ..lineTo(b.dx - n.dx * w, b.dy - n.dy * w)
+      ..lineTo(a.dx - n.dx * w, a.dy - n.dy * w)
+      ..close();
+    c
+      ..drawPath(deck.shift(Offset(0, w * 0.7)), Paint()..color = Colors.black.withValues(alpha: 0.45))
+      ..drawPath(deck, Paint()..color = const Color(0xFF8A6438))
+      ..drawPath(
+        deck,
+        Paint()
+          ..color = const Color(0xFF3B2814)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.012,
+      );
+    final plank = Paint()
+      ..color = const Color(0xFF4A321A)
+      ..strokeWidth = u * 0.01;
+    final steps = (len / (w * 1.1)).floor();
+    for (var i = 1; i < steps; i++) {
+      final p = a + d * (i / steps);
+      c.drawLine(p + n * w, p - n * w, plank);
     }
   }
 
@@ -1151,10 +1371,21 @@ class _ArtBoardPainter extends _BoardPainter {
     for (final MapEntry(key: h, value: label) in targets.tiles.entries) {
       final centre = l.hex(h);
       final inner = _path([for (final p in l.outline(h)) centre + (p - centre) * 0.92]);
+      if (label.isEmpty) {
+        // a quiet outline: the tile stays readable, it is only a place you may move to
+        c.drawPath(
+          inner,
+          Paint()
+            ..color = light.withValues(alpha: 0.4)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.018,
+        );
+        continue;
+      }
       c
         ..drawPath(inner, glow)
         ..drawPath(inner, ring);
-      _badge(c, l.onHex(h, 0, -0.2), label, Colors.black, light);
+      _tileMark(c, l.onHex(h, 0.32, -0.32), label, light);
     }
   }
 }

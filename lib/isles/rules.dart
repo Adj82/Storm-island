@@ -147,6 +147,9 @@ abstract final class Rules {
   static const maxBunkers = 5;
   static const maxStrongholds = 4;
 
+  /// On a 7, everyone holding more resource cards than this discards half of them (rounded down).
+  static const handLimit = 7;
+
   /// Trading with the bank: this many of one resource for 1 of any other.
   static const bankRate = 4;
 

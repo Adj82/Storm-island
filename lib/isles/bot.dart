@@ -14,6 +14,7 @@ class Bot {
   /// The bot's next move. Call again after applying it until it ends its turn.
   Action decide(Game g) {
     if (g.phase == Phase.setup) return _setup(g);
+    if (g.discarding.firstOrNull == seat) return _discard(g);
     final o = g.offer;
     if (o != null && o.to == seat) return AnswerOffer(seat, accept: _wants(g, o));
     if (g.placingTotem) return _totem(g);
@@ -101,12 +102,35 @@ class Bot {
   /// decline an offer, roll, move the totem, end), never spending their hand.
   Action finish(Game g) {
     if (g.phase == Phase.setup) return _setup(g);
+    if (g.discarding.firstOrNull == seat) return _discard(g);
     final o = g.offer;
     if (o != null && o.to == seat) return AnswerOffer(seat, accept: false);
     if (o != null && o.from == seat) return CancelOffer(seat);
     if (g.placingTotem) return _totem(g);
     if (!g.rolled) return Roll(seat);
     return EndTurn(seat);
+  }
+
+  /// Gives up what it needs least: the most plentiful cards beyond its next build.
+  Discard _discard(Game g) {
+    final hand = g.players[seat].hand.copy();
+    final need = Rules.cost(_target(g) ?? BuildKind.bunker);
+    final out = Bag();
+    for (var i = 0; i < g.discardOwed[seat]!; i++) {
+      Resource? pick;
+      var spare = -99;
+      for (final r in Resource.values) {
+        if (hand[r] == 0) continue;
+        final s = hand[r] - need[r];
+        if (s > spare) {
+          spare = s;
+          pick = r;
+        }
+      }
+      hand[pick!] = hand[pick] - 1;
+      out[pick] = out[pick] + 1;
+    }
+    return Discard(seat, out);
   }
 
   // ---- Lore cards ---------------------------------------------------------------------------

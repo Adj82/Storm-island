@@ -30,7 +30,14 @@ sealed class Action {
         Resource.values.byName(j['give'] as String),
         Resource.values.byName(j['get'] as String),
       ),
-      'offerTrade' => OfferTrade(p, (j['to'] as num).toInt(), bag('give'), bag('get')),
+      'offerTrade' => OfferTrade(
+        p,
+        (j['to'] as num).toInt(),
+        bag('give'),
+        bag('get'),
+        also: [for (final x in j['also'] as List<dynamic>? ?? const []) (x as num).toInt()],
+      ),
+      'discard' => Discard(p, bag('cards')),
       'answerOffer' => AnswerOffer(p, accept: j['accept'] as bool),
       'counterOffer' => CounterOffer(p, bag('give'), bag('get')),
       'cancelOffer' => CancelOffer(p),
@@ -147,12 +154,18 @@ class BankTrade extends Action {
   Map<String, Object?> toJson() => {'type': type, 'player': player, 'give': give.name, 'get': get.name};
 }
 
-/// The player whose turn it is offers [give] for [get] to player [to].
+/// The player whose turn it is offers [give] for [get] to player [to], and to the players in
+/// [also] after them: each answers in turn, and the first to accept makes the trade.
 class OfferTrade extends Action {
-  const OfferTrade(super.player, this.to, this.give, this.get);
+  const OfferTrade(super.player, this.to, this.give, this.get, {this.also = const []});
   final int to;
+  final List<int> also;
   final Bag give;
   final Bag get;
+
+  /// Everyone the offer goes to, in the order they answer.
+  List<int> get everyone => [to, ...also];
+
   @override
   String get type => 'offerTrade';
   @override
@@ -160,9 +173,20 @@ class OfferTrade extends Action {
     'type': type,
     'player': player,
     'to': to,
+    if (also.isNotEmpty) 'also': also,
     'give': give.toJson(),
     'get': get.toJson(),
   };
+}
+
+/// After a 7, a player holding more than [Rules.handLimit] cards gives up half of them.
+class Discard extends Action {
+  const Discard(super.player, this.cards);
+  final Bag cards;
+  @override
+  String get type => 'discard';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'cards': cards.toJson()};
 }
 
 /// The player an offer was made to accepts or declines it.

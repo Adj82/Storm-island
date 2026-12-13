@@ -58,7 +58,7 @@ class BoardSnapshot {
     if (g.dice case (final a, final b) when newRoll) {
       cues.add(('isles_dice', 0));
       if (a + b == 7) {
-        cues.add(('isles_seven', 1.1));
+        cues.add(('isles_seven', 1.45));
       } else if (g.tiles.values.any(
         (t) =>
             t.number == a + b &&
@@ -107,9 +107,8 @@ class BoardSnapshot {
     final newRoll = g.rolled && (!rolled || turn != (g.round, g.current));
     if (newRoll && g.dice != null) {
       final sum = g.dice!.$1 + g.dice!.$2;
-      if (sum == 7) {
-        fx.add(FlashFx(now, const Color(0xFF3A0A12), 0.35, 1.2));
-      } else {
+      // a 7 is called out over the table once the dice settle (no flash over the board)
+      if (sum != 7) {
         var i = 0;
         for (final t in g.tiles.values) {
           final r = t.terrain.resource;
@@ -396,7 +395,7 @@ class TotemFx extends Fx {
 
 /// A disaster striking a tile: a surge of water, or a burst of fire and falling embers.
 class StrikeFx extends Fx {
-  StrikeFx(double start, this.hex, this.cause) : super(start, 1.8);
+  StrikeFx(double start, this.hex, this.cause) : super(start, 2.4);
   final Hex hex;
   final EventKind cause;
 
@@ -409,6 +408,41 @@ class StrikeFx extends Fx {
     final surge = _bump(t, 0.15, 0.7);
     c.drawPath(shape, Paint()..color = colour.withValues(alpha: surge * (cause == EventKind.volcano ? 0.14 : 0.16)));
     if (cause == EventKind.flood) {
+      // the water climbs over the tile from its seaward side, a line of foam on its crest
+      final rise = _easeOut((t / 0.55).clamp(0.0, 1.0));
+      final ebb = t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1.0;
+      final box = shape.getBounds();
+      final crest = box.bottom - box.height * rise;
+      c
+        ..save()
+        ..clipPath(shape);
+      final water = Rect.fromLTRB(box.left, crest, box.right, box.bottom);
+      c.drawRect(
+        water,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              const Color(0xFF7FD3F0).withValues(alpha: 0.55 * ebb),
+              const Color(0xFF1C6C93).withValues(alpha: 0.35 * ebb),
+            ],
+          ).createShader(water),
+      );
+      final foam = Path()..moveTo(box.left, crest);
+      for (var x = 0.0; x <= box.width; x += u * 0.08) {
+        foam.lineTo(box.left + x, crest + math.sin(x / u * 9 + t * 14) * u * 0.035);
+      }
+      c
+        ..drawPath(
+          foam,
+          Paint()
+            ..color = const Color(0xFFF2FBFF).withValues(alpha: 0.85 * ebb)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.035
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.01),
+        )
+        ..restore();
       for (var i = 0; i < 3; i++) {
         final k = (t * 1.4 - i * 0.18).clamp(0.0, 1.0);
         if (k <= 0 || k >= 1) continue;
@@ -422,6 +456,25 @@ class StrikeFx extends Fx {
         );
       }
     } else {
+      // the ground glows from below, brightest in the middle, then cools
+      final heat = _bump(t, 0.2, 0.6);
+      final glow = Rect.fromCenter(center: centre, width: u * 1.9, height: u * 1.9 * l.squash);
+      c
+        ..save()
+        ..clipPath(shape)
+        ..drawOval(
+          glow,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..shader = RadialGradient(
+              colors: [
+                const Color(0xFFFF8A2A).withValues(alpha: 0.55 * heat),
+                const Color(0xFFB0200A).withValues(alpha: 0.25 * heat),
+                const Color(0x00B0200A),
+              ],
+            ).createShader(glow),
+        )
+        ..restore();
       final rnd = math.Random(hex.hashCode);
       for (var i = 0; i < 18; i++) {
         final ox = (rnd.nextDouble() - 0.5) * 1.4, oy = (rnd.nextDouble() - 0.5) * 1.2;
@@ -679,10 +732,7 @@ class FxPainter extends CustomPainter {
       if (now < f.start || f.done(now)) continue;
       f.paint(canvas, l, size, ((now - f.start) / f.duration).clamp(0.0, 1.0));
     }
-    if (weather) {
-      _rain(canvas, size, now);
-      _lightning(canvas, size, now);
-    }
+    if (weather) _lightning(canvas, size, now);
   }
 
   /// Life on the land a disaster left: smoke curling up from ash over smouldering cracks,
@@ -829,24 +879,6 @@ class FxPainter extends CustomPainter {
             colors: [const Color(0xFF9FB0BC).withValues(alpha: 0.07), const Color(0x009FB0BC)],
           ).createShader(rect),
       );
-    }
-  }
-
-  /// Thin rain slanting down from the north-west.
-  void _rain(Canvas c, Size size, double now) {
-    final paint = Paint()
-      ..color = const Color(0xFFC8D6E0).withValues(alpha: 0.11)
-      ..strokeWidth = 1
-      ..strokeCap = StrokeCap.round;
-    final len = math.max(10.0, l.unit * 0.22);
-    final drift = Offset(-len * 0.28, len);
-    final w = size.width + 60, h = size.height + 60;
-    for (var i = 0; i < 140; i++) {
-      final sx = _hash(i * 2 + 1), sy = _hash(i * 2 + 7);
-      final speed = 520 + 260 * _hash(i + 99);
-      final y = (sy * h + now * speed) % h - 30;
-      final x = (sx * w - now * speed * 0.28) % w - 30;
-      c.drawLine(Offset(x, y), Offset(x, y) + drift, paint);
     }
   }
 

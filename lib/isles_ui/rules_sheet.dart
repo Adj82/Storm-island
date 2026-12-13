@@ -81,7 +81,8 @@ class _Rules extends StatelessWidget {
         const Text('Rolling a 7: the totem', style: h),
         p(
           'Whoever rolls a 7 must first move the totem to any tile and take ${Rules.totemSteal} random resource from '
-          'a rival of their choice with a building on that tile. The totem never stops a tile producing.',
+          'a rival of their choice with a building on that tile. The totem never stops a tile producing. '
+          'First, everyone holding more than ${Rules.handLimit} cards discards half of them (rounded down).',
         ),
         const SizedBox(height: 8),
         const Text('Building', style: h),
@@ -130,7 +131,8 @@ class _Rules extends StatelessWidget {
         p(
           'The bank swaps ${Rules.bankRate} of one resource for 1 of another. A building on a harbour corner '
           'improves that: ${Rules.harbourRate}:1 for anything, or ${Rules.specialHarbourRate}:1 for the resource on the harbour. '
-          'You can also offer any trade to another player. They accept, decline or send back a counter-offer, '
+          'You can also offer any trade to one player, several, or everyone: they are asked in turn and the first '
+          'to accept takes it. They accept, decline or send back a counter-offer, '
           'and you answer that the same way: up to ${Rules.maxCounters} counters per trade, then it is accept or decline.',
         ),
         const Text('Disasters', style: h),

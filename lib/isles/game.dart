@@ -105,11 +105,16 @@ class Harbour {
   Hex land(Map<Hex, Tile> tiles) => tiles.containsKey(side.a) ? side.a : side.b;
 }
 
-/// A trade on the table: [from] gives [give] for [get] from [to], who answers it.
+/// A trade on the table: [from] gives [give] for [get] from [to], who answers it. When it
+/// went to several players, those in [waiting] answer after [to] if [to] declines.
 class Offer {
-  const Offer(this.from, this.to, this.give, this.get, {this.counters = 0});
+  const Offer(this.from, this.to, this.give, this.get, {this.counters = 0, this.waiting = const []});
   final int from, to;
   final Bag give, get;
+  final List<int> waiting;
+
+  /// Everyone who may still take it, [to] first.
+  List<int> get open => [to, ...waiting];
 
   /// How many times this trade has been sent back changed (see [Rules.maxCounters]).
   final int counters;
@@ -234,8 +239,16 @@ class Game {
   /// (or the player answering a trade offer, if there is one).
   int get actor {
     if (phase == Phase.setup) return setupOrder[setupStep];
+    if (discarding.isNotEmpty) return discarding.first;
     return offer?.to ?? current;
   }
+
+  /// After a 7: the players who still must discard, in turn order, and how many each owes.
+  final List<int> discarding = [];
+  final Map<int, int> discardOwed = {};
+
+  /// How many Floods and Volcanoes have been announced: the next is the rarer one so far.
+  int floods = 0, volcanoes = 0;
 
   List<int> get setupOrder => [for (var i = 0; i < playerCount; i++) i, for (var i = playerCount - 1; i >= 0; i--) i];
 
@@ -393,6 +406,17 @@ class Game {
       }
     }
 
+    // After a 7, those over the hand limit discard first, one after another.
+    if (discarding.isNotEmpty) {
+      if (p != discarding.first) return 'Waiting for ${players[discarding.first].name} to discard.';
+      if (a is! Discard) return 'Discard half your cards first.';
+      final owed = discardOwed[p]!;
+      if (a.cards.total != owed) return 'Discard exactly $owed cards.';
+      if (!hand.covers(a.cards)) return 'You do not have those cards.';
+      return null;
+    }
+    if (a is Discard) return 'Nobody needs to discard now.';
+
     // An open offer waits for its answer (or a counter-offer); the player who made it may withdraw it.
     if (offer case final o?) {
       if (p == o.to) {
@@ -451,8 +475,9 @@ class Game {
         final rate = tradeRate(p, give);
         if (hand[give] < rate) return 'The bank takes $rate ${give.label}.';
         return null;
-      case OfferTrade(:final to, :final give, :final get):
-        if (to == p || to < 0 || to >= playerCount) return 'Offer to another player.';
+      case OfferTrade(:final everyone, :final give, :final get):
+        if (everyone.any((to) => to == p || to < 0 || to >= playerCount)) return 'Offer to other players.';
+        if (everyone.toSet().length != everyone.length) return 'Pick each player once.';
         if (give.isEmpty && get.isEmpty) return 'An offer needs something in it.';
         if (!hand.covers(give)) return 'You do not have what you are offering.';
         return null;
@@ -471,6 +496,8 @@ class Game {
         return 'There is no offer to counter.';
       case PlaceBunker() || PlaceTunnel():
         return 'Setup is over.';
+      case Discard():
+        return 'Nobody needs to discard now.';
     }
   }
 
@@ -611,12 +638,20 @@ class Game {
           '${me.name} trades $rate ${give.label} for 1 ${get.label}'
           '${rate < Rules.bankRate ? ' at a harbour' : ' with the bank'}.',
         );
-      case OfferTrade(:final to, :final give, :final get):
-        offer = Offer(p, to, give.copy(), get.copy());
-        log.add('${me.name} offers ${players[to].name} $give for $get.');
+      case OfferTrade(:final to, :final also, :final everyone, :final give, :final get):
+        offer = Offer(p, to, give.copy(), get.copy(), waiting: List.of(also));
+        log.add('${me.name} offers ${everyone.map((i) => players[i].name).join(', ')} $give for $get.');
+      case Discard(:final cards):
+        me.hand.subtract(cards);
+        discarding.removeAt(0);
+        discardOwed.remove(p);
+        log.add('${me.name} discards $cards.');
       case AnswerOffer(:final accept):
         final o = offer!;
-        offer = null;
+        // A decline passes the offer to the next player it went to, if any.
+        offer = !accept && o.waiting.isNotEmpty
+            ? Offer(o.from, o.waiting.first, o.give, o.get, counters: o.counters, waiting: o.waiting.sublist(1))
+            : null;
         final from = players[o.from];
         if (accept) {
           from.hand.subtract(o.give);
@@ -726,6 +761,16 @@ class Game {
     if (sum == 7) {
       placingTotem = true;
       log.add('$who rolls 7: nothing grows this time. $who moves the totem.');
+      // Catan's robber rule: everyone over the hand limit gives up half their cards first.
+      for (var k = 0; k < playerCount; k++) {
+        final i = (current + k) % playerCount;
+        final n = players[i].hand.total;
+        if (n > Rules.handLimit) {
+          discarding.add(i);
+          discardOwed[i] = n ~/ 2;
+          log.add('${players[i].name} holds $n cards and must discard ${n ~/ 2}.');
+        }
+      }
       return;
     }
     log.add('$who rolls $sum.');
@@ -790,7 +835,18 @@ class Game {
     if (_rng.nextInt(100) < chance) {
       kind = EventKind.apocalypse;
     } else {
-      kind = _rng.nextBool() ? EventKind.flood : EventKind.volcano;
+      // Floods and Volcanoes take turns being likelier: the one announced less so far comes
+      // next, and a tie is a coin toss, so a match always sees both.
+      kind = floods < volcanoes
+          ? EventKind.flood
+          : volcanoes < floods
+          ? EventKind.volcano
+          : (_rng.nextBool() ? EventKind.flood : EventKind.volcano);
+      if (kind == EventKind.flood) {
+        floods++;
+      } else {
+        volcanoes++;
+      }
     }
     final crater = kind == EventKind.volcano ? _pickCrater() : null;
     next = Announcement(kind, strikeRound, crater: crater);
@@ -895,27 +951,13 @@ class Game {
 
   void _makeIsland() {
     final land = Hex.disc(Rules.islandRadius);
-    final coast = [
-      for (final h in land)
-        if (h.ring == Rules.islandRadius) h,
-    ];
-    // Fishing grounds are always on the coast.
-    _rng.shuffle(coast);
-    final fishCount = Rules.terrainCounts[Terrain.fishery]!;
-    final terrainOf = <Hex, Terrain>{for (final h in coast.take(fishCount)) h: Terrain.fishery};
-    final rest = [
-      for (final h in land)
-        if (!terrainOf.containsKey(h)) h,
-    ];
+    // Every terrain, fishing grounds included, can be anywhere.
     final bag = [
       for (final e in Rules.terrainCounts.entries)
-        if (e.key != Terrain.fishery)
-          for (var i = 0; i < e.value; i++) e.key,
+        for (var i = 0; i < e.value; i++) e.key,
     ];
     _rng.shuffle(bag);
-    for (var i = 0; i < rest.length; i++) {
-      terrainOf[rest[i]] = bag[i];
-    }
+    final terrainOf = <Hex, Terrain>{for (var i = 0; i < land.length; i++) land[i]: bag[i]};
     // Numbers: the busiest ones (6 and 8) are never next to each other.
     final producing = [
       for (final h in land)

@@ -66,7 +66,7 @@ and your **Strongholds** (which drop back to Bunkers) survive it.
   |---|---|---|
   | Fields | 4 | Wheat |
   | Forest | 4 | Wood |
-  | Fishing grounds | 4 | Fish (**always on the coast**) |
+  | Fishing grounds | 4 | Fish (anywhere on the island since Dec 13, 2026) |
   | Clay pit | 3 | Clay |
   | Quarry | 3 | Stone |
   | Desert | 1 | nothing |
@@ -140,7 +140,8 @@ Tile "Forest 8". Asha has a Bunker on one of its corners and Ben a Stronghold on
 - You use a harbour if **one of your buildings is on either of its 2 corners**. Your best rate is used
   automatically.
 - **Disasters never affect harbours.**
-- **Player trades:** on your turn, offer any mix of resources to one other player in exchange for any mix of theirs.
+- **Player trades:** on your turn, offer any mix of resources to one, several or all other players in exchange for
+  any mix of theirs. With several, each is asked in turn (seat order) and the first to accept takes it.
   They accept, decline, or send back a counter-offer (a changed trade); you can then accept, decline or counter
   again, up to 3 counters per trade, after which it must be accepted or declined. You can withdraw an offer while
   they decide. Only the player whose turn it is can start offers. (Bots accept or decline counters, but do not send
@@ -153,7 +154,9 @@ the round before** (4, 9, 14, …). During the warning round the board outlines 
 players can prepare (build elsewhere, trade, pick Expedition targets).
 
 **Which event.** The game first rolls for the Apocalypse (section 3.10). If it is not the Apocalypse, Flood and
-Volcano are 50/50.
+Volcano are 50/50 at first; since Dec 13, 2026 (Adhiraj: "5–6 disasters were all Floods") whichever of the two
+has been announced less often in this match comes next, and a tie is a coin toss. So Floods and Volcanoes take
+turns, and every match with two or more of them sees both.
 
 **Where it hits:**
 - **Flood:** **all 12 coast tiles** at once, because the sea surrounds the island.
@@ -223,7 +226,9 @@ Points always come from the buildings you have **now**, so destroyed buildings t
 
 Decided Dec 10, 2026.
 
-- When you roll a **7**, nothing is produced. You **must move the totem** before you build, trade or end your turn.
+- When you roll a **7**, nothing is produced. First, **everyone holding more than 7 resource cards discards half**
+  (rounded down), in seat order from the roller, choosing which (Catan's rule, Dec 13, 2026).
+- You **must move the totem** before you build, trade or end your turn.
 - Put it on **any land tile** you like, the desert included. It may stay on the same tile.
 - Then **take 1 resource at random** from one rival who has a Bunker or Stronghold on a corner of that tile. If
   several rivals are there, **you choose** whom to take from. Rivals with an empty hand can't be picked. If nobody
@@ -286,7 +291,7 @@ minimum, or ties with someone after losing the lead, nobody holds it. Awards sho
 | Home Bunker survives | In simulations each Apocalypse leaves about 2 players with nothing else; without a Home they would be out of the game |
 | Strongholds drop instead of dying | Rewards investing in Strongholds |
 | Expeditions use the tile's current output | Consistent with the patterns, and disasters matter for Strongholds too |
-| Fish only on the coast | Realism, and it ties Fish to Floods (which make them rich) |
+| Fish anywhere (changed Dec 13, 2026) | Adhiraj wanted fish placed at random like the other terrains |
 | Harbours unaffected by disasters | Keeps the rules simple |
 | 19 tiles for 3–4 players | The classic island size; a bigger map for 5–6 players will be an extension |
 | Victory points, game continues after Apocalypse | Simple scoring; an Apocalypse is a setback, not an ending |

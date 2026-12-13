@@ -121,8 +121,12 @@ void main() {
     final g = Game(config(3));
     final bots = [for (var i = 0; i < 3; i++) Bot(i)];
     var sevens = 0;
+    var counted = false;
     while (!g.isOver) {
-      if (g.placingTotem && g.current == 0 && ++sevens == 2) break;
+      // (anyone over the hand limit discards first)
+      final ready = g.placingTotem && g.current == 0 && g.discarding.isEmpty;
+      if (ready && !counted && ++sevens == 2) break;
+      counted = ready;
       g.apply(bots[g.actor].decide(g));
     }
     expect(g.placingTotem, isTrue);
@@ -171,5 +175,55 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox()); // stop the bot timer
+  });
+
+  testWidgets('a human over the hand limit on a 7 discards through the dialog', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    // bots play every seat until the human seat (P0) has to discard
+    Game? found;
+    for (var seed = 1; seed < 60 && found == null; seed++) {
+      final g = Game(GameConfig(seed: seed, names: const ['P0', 'P1', 'P2']));
+      final bots = [for (var i = 0; i < 3; i++) Bot(i)];
+      while (!g.isOver && g.round < 40) {
+        if (g.discarding.isNotEmpty && g.discarding.first == 0) {
+          found = g;
+          break;
+        }
+        g.apply(bots[g.actor].decide(g));
+      }
+    }
+    expect(found, isNotNull);
+    final g = found!;
+    final owed = g.discardOwed[0]!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TableScreen(
+          config: g.config,
+          seats: const [Seat.human, Seat.bot, Seat.bot],
+          actions: g.history,
+          save: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Discard $owed cards'), findsOneWidget);
+    await tester.tap(find.text('Discard $owed cards'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Pick $owed more.'), findsOneWidget);
+    // take cards with the pickers' + buttons until none are owed
+    final more = find.byTooltip(RegExp('^More '));
+    for (var i = 0; i < 60 && find.text('Ready.').evaluate().isEmpty; i++) {
+      await tester.tap(more.at(i % more.evaluate().length), warnIfMissed: false);
+      await tester.pump();
+    }
+    expect(find.text('Ready.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Ready.'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 }

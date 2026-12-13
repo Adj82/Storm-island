@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -83,18 +84,30 @@ class RoomSession extends ChangeNotifier {
   /// skipped, the same way on every device).
   int _read = 0;
 
+  /// A move of ours shown at once, before the room has it: its JSON. When the room's next
+  /// move is this one it is not applied again; when it is anything else, the match is replayed.
+  String? _pending;
+
   void _syncGame(Room? old, Room r) {
     final g = game;
-    if (g == null || old == null || old.seed != r.seed || r.actions.length < _read) {
-      game = r.replay();
-      _read = r.actions.length;
-      version++;
-      return;
+    final mine = _pending;
+    if (mine != null && r.actions.length > _read) {
+      _pending = null;
+      if (r.actions[_read] != mine) return _replay(r);
+      _read++;
     }
+    if (g == null || old == null || old.seed != r.seed || r.actions.length < _read) return _replay(r);
     if (r.actions.length == _read) return;
     for (var i = _read; i < r.actions.length; i++) {
       r.applyMove(g, i);
     }
+    _read = r.actions.length;
+    version++;
+  }
+
+  void _replay(Room r) {
+    _pending = null;
+    game = r.replay();
     _read = r.actions.length;
     version++;
   }
@@ -138,12 +151,34 @@ class RoomSession extends ChangeNotifier {
   }
 
   /// Plays this player's move; returns why it was refused, if it was.
+  /// Sends [a]. It shows on this device at once (no wait for the round trip); if the room
+  /// refuses it, the match goes back to what the room holds.
   Future<String?> play(Action a) async {
-    try {
-      return await service.play(code, a);
-    } on Object catch (e) {
-      return 'Could not send your move: $e';
+    final g = game, r = room;
+    final instant =
+        g != null &&
+        r != null &&
+        _pending == null &&
+        r.actions.length == _read &&
+        g.validate(a) == null &&
+        service.now() <= r.deadline;
+    if (instant) {
+      _pending = jsonEncode(a.toJson());
+      g.apply(a);
+      version++;
+      notifyListeners();
     }
+    String? error;
+    try {
+      error = await service.play(code, a);
+    } on Object catch (e) {
+      error = 'Could not send your move: $e';
+    }
+    if (error != null && instant && _pending != null && room != null) {
+      _replay(room!);
+      notifyListeners();
+    }
+    return error;
   }
 
   Future<void> leave() => service.leave(code);

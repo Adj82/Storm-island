@@ -19,11 +19,25 @@ Game afterSetup({int players = 4, int seed = 1}) {
   return g;
 }
 
+/// After a 7, lets everyone over the hand limit discard (as bots would).
+void discardAll(Game g) {
+  while (g.discarding.isNotEmpty) {
+    g.apply(Bot(g.actor).decide(g));
+  }
+}
+
 /// Everyone rolls (moving the totem like a bot on a 7) and ends their turn until [round] starts.
-void playToRound(Game g, int round) {
+/// With [stay], a 7 puts the totem back where it stands.
+void playToRound(Game g, int round, {bool stay = false}) {
   while (g.round < round) {
     g.apply(Roll(g.current));
-    if (g.placingTotem) g.apply(Bot(g.current).decide(g));
+    discardAll(g);
+    if (g.placingTotem && stay && g.totem != null) {
+      final victims = g.totemVictims(g.totem!, g.current);
+      g.apply(PlaceTotem(g.current, g.totem!, from: victims.firstOrNull));
+    } else if (g.placingTotem) {
+      g.apply(Bot(g.current).decide(g));
+    }
     g.apply(EndTurn(g.current));
   }
 }
@@ -32,6 +46,7 @@ void playToRound(Game g, int round) {
 void rollUntilSeven(Game g) {
   for (;;) {
     g.apply(Roll(g.current));
+    discardAll(g);
     if (g.placingTotem) return;
     g.apply(EndTurn(g.current));
   }
@@ -49,13 +64,12 @@ void main() {
       }
     });
 
-    test('the right tiles and numbers; fish on the coast; no 6 next to an 8', () {
+    test('the right tiles and numbers; no 6 next to an 8', () {
       for (var seed = 1; seed <= 50; seed++) {
         final g = newGame(seed: seed);
         final counts = <Terrain, int>{};
         for (final t in g.tiles.values) {
           counts[t.terrain] = (counts[t.terrain] ?? 0) + 1;
-          if (t.terrain == Terrain.fishery) expect(t.hex.ring, 2, reason: 'fish on the coast');
           expect(t.number == null, t.terrain == Terrain.desert);
         }
         expect(counts, Rules.terrainCounts);
@@ -209,9 +223,9 @@ void main() {
 
       final g = afterSetup();
       playToRound(g, 4);
-      g.totem = null; // no 7 yet
+      g.totem = Rules.floodTiles().first; // inside the flood: adds nothing
       g.next = const Announcement(EventKind.flood, 5);
-      playToRound(g, 5);
+      playToRound(g, 5, stay: true);
       for (final t in g.tiles.values) {
         final hit = t.activeEffect(5);
         if (t.terrain == Terrain.desert || t.hex.ring < 2) {
@@ -239,7 +253,7 @@ void main() {
         for (final t in g.tiles.values) {
           t.effect = null;
         }
-        playToRound(g, 5);
+        playToRound(g, 5, stay: true);
         final hit = [
           for (final t in g.tiles.values)
             if (t.activeEffect(5) != null) t.hex,
@@ -531,6 +545,7 @@ void main() {
       final g = afterSetup(seed: 5);
       final p = g.current;
       g.apply(Roll(p));
+      discardAll(g);
       if (g.placingTotem) g.apply(Bot(p).decide(g));
       final hand = g.players[p].hand;
       hand.subtract(hand.copy());
@@ -571,10 +586,12 @@ void main() {
       playToRound(g, g.round + 1);
       while (g.current != p) {
         g.apply(Roll(g.current));
+        discardAll(g);
         if (g.placingTotem) g.apply(Bot(g.current).decide(g));
         g.apply(EndTurn(g.current));
       }
       g.apply(Roll(p));
+      discardAll(g);
       if (g.placingTotem) g.apply(Bot(p).decide(g));
       final before = me.hand.copy();
       expect(g.validate(PlayCard(p, DevCard.bounty, picks: [Resource.wood])), contains('Pick 2'));
@@ -623,6 +640,7 @@ void main() {
       final g = afterSetup();
       playToRound(g, 4);
       g.apply(Roll(0));
+      discardAll(g);
       if (g.placingTotem) g.apply(Bot(0).decide(g));
       final second = g.buildings.entries.firstWhere((e) => e.value.owner == 0 && !e.value.home).key;
       final home = g.buildings.entries.firstWhere((e) => e.value.owner == 0 && e.value.home).key;
@@ -656,6 +674,7 @@ void main() {
       }
       expect(g.longestTunnel(p), 5);
       g.apply(Roll(p));
+      discardAll(g);
       if (g.placingTotem) g.apply(Bot(p).decide(g));
       expect(g.awards[Award.tunnel], p);
       expect(g.publicPoints(p), g.bunkers(p) + 2 * g.strongholds(p) + Rules.awardPoints);
@@ -672,6 +691,7 @@ void main() {
       g.players[p].played[DevCard.totem] = 2;
       g.players[p].played[DevCard.ward] = 1;
       g.apply(Roll(p));
+      discardAll(g);
       if (g.placingTotem) g.apply(Bot(p).decide(g));
       expect(g.awards[Award.warden], p);
       final q = (p + 1) % 3;
@@ -719,6 +739,86 @@ void main() {
       g.apply(a);
     }
     expect(g.current, isNot(p));
+  });
+
+  group('play-test round 2', () {
+    test('fishing grounds are not only on the coast', () {
+      final inland = [
+        for (var seed = 1; seed <= 30; seed++)
+          ...newGame(seed: seed).tiles.values.where((t) => t.terrain == Terrain.fishery && t.hex.ring < 2),
+      ];
+      expect(inland, isNotEmpty);
+    });
+
+    test('Floods and Volcanoes come equally often: never more than one apart', () {
+      for (var seed = 1; seed <= 20; seed++) {
+        final g = newGame(seed: seed);
+        final bots = [for (var i = 0; i < 4; i++) Bot(i)];
+        while (!g.isOver && g.round < 60) {
+          botStep(g, bots);
+          expect((g.floods - g.volcanoes).abs(), lessThanOrEqualTo(1));
+        }
+        if (g.round >= 15) expect(g.floods + g.volcanoes, greaterThan(1));
+      }
+    });
+
+    test('on a 7, everyone over 7 cards discards half, in turn, before the totem moves', () {
+      final g = afterSetup(seed: 2);
+      final p = g.current, q = (p + 1) % 4;
+      for (final i in [p, q]) {
+        g.players[i].hand
+          ..subtract(g.players[i].hand.copy())
+          ..add(Bag({Resource.wood: 5, Resource.clay: 4})); // 9 cards: discard 4
+      }
+      final other = (p + 2) % 4;
+      g.players[other].hand
+        ..subtract(g.players[other].hand.copy())
+        ..add(Bag({Resource.fish: 7})); // exactly 7: keeps them
+      // roll until a 7, keeping the hands as set
+      for (;;) {
+        g.apply(Roll(g.current));
+        if (g.placingTotem) break;
+        g.rolled = false;
+        g.dice = null;
+      }
+      expect(g.discarding, [p, q]);
+      expect(g.actor, p);
+      expect(g.validate(Discard(p, Bag({Resource.wood: 3}))), contains('exactly 4'));
+      expect(g.validate(PlaceTotem(p, g.tiles.keys.first)), contains('Discard'));
+      g.apply(Discard(p, Bag({Resource.wood: 4})));
+      expect(g.actor, q);
+      g.apply(Bot(q).decide(g));
+      expect(g.players[q].hand.total, 5);
+      expect(g.players[other].hand.total, 7);
+      expect(g.actor, p);
+      expect(g.placingTotem, isTrue);
+    });
+
+    test('an offer to several players: each answers in turn, the first to accept trades', () {
+      final g = afterSetup();
+      final p = g.current;
+      g.apply(Roll(p));
+      discardAll(g);
+      if (g.placingTotem) g.apply(Bot(p).decide(g));
+      final a = (p + 1) % 4, b = (p + 2) % 4, c = (p + 3) % 4;
+      for (final i in [p, a, b, c]) {
+        g.players[i].hand
+          ..subtract(g.players[i].hand.copy())
+          ..add(Bag({Resource.wood: 1, Resource.fish: 1}));
+      }
+      g.apply(OfferTrade(p, a, Bag({Resource.wood: 1}), Bag({Resource.fish: 1}), also: [b, c]));
+      expect(g.actor, a);
+      g.apply(AnswerOffer(a, accept: false));
+      expect(g.actor, b);
+      expect(g.offer!.open, [b, c]);
+      g.apply(AnswerOffer(b, accept: true));
+      expect(g.offer, isNull);
+      expect(g.players[b].hand.toJson(), {'wood': 2});
+      expect(g.players[c].hand.total, 2, reason: 'c never had to answer');
+      expect(g.validate(OfferTrade(p, a, Bag({Resource.fish: 1}), Bag(), also: [a])), contains('once'));
+      final json = OfferTrade(p, a, Bag({Resource.wood: 1}), Bag(), also: [b]).toJson();
+      expect(Action.fromJson(jsonDecode(jsonEncode(json)) as Map<String, dynamic>).toJson(), json);
+    });
   });
 
   group('whole games', () {

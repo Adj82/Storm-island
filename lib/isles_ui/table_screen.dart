@@ -14,6 +14,7 @@ import '../online/room_session.dart';
 import 'art.dart';
 import 'board.dart';
 import 'dice.dart';
+import 'fx.dart' show MatchBackdrop;
 import 'look.dart';
 import 'rules_sheet.dart';
 import 'table.dart';
@@ -84,6 +85,7 @@ class _TableState extends State<_Table> {
   final _dice = GlobalKey();
   final _seats = [for (var i = 0; i < Rules.maxPlayers; i++) GlobalKey()];
   final List<_Flight> _flights = [];
+  final List<_Callout> _callouts = [];
   final _clock = Stopwatch()..start();
   int _ids = 0;
 
@@ -91,12 +93,16 @@ class _TableState extends State<_Table> {
   late int _seed;
   late int _seen;
 
+  /// The last disaster already announced, to tell when a new one strikes.
+  Announcement? _event;
+
   @override
   void initState() {
     super.initState();
     final g = context.read<TableCubit>().game;
     _seed = g.config.seed;
     _seen = g.history.length;
+    _event = g.lastEvent;
   }
 
   void _onChange(TableCubit t) {
@@ -112,7 +118,7 @@ class _TableState extends State<_Table> {
     if (fresh.isEmpty || fresh.length > 8) return;
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _launch(g, fresh);
+      if (mounted) _launch(t, g, fresh);
     });
   }
 
@@ -123,7 +129,7 @@ class _TableState extends State<_Table> {
   }
 
   /// Starts the cards flying for [actions], just played in [g].
-  void _launch(Game g, List<Action> actions) {
+  void _launch(TableCubit t, Game g, List<Action> actions) {
     final stack = _stack.currentContext?.findRenderObject() as RenderBox?;
     if (stack == null || !stack.hasSize) return;
     Offset? local(Offset? global) => global == null ? null : stack.globalToLocal(global);
@@ -180,11 +186,59 @@ class _TableState extends State<_Table> {
         default:
       }
     }
-    if (out.isNotEmpty) setState(() => _flights.addAll(out));
+    final calls = <_Callout>[];
+    final now = _clock.elapsedMicroseconds / 1e6;
+    void call(String title, String sub, Color colour, {double delay = 0, double duration = 2.2, bool edges = false}) =>
+        calls.add(_Callout(_ids++, title, sub, colour, start: now + delay, duration: duration, edges: edges));
+    // a 7: shown once the dice have settled, not while they tumble
+    final dice = g.dice;
+    if (actions.any((a) => a is Roll) && dice != null && dice.$1 + dice.$2 == 7) {
+      final who = g.players[g.current].name;
+      call(
+        '7',
+        t.me == g.current ? 'Move the totem' : '$who moves the totem',
+        const Color(0xFFFF5A3C),
+        delay: 1.45,
+        duration: 1.9,
+        edges: true,
+      );
+    }
+    if (!identical(g.lastEvent, _event) && g.lastEvent != null) {
+      final kind = g.lastEvent!.kind;
+      call(
+        switch (kind) {
+          EventKind.flood => 'FLOOD',
+          EventKind.volcano => 'VOLCANO',
+          EventKind.apocalypse => 'APOCALYPSE',
+        },
+        switch (kind) {
+          EventKind.flood => 'The sea rises over the coast',
+          EventKind.volcano => 'The crater blows',
+          EventKind.apocalypse => 'The storm takes the island',
+        },
+        Look.event(kind),
+        duration: kind == EventKind.apocalypse ? 3.0 : 2.4,
+        edges: true,
+      );
+    }
+    _event = g.lastEvent;
+    final turned = actions.any((a) => a is EndTurn) && g.phase == Phase.play && !g.rolled;
+    if (turned && t.myMove && !t.mustPass) {
+      call('YOUR TURN', 'Round ${g.round}', Look.bronze, delay: g.lastEvent != null && calls.isNotEmpty ? 2.4 : 0.15);
+    }
+    if (out.isEmpty && calls.isEmpty) return;
+    setState(() {
+      _flights.addAll(out);
+      _callouts.addAll(calls);
+    });
   }
 
   void _landed(Set<int> ids) {
-    if (mounted) setState(() => _flights.removeWhere((f) => ids.contains(f.id)));
+    if (!mounted) return;
+    setState(() {
+      _flights.removeWhere((f) => ids.contains(f.id));
+      _callouts.removeWhere((c) => ids.contains(c.id));
+    });
   }
 
   @override
@@ -202,26 +256,28 @@ class _TableState extends State<_Table> {
         final t = context.read<TableCubit>();
         final board = _Board(t, s, boardKey: _board);
         return Scaffold(
-          body: Container(
-            decoration: const BoxDecoration(gradient: RadialGradient(radius: 1.2, colors: [Look.sea, Look.deepSea])),
-            child: SafeArea(
-              child: Stack(
-                key: _stack,
-                children: [
-                  Positioned.fill(
-                    child: LayoutBuilder(
-                      builder: (context, box) {
-                        final wide = box.maxWidth >= 900 && box.maxWidth >= box.maxHeight * 1.2;
-                        return wide ? _wide(t, s, board) : _narrow(t, s, board);
-                      },
+          body: Stack(
+            children: [
+              const Positioned.fill(child: MatchBackdrop()),
+              SafeArea(
+                child: Stack(
+                  key: _stack,
+                  children: [
+                    Positioned.fill(
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final wide = box.maxWidth >= 900 && box.maxWidth >= box.maxHeight * 1.2;
+                          return wide ? _wide(t, s, board) : _narrow(t, s, board);
+                        },
+                      ),
                     ),
-                  ),
-                  Positioned.fill(child: _FlightLayer(_flights, _clock, _landed)),
-                  if (t.mustPass) _PassCurtain(t),
-                  if (t.game.isOver) _GameOver(t),
-                ],
+                    Positioned.fill(child: _FlightLayer(_flights, _callouts, _clock, _landed)),
+                    if (t.mustPass) _PassCurtain(t),
+                    if (t.game.isOver) _GameOver(t),
+                  ],
+                ),
               ),
-            ),
+            ],
           ),
         );
       },
@@ -317,11 +373,24 @@ class _Flight {
   static const duration = 1.25;
 }
 
+/// A big title over the table for a moment: whose turn it is, a 7, a disaster striking.
+class _Callout {
+  _Callout(this.id, this.title, this.sub, this.colour, {required this.start, this.duration = 2.0, this.edges = false});
+  final int id;
+  final String title, sub;
+  final Color colour;
+  final double start, duration;
+
+  /// Darkens the screen's edges in [colour] while it shows (a 7, a disaster): never the middle.
+  final bool edges;
+}
+
 /// Every card in flight, drawn on one canvas: separate animated widgets made the browser
 /// drop whole frames (the screen flashed black on a roll).
 class _FlightLayer extends StatefulWidget {
-  const _FlightLayer(this.flights, this.clock, this.onLanded);
+  const _FlightLayer(this.flights, this.callouts, this.clock, this.onLanded);
   final List<_Flight> flights;
+  final List<_Callout> callouts;
   final Stopwatch clock;
   final ValueChanged<Set<int>> onLanded;
 
@@ -337,6 +406,8 @@ class _FlightLayerState extends State<_FlightLayer> with SingleTickerProviderSta
     final done = {
       for (final f in widget.flights)
         if (now > f.start + _Flight.duration) f.id,
+      for (final c in widget.callouts)
+        if (now > c.start + c.duration) c.id,
     };
     if (done.isNotEmpty) widget.onLanded(done);
   });
@@ -354,8 +425,9 @@ class _FlightLayerState extends State<_FlightLayer> with SingleTickerProviderSta
   }
 
   void _sync() {
-    if (widget.flights.isNotEmpty && !_ticker.isActive) _ticker.start();
-    if (widget.flights.isEmpty && _ticker.isActive) _ticker.stop();
+    final busy = widget.flights.isNotEmpty || widget.callouts.isNotEmpty;
+    if (busy && !_ticker.isActive) _ticker.start();
+    if (!busy && _ticker.isActive) _ticker.stop();
   }
 
   @override
@@ -367,19 +439,27 @@ class _FlightLayerState extends State<_FlightLayer> with SingleTickerProviderSta
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
-    child: CustomPaint(painter: _FlightPainter(List.of(widget.flights), _now), size: Size.infinite),
+    child: CustomPaint(
+      painter: _FlightPainter(List.of(widget.flights), List.of(widget.callouts), _now),
+      size: Size.infinite,
+    ),
   );
 }
 
 class _FlightPainter extends CustomPainter {
-  _FlightPainter(this.flights, this.now) : super(repaint: now);
+  _FlightPainter(this.flights, this.callouts, this.now) : super(repaint: now);
   final List<_Flight> flights;
+  final List<_Callout> callouts;
   final ValueNotifier<double> now;
 
   static const _w = 36.0, _h = 50.0;
 
   @override
   void paint(Canvas c, Size size) {
+    for (final k in callouts) {
+      final t = (now.value - k.start) / k.duration;
+      if (t > 0 && t < 1) _callout(c, size, k, t);
+    }
     for (final f in flights) {
       final t = (now.value - f.start) / _Flight.duration;
       if (t <= 0 || t >= 1) continue;
@@ -398,6 +478,85 @@ class _FlightPainter extends CustomPainter {
       _card(c, f, alpha);
       c.restore();
     }
+  }
+
+  void _callout(Canvas c, Size size, _Callout k, double t) {
+    final fade = (t < 0.1 ? t / 0.1 : 1.0) * (t > 0.75 ? (1 - t) / 0.25 : 1.0);
+    final centre = size.center(Offset.zero) - Offset(0, size.height * 0.06);
+    if (k.edges) {
+      final rect = Offset.zero & size;
+      c.drawRect(
+        rect,
+        Paint()
+          ..shader = RadialGradient(
+            radius: 0.85,
+            colors: [
+              Colors.transparent,
+              k.colour.withValues(alpha: 0.0),
+              k.colour.withValues(alpha: 0.38 * fade),
+            ],
+            stops: const [0, 0.55, 1],
+          ).createShader(rect),
+      );
+    }
+    // a soft dark ribbon behind the words
+    final band = Rect.fromCenter(center: centre, width: size.width, height: math.min(170.0, size.height * 0.26));
+    c.drawRect(
+      band,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.55 * fade),
+            Colors.transparent,
+          ],
+        ).createShader(band),
+    );
+    // the title punches in, then settles and drifts up as it fades
+    final punch = t < 0.18 ? 1.6 - 0.6 * Curves.easeOutBack.transform(t / 0.18) : 1.0 + (t - 0.18) * 0.06;
+    final big = math.min(84.0, size.shortestSide * 0.16) * (k.title.length <= 2 ? 1.5 : 1.0);
+    final title = TextPainter(
+      text: TextSpan(
+        text: k.title,
+        style: TextStyle(
+          fontFamily: 'Cinzel',
+          fontWeight: FontWeight.w900,
+          fontSize: big,
+          letterSpacing: k.title.length <= 2 ? 0 : big * 0.08,
+          color: k.colour.withValues(alpha: fade),
+          shadows: [
+            Shadow(color: k.colour.withValues(alpha: 0.8 * fade), blurRadius: 24),
+            Shadow(
+              color: Colors.black.withValues(alpha: fade),
+              blurRadius: 4,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final up = -t * 10;
+    c
+      ..save()
+      ..translate(centre.dx, centre.dy + up)
+      ..scale(punch);
+    title.paint(c, Offset(-title.width / 2, -title.height * 0.62));
+    c.restore();
+    if (k.sub.isEmpty) return;
+    final sub = TextPainter(
+      text: TextSpan(
+        text: k.sub,
+        style: TextStyle(
+          fontFamily: 'Cinzel',
+          fontWeight: FontWeight.w700,
+          fontSize: math.max(13.0, big * (k.title.length <= 2 ? 0.17 : 0.26)),
+          color: Look.parchment.withValues(alpha: fade * ((t - 0.1) / 0.15).clamp(0.0, 1.0)),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: size.width - 24);
+    sub.paint(c, centre + Offset(-sub.width / 2, title.height * 0.42 + up));
   }
 
   void _card(Canvas c, _Flight f, double alpha) {
@@ -719,6 +878,7 @@ String? _hint(TableCubit t, TableState s) {
   }
   if (!t.myMove || me == null) {
     final who = g.players[g.actor].name;
+    if (g.discarding.isNotEmpty) return '$who has too many cards and is discarding…';
     return g.offer != null ? '$who is thinking about the offer…' : '$who is playing…';
   }
   if (g.phase == Phase.setup) {
@@ -727,13 +887,17 @@ String? _hint(TableCubit t, TableState s) {
         ? 'Place your second Bunker on a glowing corner. You get 1 of each resource around it.'
         : 'Place your Home Bunker on a glowing corner. No Apocalypse can destroy it.';
   }
+  if (g.discarding.isNotEmpty) {
+    return 'A 7 and you hold more than ${Rules.handLimit} cards: discard ${g.discardOwed[me]} of them.';
+  }
   if (g.offer case final o?) {
     if (o.to == me) {
       return o.counters == 0
           ? '${g.players[o.from].name} offers you a trade.'
           : '${g.players[o.from].name} sends back a counter-offer.';
     }
-    return 'Waiting for ${g.players[o.to].name} to answer your offer.';
+    final then = o.waiting.isEmpty ? '' : ', then ${o.waiting.map((p) => g.players[p].name).join(', ')}';
+    return 'Waiting for ${g.players[o.to].name} to answer your offer$then.';
   }
   if (g.placingTotem) {
     return 'Tap any tile to move the totem there and take 1 resource from a rival on it. '
@@ -1115,6 +1279,25 @@ class _Moves extends StatelessWidget {
       children: children,
     );
 
+    if (g.discarding.isNotEmpty) {
+      final owed = g.discardOwed[me] ?? 0;
+      return wrap([
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF9A2A1C),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          ),
+          onPressed: () => showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => _DiscardDialog(t, me, owed),
+          ),
+          icon: const Icon(Icons.delete_sweep),
+          label: Text('Discard $owed cards', style: const TextStyle(fontSize: 16)),
+        ),
+      ]);
+    }
+
     if (g.offer case final o?) {
       if (o.to == me) {
         final left = Rules.maxCounters - o.counters;
@@ -1328,12 +1511,12 @@ class _Board extends StatelessWidget {
         },
       );
     }
-    if (g.offer != null || !g.rolled) return BoardTargets.none;
+    if (g.offer != null || !g.rolled || g.discarding.isNotEmpty) return BoardTargets.none;
     if (g.placingTotem) {
       return BoardTargets(
         tiles: {
           for (final h in g.tiles.keys)
-            if (h != g.totem) h: g.totemVictims(h, p).isEmpty ? 'Totem' : 'Totem +1',
+            if (h != g.totem) h: g.totemVictims(h, p).isEmpty ? '' : BoardTargets.steal,
         },
       );
     }
@@ -1399,6 +1582,7 @@ class _Board extends StatelessWidget {
       maxScale: 3,
       child: IslesBoard(
         key: boardKey,
+        floating: true,
         game: g,
         version: s.version * 10 + s.tool.index,
         targets: _targets(),
@@ -1598,32 +1782,46 @@ class _EventChip extends StatelessWidget {
         EventKind.volcano => 'the ${name(next.crater!)} and around it$plusTotem',
         EventKind.apocalypse => 'every building',
       };
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: colour.withValues(alpha: 0.18),
-            border: Border.all(color: colour),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Look.eventIcon(next.kind), size: 18, color: colour),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  '${next.kind.label} next round: $where',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colour, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
-        ),
+      return LayoutBuilder(
+        builder: (context, box) => box.maxWidth < 72
+            // no room on a narrow bar: just the disaster's sign, its words on hover or long press
+            ? Tooltip(
+                message: '${next.kind.label} next round: $where',
+                child: Icon(Look.eventIcon(next.kind), size: 20, color: colour),
+              )
+            : _chip(next, colour, where),
       );
     }
+    return _quiet();
+  }
+
+  Widget _chip(Announcement next, Color colour, String where) => Align(
+    alignment: Alignment.centerLeft,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: colour.withValues(alpha: 0.18),
+        border: Border.all(color: colour),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Look.eventIcon(next.kind), size: 18, color: colour),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              '${next.kind.label} next round: $where',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: colour, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _quiet() {
     final String text;
     if (g.phase == Phase.setup) {
       text = 'Disasters begin in round ${Rules.eventEvery}, with a warning the round before';
@@ -1726,6 +1924,73 @@ class _CounterDialogState extends State<_CounterDialog> {
 
 // ---- Trading ---------------------------------------------------------------------------------
 
+/// Picking the cards to give up when a 7 is rolled and the hand is over the limit.
+class _DiscardDialog extends StatefulWidget {
+  const _DiscardDialog(this.t, this.me, this.owed);
+  final TableCubit t;
+  final int me, owed;
+
+  @override
+  State<_DiscardDialog> createState() => _DiscardDialogState();
+}
+
+class _DiscardDialogState extends State<_DiscardDialog> {
+  Bag pick = Bag();
+
+  @override
+  Widget build(BuildContext context) {
+    final hand = widget.t.game.players[widget.me].hand;
+    final left = widget.owed - pick.total;
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(16),
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 440),
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
+        decoration: Look.card(radius: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('THE STORM TAKES ITS SHARE', style: Look.label),
+            const SizedBox(height: 8),
+            Text(
+              'A 7 was rolled and you hold ${hand.total} cards, more than ${Rules.handLimit}. '
+              'Give up ${widget.owed} of them.',
+              style: const TextStyle(color: Colors.white70, height: 1.35),
+            ),
+            const SizedBox(height: 12),
+            BagPicker(
+              value: pick,
+              max: hand,
+              onChanged: (b) => setState(() => pick = b.total <= widget.owed ? b : pick),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    left == 0 ? 'Ready.' : 'Pick $left more.',
+                    style: TextStyle(color: left == 0 ? Look.bronze : Colors.white54, fontSize: 12),
+                  ),
+                ),
+                FilledButton(
+                  onPressed: left == 0
+                      ? () {
+                          if (widget.t.act(Discard(widget.me, pick)) == null) Navigator.pop(context);
+                        }
+                      : null,
+                  child: const Text('Discard'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _TradeDialog extends StatefulWidget {
   const _TradeDialog(this.t, this.me);
   final TableCubit t;
@@ -1738,7 +2003,10 @@ class _TradeDialog extends StatefulWidget {
 class _TradeDialogState extends State<_TradeDialog> {
   Resource? give;
   Resource? get;
-  late int to = (widget.me + 1) % widget.t.game.playerCount;
+
+  /// Who the offer goes to: one player, a few, or everyone. They are asked in turn, and the
+  /// first to accept takes it.
+  late final Set<int> to = {(widget.me + 1) % widget.t.game.playerCount};
   Bag offer = Bag();
   Bag ask = Bag();
 
@@ -1839,12 +2107,15 @@ class _TradeDialogState extends State<_TradeDialog> {
               ),
               const Text('Offer to a player', style: _heading),
               const SizedBox(height: 10),
+              const Text('Pick one or more. Each is asked in turn; the first to accept takes it.', style: _note),
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   for (var i = 0; i < g.playerCount; i++)
                     if (i != me) _playerChoice(i),
+                  _everyoneChoice(),
                 ],
               ),
               const SizedBox(height: 12),
@@ -1857,12 +2128,19 @@ class _TradeDialogState extends State<_TradeDialog> {
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton(
-                  onPressed: offer.isEmpty && ask.isEmpty
+                  onPressed: (offer.isEmpty && ask.isEmpty) || to.isEmpty
                       ? null
                       : () {
-                          if (widget.t.act(OfferTrade(me, to, offer, ask)) == null) Navigator.pop(context);
+                          final order = _order;
+                          final a = OfferTrade(me, order.first, offer, ask, also: order.skip(1).toList());
+                          if (widget.t.act(a) == null) Navigator.pop(context);
                         },
-                  child: Text('Offer to ${g.players[to].name}'),
+                  child: Text(switch (to.length) {
+                    0 => 'Pick a player',
+                    1 => 'Offer to ${g.players[to.single].name}',
+                    _ when to.length == g.playerCount - 1 => 'Offer to everyone',
+                    _ => 'Offer to ${to.length} players',
+                  }),
                 ),
               ),
             ],
@@ -1879,11 +2157,49 @@ class _TradeDialogState extends State<_TradeDialog> {
     ],
   );
 
-  Widget _playerChoice(int i) {
-    final chosen = to == i;
+  /// The chosen players in seat order after [widget.me]: who is asked first.
+  List<int> get _order => [
+    for (var k = 1; k < g.playerCount; k++)
+      if (to.contains((widget.me + k) % g.playerCount)) (widget.me + k) % g.playerCount,
+  ];
+
+  Widget _everyoneChoice() {
+    final all = to.length == g.playerCount - 1;
     return InkWell(
       borderRadius: BorderRadius.circular(24),
-      onTap: () => setState(() => to = i),
+      onTap: () => setState(() {
+        to.clear();
+        if (!all) {
+          for (var i = 0; i < g.playerCount; i++) {
+            if (i != widget.me) to.add(i);
+          }
+        }
+      }),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+        decoration: BoxDecoration(
+          color: all ? Look.bronze.withValues(alpha: 0.14) : Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: all ? Look.bronze : Colors.white12),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.groups, size: 20, color: Look.bronze),
+            SizedBox(width: 6),
+            Text('Everyone'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _playerChoice(int i) {
+    final chosen = to.contains(i);
+    return InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: () => setState(() => chosen ? to.remove(i) : to.add(i)),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
