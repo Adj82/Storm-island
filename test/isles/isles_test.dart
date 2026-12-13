@@ -876,4 +876,91 @@ void main() {
     }
     expect(seen, isTrue, reason: 'no game had a Bunker destroyed');
   });
+
+  group('audit fixes (Dec 13)', () {
+    test('offers, counter-offers and discards with negative counts are refused', () {
+      final g = afterSetup();
+      g.apply(Roll(0));
+      discardAll(g);
+      if (g.placingTotem) g.apply(Bot(0).decide(g));
+      // "give -5 Wood" would hand the offerer 5 Wood when accepted
+      final sneaky = OfferTrade(0, 1, Bag({Resource.wood: -5}), Bag({Resource.clay: 1}));
+      expect(g.validate(sneaky), isNotNull);
+      final sneakyAsk = OfferTrade(0, 1, Bag(), Bag({Resource.clay: -3}));
+      expect(g.validate(sneakyAsk), isNotNull);
+      // the same move arriving as JSON (from another device) is refused too
+      final viaJson = Action.fromJson(jsonDecode(jsonEncode(sneaky.toJson())) as Map<String, dynamic>);
+      expect(g.validate(viaJson), isNotNull);
+    });
+
+    test('a discard with a negative count is refused', () {
+      for (var seed = 1; seed < 200; seed++) {
+        final g = afterSetup(seed: seed);
+        // stuff a hand over the limit, then roll until a 7
+        g.players[1].hand.add(Bag({Resource.wood: 6, Resource.stone: 4}));
+        for (var i = 0; i < 40 && g.discarding.isEmpty; i++) {
+          g.apply(Roll(g.current));
+          if (g.discarding.isNotEmpty) break;
+          if (g.placingTotem) g.apply(Bot(g.current).decide(g));
+          g.apply(EndTurn(g.current));
+        }
+        if (g.discarding.isEmpty) continue;
+        final p = g.discarding.first;
+        final owed = g.discardOwed[p]!;
+        const r = Resource.wood, other = Resource.clay;
+        g.players[p].hand[r] = owed + 1;
+        // total is right, but one count is negative: that would add a card
+        final cheat = Discard(p, Bag({r: owed + 1, other: -1}));
+        expect(cheat.cards.total, owed);
+        expect(g.validate(cheat), isNotNull);
+        return;
+      }
+      fail('no 7 came up');
+    });
+
+    test('bots offer trades to players, at most once a turn', () {
+      var offers = 0;
+      for (var seed = 1; seed <= 10; seed++) {
+        final g = newGame(seed: seed);
+        final bots = [for (var i = 0; i < 4; i++) Bot(i)];
+        var offeredThisTurn = false;
+        while (!g.isOver && g.round < 150) {
+          final a = bots[g.actor].decide(g);
+          if (a is EndTurn) offeredThisTurn = false;
+          if (a is OfferTrade) {
+            expect(offeredThisTurn, isFalse, reason: 'seed $seed: a second offer in one turn');
+            offeredThisTurn = true;
+            offers++;
+            expect(a.give.total, 1);
+            expect(a.get.total, 1);
+          }
+          g.apply(a);
+        }
+      }
+      expect(offers, greaterThan(0));
+    });
+
+    test('a bot turns down an offer from a player about to win', () {
+      final g = afterSetup();
+      g.apply(Roll(0));
+      discardAll(g);
+      if (g.placingTotem) g.apply(Bot(0).decide(g));
+      // give player 0 enough Strongholds to be 2 points from winning
+      final mine = [
+        for (final e in g.buildings.entries)
+          if (e.value.owner == 0) e.key,
+      ];
+      for (final v in mine) {
+        g.buildings[v]!.stronghold = true;
+      }
+      for (final v in g.allVertices.where(g.spotFree).take(4)) {
+        g.buildings[v] = Building(0, home: false);
+      }
+      expect(g.publicPoints(0), greaterThanOrEqualTo(Rules.targetPoints - 2));
+      // a gift the bot would otherwise always take
+      g.players[0].hand.add(Bag({Resource.wood: 3}));
+      g.apply(OfferTrade(0, 1, Bag({Resource.wood: 3}), Bag()));
+      expect(Bot(1).decide(g), isA<AnswerOffer>().having((a) => a.accept, 'accept', isFalse));
+    });
+  });
 }

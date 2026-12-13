@@ -98,6 +98,10 @@ class Bag {
 
   int get total => _n.values.fold(0, (a, b) => a + b);
   bool get isEmpty => total == 0;
+
+  /// No negative counts. A bag that arrives from outside (a saved match, another device)
+  /// must pass this before it is traded or discarded, or a negative count would add cards.
+  bool get isValid => _n.values.every((v) => v >= 0);
   bool covers(Bag cost) => Resource.values.every((r) => this[r] >= cost[r]);
   void add(Bag o) {
     for (final r in Resource.values) {

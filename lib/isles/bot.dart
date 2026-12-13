@@ -80,6 +80,9 @@ class Bot {
     if (g.deck.isNotEmpty && hand.covers(Rules.cardCost) && _target(g) != BuildKind.stronghold) {
       return BuyCard(seat);
     }
+    // Ask the other players first: a 1-for-1 swap beats the bank's rate.
+    final offer = _offer(g);
+    if (offer != null) return offer;
     // Bank trade when it brings the next build closer.
     final target = _target(g);
     if (target != null) {
@@ -185,19 +188,29 @@ class Bot {
       return PlayCard(seat, DevCard.bounty, picks: picks.take(Rules.bountyTake).toList());
     }
     if (can(DevCard.tribute)) {
+      // Rivals' hands are hidden: guess what they hold from what their buildings produce.
+      final rivalsHold = [
+        for (var i = 0; i < g.playerCount; i++)
+          if (i != seat) g.players[i].hand.total,
+      ].fold(0, (a, b) => a + b);
       Resource? best;
-      var most = 2;
+      var most = 0.0;
       for (final r in Resource.values) {
-        var n = 0;
-        for (var i = 0; i < g.playerCount; i++) {
-          if (i != seat) n += g.players[i].hand[r];
+        var guess = 0.0;
+        for (final t in g.tiles.values) {
+          if (t.terrain.resource != r || t.number == null) continue;
+          for (final v in t.hex.corners) {
+            final b = g.buildings[v];
+            if (b != null && b.owner != seat) guess += Rules.pips(t.number!) * (b.stronghold ? 2 : 1);
+          }
         }
-        if (n > most || (n == most && need[r] > 0)) {
-          most = n;
+        if (need[r] > 0) guess *= 1.5;
+        if (guess > most) {
+          most = guess;
           best = r;
         }
       }
-      if (best != null) return PlayCard(seat, DevCard.tribute, picks: [best]);
+      if (best != null && rivalsHold >= 4) return PlayCard(seat, DevCard.tribute, picks: [best]);
     }
     return null;
   }
@@ -266,7 +279,7 @@ class Bot {
         }
       }
       final victims = g.totemVictims(h, seat);
-      if (victims.isNotEmpty) s += 3 + victims.map(g.points).reduce((a, b) => a > b ? a : b) * 0.5;
+      if (victims.isNotEmpty) s += 3 + victims.map(g.publicPoints).reduce((a, b) => a > b ? a : b) * 0.5;
       return s;
     }
 
@@ -281,7 +294,7 @@ class Bot {
     }
     final victims = g.totemVictims(best, seat)
       ..sort((a, b) {
-        final byPoints = g.points(b).compareTo(g.points(a));
+        final byPoints = g.publicPoints(b).compareTo(g.publicPoints(a));
         return byPoints != 0 ? byPoints : g.players[b].hand.total.compareTo(g.players[a].hand.total);
       });
     return PlaceTotem(seat, best, from: victims.isEmpty ? null : victims.first);
@@ -343,8 +356,45 @@ class Bot {
   /// How much the bot wants one more [r]: what it is missing first, then what it has least of.
   int _wish(Game g, Bag need, Resource r) => need[r] * 10 - g.players[seat].hand[r];
 
-  /// Accept a trade if it brings the next build closer.
+  /// Players this close to winning get no help from a bot.
+  static const _nearWin = Rules.targetPoints - 2;
+
+  /// Once a turn, when one card short of its next build, the bot offers 1 spare card
+  /// for 1 card it misses to every rival who is not about to win.
+  OfferTrade? _offer(Game g) {
+    if (_offeredThisTurn(g)) return null;
+    final t = _target(g);
+    if (t == null) return null;
+    final hand = g.players[seat].hand;
+    final cost = Rules.cost(t);
+    final short = hand.shortfall(cost);
+    if (short.total != 1) return null;
+    final spare = [
+      for (final r in Resource.values)
+        if (hand[r] > cost[r]) r,
+    ]..sort((x, y) => (hand[y] - cost[y]).compareTo(hand[x] - cost[x]));
+    if (spare.isEmpty) return null;
+    final want = Resource.values.firstWhere((r) => short[r] > 0);
+    final to = [
+      for (var i = 0; i < g.playerCount; i++)
+        if (i != seat && g.publicPoints(i) < _nearWin && g.players[i].hand.total > 0) i,
+    ]..sort((a, b) => g.publicPoints(a).compareTo(g.publicPoints(b)));
+    if (to.isEmpty) return null;
+    return OfferTrade(seat, to.first, Bag({spare.first: 1}), Bag({want: 1}), also: to.sublist(1));
+  }
+
+  /// Whether this bot has already made an offer since its turn began.
+  bool _offeredThisTurn(Game g) {
+    for (final a in g.history.reversed) {
+      if (a is EndTurn || a is PlaceTunnel) return false;
+      if (a is OfferTrade && a.player == seat) return true;
+    }
+    return false;
+  }
+
+  /// Accept a trade if it brings the next build closer, and the other side is not about to win.
   bool _wants(Game g, Offer o) {
+    if (g.publicPoints(o.from) >= _nearWin) return false;
     final t = _target(g);
     if (t == null) return false;
     final hand = g.players[seat].hand;

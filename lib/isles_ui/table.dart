@@ -301,7 +301,12 @@ class TableCubit extends Cubit<TableState> {
 
   void _botMove() {
     if (isClosed || game.isOver || !isBot(game.actor)) return;
-    game.apply(_bots[game.actor]!.decide(game));
+    final bot = _bots[game.actor] ??= Bot(game.actor);
+    // A bot move the rules refuse must never freeze the table: fall back to the least it can do.
+    var a = bot.decide(game);
+    if (game.validate(a) != null) a = bot.finish(game);
+    if (game.validate(a) != null) return;
+    game.apply(a);
     _afterChange();
   }
 

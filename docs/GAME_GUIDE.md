@@ -311,15 +311,18 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
   play will use.
 - A **bot** that can fill any seat: picks good starting spots (dice odds, resource variety, harbours), builds
   toward Strongholds, avoids building Bunkers when an Apocalypse is announced, uses Expeditions, moves the totem
-  on a 7, trades with the bank and harbours, and answers trade offers sensibly. (It does not make offers to players yet.)
+  on a 7, trades with the bank and harbours, and answers trade offers sensibly. Once a turn, when it is one card short of
+  its next build, it offers 1 spare card for the missing one to every rival not about to win (Dec 13). It turns down
+  offers from a player within 2 points of winning, and it only uses public information: rivals' hands stay hidden
+  from it (a Tribute guesses from what their buildings produce).
 - A **balance simulator** (`bin/isles_sim.dart`) that plays thousands of bot games and reports game length, win
   rates by seat, event mix, Apocalypse damage, builds, Expeditions and trades.
-- **30 tests** for the new game (`test/isles`, `test/isles_ui`), including 80 complete bot games that must finish
+- **75 tests** across the game, screens, online rooms and accounts (`test/isles`, `test/isles_ui`), including 80 complete bot games that must finish
   and replay identically.
 
 ### 5.2 Pass & play screens (`lib/isles_ui`), done (first version)
 - **Home screen:** choose 3 or 4 players; name each seat and set it to **person or bot**; optional island number;
-  **Continue** a saved match; "How to play"; link to the old version.
+  **Continue** a saved match; "How to play".
 - **Solo against bots** works now: make one seat a person and the rest bots.
 - **Hand-over screen:** when the device must go to another person, the screen is covered by "Pass the device to
   Ben" until Ben taps "I am Ben". Hands are hidden between players. Trade offers to another person go through the
@@ -353,7 +356,6 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
   `docs/ART_BRIEF.md` still describes the old game and must be rewritten for the new pieces (list in
   GAME_DESIGN_DOCUMENT section 13).
 - **A tutorial** for the new game.
-- **Bots making trade offers** to players.
 - **Android build and testing** of the new screens.
 - The open game rules in section 8.
 
@@ -378,10 +380,9 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
 ### 7.4 Proposed order of work
 1. **Finish the game idea:** settle the open rules (section 8).
 2. **Decide how it is played on screen:** for example whether hands stay hidden in pass & play.
-3. **Polish solo and pass & play:** sound, a short tutorial, bot trade offers.
-4. **Online on the new engine:** the server keeps one `Game` per room, validates and applies each player's move,
-   and sends updates. Because the engine is deterministic and moves are JSON, much of the old server's room, timer
-   and reconnection code can be reused.
+3. **Polish solo and pass & play:** a short tutorial (sound and bot trade offers are done).
+4. ~~**Online on the new engine**~~ Done Dec 10–11, 2026: Firestore rooms, every device replays the moves with
+   the engine (docs/ONLINE.md).
 5. ~~**Delete the old game**~~ Done Dec 12, 2026.
 6. **Art:** new brief, then replace placeholders.
 7. **Android release** and play-tests.
@@ -397,7 +398,7 @@ This order is a proposal, not a schedule. Steps 1–2 come first.
 3. **Should disasters affect Tunnels?**
 4. **The 5–6 player map extension.**
 5. **How the game is shown on screen**, for example hidden or open hands in pass & play.
-6. **First-seat advantage with 3 players** (about 38% wins in bot games since the totem; 33% would be fair).
+6. **First-seat advantage with 3 players** (about 37% wins in bot games with bot trade offers, down from 38%; 33% would be fair).
    Accepted for now.
 7. **The final name** of the game.
 
@@ -487,6 +488,17 @@ people will probably be a little faster.
 | Great Tunnel held at the end | 73% | 90% |
 | Island Warden held at the end | 28% | 22% |
 | Winner's points from awards / Relics | 1.4 / 0.5 | 1.5 / 0.6 |
+
+**Dec 13, 2026, with the hand limit, harbours with 2 bridges and bot trade offers** (1,000 bot games each):
+
+| | 3 players | 4 players |
+|---|---|---|
+| Rounds to win (median) | 22 | 16 |
+| Middle half of games | 16–30 rounds | 12–20 rounds |
+| Wins by seat | 37 / 33 / 30% | 29 / 26 / 24 / 22% |
+| Offers between bots per game (accepted) | 42 (9%) | 40 (13%) |
+| Bank trades per game (at a harbour) | 17 (32%) | 20 (46%) |
+| Great Tunnel / Island Warden held at the end | 77% / 31% | 84% / 25% |
 
 Bots play a Storm Ward only once the Apocalypse is announced.
 

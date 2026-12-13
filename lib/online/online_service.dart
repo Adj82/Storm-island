@@ -259,7 +259,9 @@ class OnlineService {
           if (t - room.updatedAt < wait.inMilliseconds) return false;
           // A bot seat, or a person away, is played in full; a person whose time ran out
           // only has their turn finished, so nothing in their hand is spent for them.
-          final a = room.botPlays(actor, t) ? Bot(actor).decide(g) : Bot(actor).finish(g);
+          var a = room.botPlays(actor, t) ? Bot(actor).decide(g) : Bot(actor).finish(g);
+          // Never let a refused bot move stall the room: fall back to the least the turn needs.
+          if (g.validate(a) != null) a = Bot(actor).finish(g);
           if (g.validate(a) != null) return false;
           room.addMove(g, a, t);
         case RoomStatus.over:
