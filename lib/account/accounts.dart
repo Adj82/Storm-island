@@ -30,6 +30,9 @@ class Accounts extends ChangeNotifier {
   /// Whether the profile of the signed-in user has been looked up yet.
   bool profileLoaded = false;
 
+  /// Why the account could not be loaded from the server (null when it could).
+  String? problem;
+
   List<Profile> friends = const [];
   List<FriendRequest> incoming = const [];
   List<FriendRequest> outgoing = const [];
@@ -77,11 +80,32 @@ class Accounts extends ChangeNotifier {
     user = u;
     profile = null;
     profileLoaded = false;
+    problem = null;
     friends = const [];
     incoming = const [];
     outgoing = const [];
     _invites = const [];
     if (u != null && !u.guest) _watch(u.uid);
+    _notify();
+  }
+
+  /// Shown instead of loading forever when the server refuses or cannot be reached.
+  void _failed(Object e) {
+    debugPrint('Account data failed to load: $e');
+    final text = '$e';
+    problem = text.contains('permission-denied') || text.contains('insufficient permissions')
+        ? 'The game server refused to load your account. Its security rules may not be deployed yet.'
+        : 'Could not load your account. Check your connection and try again.';
+    _notify();
+  }
+
+  /// Loads the account again after a [problem].
+  void retry() {
+    final u = user;
+    if (u == null || u.guest) return;
+    _stopWatching();
+    problem = null;
+    _watch(u.uid);
     _notify();
   }
 
@@ -92,10 +116,11 @@ class Accounts extends ChangeNotifier {
           final first = profile == null && p != null;
           profile = p;
           profileLoaded = true;
+          problem = null;
           if (p != null && Prefs.name.value != p.name) Prefs.name.value = p.name;
           if (first) unawaited(_touch());
           _notify();
-        }),
+        }, onError: _failed),
       )
       ..add(
         store.watchFriendIds(uid).listen((ids) {
@@ -108,14 +133,16 @@ class Accounts extends ChangeNotifier {
           _friendSub = store.watchProfiles(ids).listen((list) {
             friends = list..sort(_byPresence);
             _notify();
-          });
-        }),
+          }, onError: _quiet);
+        }, onError: _quiet),
       )
-      ..add(store.watchRequestsTo(uid).listen((r) => _set(() => incoming = r)))
-      ..add(store.watchRequestsFrom(uid).listen((r) => _set(() => outgoing = r)))
-      ..add(store.watchInvitesTo(uid).listen((i) => _set(() => _invites = i)));
+      ..add(store.watchRequestsTo(uid).listen((r) => _set(() => incoming = r), onError: _quiet))
+      ..add(store.watchRequestsFrom(uid).listen((r) => _set(() => outgoing = r), onError: _quiet))
+      ..add(store.watchInvitesTo(uid).listen((i) => _set(() => _invites = i), onError: _quiet));
     _presence = Timer.periodic(presence, (_) => _touch());
   }
+
+  void _quiet(Object e) => debugPrint('Account list failed to load: $e');
 
   int _byPresence(Profile a, Profile b) {
     final t = now();

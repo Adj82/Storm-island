@@ -203,6 +203,31 @@ class _AccountScreenState extends State<AccountScreen> {
       );
     } else if (!a.signedIn) {
       body = _signedOut(a);
+    } else if (a.problem != null && a.profile == null) {
+      body = Column(
+        key: const Key('accountProblem'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _message(Icons.cloud_off_rounded, 'Your account did not load', a.problem!),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 12,
+            children: [
+              FilledButton.icon(
+                onPressed: a.retry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Try again'),
+              ),
+              TextButton.icon(
+                onPressed: busy ? null : () => _run(a.signOut),
+                icon: const Icon(Icons.logout_rounded),
+                label: const Text('Sign out'),
+              ),
+            ],
+          ),
+        ],
+      );
     } else if (!a.profileLoaded) {
       body = const Padding(
         padding: EdgeInsets.all(48),

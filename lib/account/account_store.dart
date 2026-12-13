@@ -125,8 +125,14 @@ class MemoryAccountStore implements AccountStore {
   @override
   Future<Profile?> profile(String uid) async => profiles[uid]?.copy();
 
+  /// Makes profile reads fail, as Firestore does when the rules refuse them.
+  Object? failReads;
+
   @override
-  Stream<Profile?> watchProfile(String uid) => _live(() => profiles[uid]?.copy());
+  Stream<Profile?> watchProfile(String uid) {
+    final fail = failReads;
+    return fail != null ? Stream.error(fail) : _live(() => profiles[uid]?.copy());
+  }
 
   @override
   Stream<List<Profile>> watchProfiles(List<String> uids) => _live(() => [for (final u in uids) ?profiles[u]?.copy()]);

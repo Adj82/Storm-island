@@ -143,6 +143,20 @@ void main() {
     b.dispose();
   });
 
+  test('a refused read shows a problem instead of loading forever', () async {
+    final store = MemoryAccountStore(googleUser: ana)..failReads = Exception('[cloud_firestore/permission-denied]');
+    final a = Accounts(store, clock: now)..start();
+    await a.signInWithGoogle();
+    await settle();
+    expect(a.problem, contains('rules'));
+    store.failReads = null;
+    a.retry();
+    await settle();
+    expect(a.problem, isNull);
+    expect(a.needsProfile, isTrue);
+    a.dispose();
+  });
+
   testWidgets('the account screen: sign in, pick a username, find and add a friend', (tester) async {
     tester.view.physicalSize = const Size(430, 1400);
     tester.view.devicePixelRatio = 1;
