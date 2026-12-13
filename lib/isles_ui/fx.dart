@@ -351,10 +351,18 @@ class _WeatherPainter extends CustomPainter {
   bool shouldRepaint(_WeatherPainter old) => old.t != t;
 }
 
-/// Behind a match: a night sky over the sea, and far off a volcano that smoulders and every
-/// few seconds bursts, throwing lava into the dark. No rain: the island must read clearly.
+/// Behind a match: a rendered dusk over the open sea, and far off a volcano smouldering under
+/// its plume (tools/art/scenery.py). Over the picture only the crater lives: its glow breathes
+/// and now and then it spits a few sparks. No rain: the island must read clearly.
 class MatchBackdrop extends StatefulWidget {
   const MatchBackdrop({super.key});
+
+  /// Where the crater is on the picture, 0..1 across and down (printed by scenery.py).
+  static const crater = Offset(0.1357, 0.3589);
+  static const picture = Size(1920, 1080);
+
+  /// How the picture is laid over a [box]: covering it, the volcano kept in view on tall screens.
+  static Alignment alignFor(Size box) => box.width >= box.height ? Alignment.center : const Alignment(-0.82, 0);
 
   @override
   State<MatchBackdrop> createState() => _MatchBackdropState();
@@ -373,17 +381,37 @@ class _MatchBackdropState extends State<MatchBackdrop> with SingleTickerProvider
   Widget build(BuildContext context) {
     final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (calm) _t.stop();
-    return RepaintBoundary(
-      child: CustomPaint(painter: _VolcanoPainter(calm ? const AlwaysStoppedAnimation(0.5) : _t), size: Size.infinite),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final align = MatchBackdrop.alignFor(box.biggest);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            const ColoredBox(color: Color(0xFF05080C)),
+            Image.asset(
+              'assets/isles/board/scenery.webp',
+              fit: BoxFit.cover,
+              alignment: align,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (_, _, _) => const SizedBox(),
+            ),
+            RepaintBoundary(
+              child: CustomPaint(painter: _CraterPainter(calm ? const AlwaysStoppedAnimation(0.5) : _t, align)),
+            ),
+          ],
+        );
+      },
     );
   }
 }
 
-const _eruptionLoop = Duration(seconds: 10);
+const _eruptionLoop = Duration(seconds: 9);
 
-class _VolcanoPainter extends CustomPainter {
-  _VolcanoPainter(this.t) : super(repaint: t);
+/// The crater's breathing glow and its sparks, over the picture.
+class _CraterPainter extends CustomPainter {
+  _CraterPainter(this.t, this.align) : super(repaint: t);
   final Animation<double> t;
+  final Alignment align;
 
   static double _hash(int i) {
     final x = math.sin(i * 12.9898 + 4.1) * 43758.5453;
@@ -392,167 +420,44 @@ class _VolcanoPainter extends CustomPainter {
 
   @override
   void paint(Canvas c, Size size) {
+    const pic = MatchBackdrop.picture;
+    final k = math.max(size.width / pic.width, size.height / pic.height);
+    final dx = (size.width - pic.width * k) * (align.x + 1) / 2;
+    final dy = (size.height - pic.height * k) * (align.y + 1) / 2;
+    final at = Offset(dx + MatchBackdrop.crater.dx * pic.width * k, dy + MatchBackdrop.crater.dy * pic.height * k);
     final v = t.value;
-    final w = size.width, h = size.height;
-    final rect = Offset.zero & size;
-    // the burst: strong for the first part of each loop, a smoulder the rest of the time
-    final burst = v < 0.3 ? math.sin(v / 0.3 * math.pi) : 0.0;
-    final smoulder = 0.55 + 0.15 * math.sin(v * math.pi * 6);
-
-    // sky: ember-lit near the volcano, deep sea blue below
-    c.drawRect(
-      rect,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF1B0F0D), Color(0xFF101A22), Color(0xFF0A141B), Color(0xFF05090C)],
-          stops: [0, 0.32, 0.6, 1],
-        ).createShader(rect),
-    );
-    // on a wide screen the volcano stands to the left of the island, where the sky is open;
-    // on a tall one it rises behind the island's top
-    final wide = w > h * 1.2;
-    final horizon = h * (wide ? 0.46 : 0.36);
-    final peak = wide ? Offset(w * 0.11, h * 0.25) : Offset(w * 0.5, h * 0.12);
-    final span = wide ? w * 0.13 : w * 0.3;
-    final glowR = span * (1.2 + 0.3 * burst);
-    final glowRect = Rect.fromCircle(center: peak, radius: glowR);
+    final unit = pic.width * k / 100; // a hundredth of the picture's width
+    final breath = 0.6 + 0.25 * math.sin(v * math.pi * 2 * 3) + 0.15 * math.sin(v * math.pi * 2 * 7.3);
+    final r = unit * 4.5;
     c.drawCircle(
-      peak,
-      glowR,
+      at,
+      r,
       Paint()
+        ..blendMode = BlendMode.plus
         ..shader = RadialGradient(
           colors: [
-            const Color(0xFFFF6A1A).withValues(alpha: 0.18 * smoulder + 0.25 * burst),
-            const Color(0xFF8A1A0A).withValues(alpha: 0.08 + 0.1 * burst),
-            Colors.transparent,
+            const Color(0xFFFF7A2A).withValues(alpha: 0.28 * breath),
+            const Color(0x00FF4A10),
           ],
-          stops: const [0, 0.4, 1],
-        ).createShader(glowRect),
+        ).createShader(Rect.fromCircle(center: at, radius: r)),
     );
-
-    // smoke climbing from the crater and leaning with the wind
+    // a burst of sparks early in each loop: thrown up, falling back
     for (var i = 0; i < 14; i++) {
-      final k = (v + i / 14) % 1;
-      final at = peak + Offset(span * 0.4 * k * k + (_hash(i) - 0.5) * span * 0.13, -h * 0.02 - h * 0.2 * k);
-      final r = span * (0.1 + 0.3 * k);
-      final a = (1 - k) * (0.22 + 0.2 * burst);
+      final launch = _hash(i + 40) * 0.12;
+      final s = (v - launch) / 0.16;
+      if (s <= 0 || s >= 1) continue;
+      final dir = (_hash(i + 60) - 0.5) * 1.4;
+      final up = unit * (3 + 4 * _hash(i + 80));
+      final p = at + Offset(dir * unit * 3 * s, -up * 4 * s * (1 - s));
       c.drawCircle(
-        at,
-        r,
+        p,
+        math.max(1.0, unit * 0.12),
         Paint()
-          ..shader = RadialGradient(
-            colors: [
-              const Color(0xFF4A3A34).withValues(alpha: a),
-              Colors.transparent,
-            ],
-          ).createShader(Rect.fromCircle(center: at, radius: r)),
+          ..color = Color.lerp(const Color(0xFFFFE6A0), const Color(0xFFE0401A), s)!.withValues(alpha: 1 - s * 0.6),
       );
     }
-
-    // far ridges, then the cone
-    final ridge = Path()..moveTo(0, horizon);
-    for (var x = 0.0; x <= w; x += w / 24) {
-      ridge.lineTo(
-        x,
-        horizon - h * 0.05 * (0.5 + 0.5 * math.sin(x / w * 9 + 1.3)) * (0.6 + 0.4 * _hash((x / w * 24).round())),
-      );
-    }
-    ridge
-      ..lineTo(w, horizon + h * 0.04)
-      ..lineTo(0, horizon + h * 0.04)
-      ..close();
-    c.drawPath(ridge, Paint()..color = const Color(0xFF0C1014));
-    final crater = span * 0.12;
-    final cone = Path()
-      ..moveTo(peak.dx - span, horizon + h * 0.02)
-      ..quadraticBezierTo(peak.dx - span * 0.33, peak.dy + h * 0.12, peak.dx - crater, peak.dy)
-      ..lineTo(peak.dx + crater, peak.dy)
-      ..quadraticBezierTo(peak.dx + span * 0.33, peak.dy + h * 0.12, peak.dx + span, horizon + h * 0.02)
-      ..close();
-    c.drawPath(
-      cone,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF241612), Color(0xFF0D0F12)],
-        ).createShader(cone.getBounds()),
-    );
-    // lava running down the flanks, brighter in a burst
-    final lava = Paint()
-      ..color = const Color(0xFFFF5A14).withValues(alpha: 0.35 * smoulder + 0.5 * burst)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(1.5, w * 0.003)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
-    for (var i = 0; i < 4; i++) {
-      final side = i.isEven ? -1 : 1;
-      final p = Path()..moveTo(peak.dx + side * crater * 0.5, peak.dy + 2);
-      final reach = 0.4 + 0.15 * i;
-      for (var s = 1; s <= 8; s++) {
-        final f = s / 8 * reach;
-        p.lineTo(
-          peak.dx + side * span * (0.07 + 0.53 * f) + math.sin(s * 1.7 + i) * span * 0.02,
-          peak.dy + (horizon - peak.dy) * f,
-        );
-      }
-      c.drawPath(p, lava);
-    }
-    // the crater's mouth
-    c.drawOval(
-      Rect.fromCenter(center: peak, width: crater * 2.4, height: crater * 0.7),
-      Paint()
-        ..color = const Color(0xFFFFB04A).withValues(alpha: 0.6 * smoulder + 0.4 * burst)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
-
-    // lava bombs thrown up in the burst
-    if (v < 0.42) {
-      for (var i = 0; i < 26; i++) {
-        final launch = _hash(i + 40) * 0.18;
-        final k = (v - launch) / 0.24;
-        if (k <= 0 || k >= 1) continue;
-        final dir = (_hash(i + 60) - 0.5) * 1.6;
-        final speed = h * (0.12 + 0.14 * _hash(i + 80));
-        final p = peak + Offset(dir * span * 0.4 * k, -speed * 4 * k * (1 - k) * 1.2 + h * 0.05 * k * k);
-        final hot = Color.lerp(const Color(0xFFFFF0B0), const Color(0xFFD8300A), k)!;
-        c.drawCircle(
-          p,
-          math.max(1.5, w * 0.0035),
-          Paint()
-            ..color = hot.withValues(alpha: 1 - k * 0.5)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
-        );
-      }
-    }
-
-    // embers drifting up across the sky
-    for (var i = 0; i < 30; i++) {
-      final k = (v * (1 + _hash(i + 3)) + _hash(i)) % 1;
-      final x = peak.dx + span * (_hash(i + 9) - 0.5) * 1.6 + math.sin(k * 6 + i) * span * 0.1 + k * span * 0.3;
-      final y = horizon - k * h * 0.4;
-      c.drawCircle(Offset(x, y), 1.4, Paint()..color = const Color(0xFFFF9A3C).withValues(alpha: (1 - k) * 0.55));
-    }
-
-    // the sea below the horizon, faintly lit by the fire
-    final sea = Rect.fromLTRB(0, horizon + h * 0.02, w, h);
-    c.drawRect(
-      sea,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color.lerp(const Color(0xFF13222C), const Color(0xFF3A1A10), 0.25 + 0.3 * burst)!,
-            const Color(0xFF0A141B),
-            const Color(0xFF05090C),
-          ],
-          stops: const [0, 0.4, 1],
-        ).createShader(sea),
-    );
   }
 
   @override
-  bool shouldRepaint(_VolcanoPainter old) => old.t != t;
+  bool shouldRepaint(_CraterPainter old) => old.t != t || old.align != align;
 }

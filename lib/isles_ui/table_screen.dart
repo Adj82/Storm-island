@@ -15,7 +15,7 @@ import 'art.dart';
 import 'board.dart';
 import 'cards.dart';
 import 'dice.dart';
-import 'fx.dart' show MatchBackdrop;
+import 'fx.dart' show ForgeButton, MatchBackdrop, Metal;
 import 'look.dart';
 import 'rules_sheet.dart';
 import 'table.dart';
@@ -144,9 +144,10 @@ class _TableState extends State<_Table> {
 
     final middle = local(_centre(_dice)) ?? stack.size.center(Offset.zero);
     final out = <_Flight>[];
-    void fly(Offset? from, Offset? to, {Resource? r, bool lore = false, required double delay}) {
+    void fly(Offset? from, Offset? to, {Resource? r, bool lore = false, required double delay, int? holdFor}) {
       if (from == null || to == null) return;
-      out.add(_Flight(_ids++, from, to, resource: r, lore: lore, start: _clock.elapsedMicroseconds / 1e6 + delay));
+      final start = _clock.elapsedMicroseconds / 1e6 + delay;
+      out.add(_Flight(_ids++, from, to, resource: r, lore: lore, start: start, holdFor: holdFor));
     }
 
     for (final a in actions) {
@@ -163,7 +164,7 @@ class _TableState extends State<_Table> {
               final b = g.buildings[v];
               if (b == null) continue;
               for (var k = 0; k < (b.stronghold ? 2 : 1) * m; k++) {
-                fly(onTile(tile.hex), seat(b.owner), r: r, delay: 1.5 + i++ * 0.22);
+                fly(onTile(tile.hex), seat(b.owner), r: r, delay: 1.5 + i++ * 0.22, holdFor: b.owner);
               }
             }
           }
@@ -172,13 +173,13 @@ class _TableState extends State<_Table> {
         case Expedition(:final player, :final tile):
           final r = g.tiles[tile]!.terrain.resource;
           for (var k = 0; k < g.expeditionYield(tile); k++) {
-            fly(onTile(tile), seat(player), r: r, delay: 0.2 + k * 0.22);
+            fly(onTile(tile), seat(player), r: r, delay: 0.2 + k * 0.22, holdFor: player);
           }
         case BuyCard(:final player):
           fly(middle, seat(player), lore: true, delay: 0.1);
         case PlayCard(:final player, card: DevCard.bounty, :final picks):
           for (final (k, r) in picks.indexed) {
-            fly(middle, seat(player), r: r, delay: 0.2 + k * 0.22);
+            fly(middle, seat(player), r: r, delay: 0.2 + k * 0.22, holdFor: player);
           }
         case PlayCard(:final player, card: DevCard.tribute, :final picks):
           for (var p = 0; p < g.playerCount; p++) {
@@ -256,33 +257,48 @@ class _TableState extends State<_Table> {
       builder: (context, s) {
         final t = context.read<TableCubit>();
         final board = _Board(t, s, boardKey: _board);
-        return Scaffold(
-          body: Stack(
-            children: [
-              const Positioned.fill(child: MatchBackdrop()),
-              SafeArea(
-                child: Stack(
-                  key: _stack,
-                  children: [
-                    Positioned.fill(
-                      child: LayoutBuilder(
-                        builder: (context, box) {
-                          final wide = box.maxWidth >= 900 && box.maxWidth >= box.maxHeight * 1.2;
-                          return wide ? _wide(t, s, board) : _narrow(t, s, board);
-                        },
+        return _Incoming(
+          _incoming(),
+          child: Scaffold(
+            body: Stack(
+              children: [
+                const Positioned.fill(child: MatchBackdrop()),
+                SafeArea(
+                  child: Stack(
+                    key: _stack,
+                    children: [
+                      Positioned.fill(
+                        child: LayoutBuilder(
+                          builder: (context, box) {
+                            final wide = box.maxWidth >= 900 && box.maxWidth >= box.maxHeight * 1.2;
+                            return wide ? _wide(t, s, board) : _narrow(t, s, board);
+                          },
+                        ),
                       ),
-                    ),
-                    Positioned.fill(child: _FlightLayer(_flights, _callouts, _clock, _landed)),
-                    if (t.mustPass) _PassCurtain(t),
-                    if (t.game.isOver) _GameOver(t),
-                  ],
+                      Positioned.fill(child: _FlightLayer(_flights, _callouts, _clock, _landed)),
+                      if (t.mustPass) _PassCurtain(t),
+                      if (t.game.isOver) _GameOver(t),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
     );
+  }
+
+  /// The resource cards still flying to each seat.
+  Map<int, Bag> _incoming() {
+    final out = <int, Bag>{};
+    for (final f in _flights) {
+      final p = f.holdFor, r = f.resource;
+      if (p == null || r == null) continue;
+      final bag = out[p] ??= Bag();
+      bag[r] = bag[r] + 1;
+    }
+    return out;
   }
 
   Widget _seat(TableCubit t, int p, {required bool compact}) =>
@@ -360,7 +376,11 @@ class _TableState extends State<_Table> {
 // ---- Cards flying to a player's corner --------------------------------------------------------
 
 class _Flight {
-  _Flight(this.id, this.from, this.to, {this.resource, this.lore = false, required this.start});
+  _Flight(this.id, this.from, this.to, {this.resource, this.lore = false, required this.start, this.holdFor});
+
+  /// The seat whose hand shows this card only once it lands (it is already in the hand in
+  /// the engine); null when the count changes at once.
+  final int? holdFor;
   final int id;
   final Offset from, to;
 
@@ -721,7 +741,7 @@ class _SeatCard extends StatelessWidget {
       runSpacing: 2,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        _stat(Icons.style_outlined, player.hand.total, 'Resource cards in hand'),
+        _stat(Icons.style_outlined, player.hand.total - _Incoming.of(context, p).total, 'Resource cards in hand'),
         _stat(Icons.auto_stories_outlined, player.cards.length, 'Lore cards in hand'),
         if (!compact) ...[
           _stat(Icons.cottage_outlined, g.bunkers(p), 'Bunkers'),
@@ -989,6 +1009,7 @@ class _Hand extends StatelessWidget {
       );
     }
     final player = g.players[me];
+    final incoming = _Incoming.of(context, me);
     final rates = g.phase == Phase.play ? {for (final r in Resource.values) r: g.tradeRate(me, r)} : null;
     final lore = [
       for (final c in DevCard.values)
@@ -1002,7 +1023,7 @@ class _Hand extends StatelessWidget {
           _HandCard(
             card: CardFace.resource(
               r,
-              count: player.hand[r],
+              count: player.hand[r] - incoming[r],
               corner: rates != null && rates[r]! < Rules.bankRate ? '${rates[r]}:1' : null,
             ),
             tooltip: '${player.hand[r]} ${r.label}${rates == null ? '' : ' · the bank takes ${rates[r]} for 1'}',
@@ -1220,18 +1241,19 @@ class _Moves extends StatelessWidget {
     if (g.discarding.isNotEmpty) {
       final owed = g.discardOwed[me] ?? 0;
       return wrap([
-        FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF9A2A1C),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        _Ticking(
+          () => t.discardSecondsLeft,
+          (left) => ForgeButton(
+            metal: Metal.ember,
+            big: true,
+            icon: Icons.delete_sweep,
+            label: left == null ? 'Discard $owed cards' : 'Discard $owed cards · ${left}s',
+            onTap: () => showDialog<void>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => _DiscardDialog(t, me, owed),
+            ),
           ),
-          onPressed: () => showDialog<void>(
-            context: context,
-            barrierDismissible: false,
-            builder: (_) => _DiscardDialog(t, me, owed),
-          ),
-          icon: const Icon(Icons.delete_sweep),
-          label: Text('Discard $owed cards', style: const TextStyle(fontSize: 16)),
         ),
       ]);
     }
@@ -1273,11 +1295,12 @@ class _Moves extends StatelessWidget {
 
     if (!g.rolled) {
       return wrap([
-        FilledButton.icon(
-          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18)),
-          onPressed: g.placingTotem ? null : () => t.act(Roll(me)),
-          icon: const Icon(Icons.casino),
-          label: const Text('Roll the dice', style: TextStyle(fontSize: 16)),
+        ForgeButton(
+          metal: Metal.ember,
+          big: true,
+          icon: Icons.casino,
+          label: 'Roll the dice',
+          onTap: g.placingTotem ? null : () => t.act(Roll(me)),
         ),
       ]);
     }
@@ -1341,17 +1364,12 @@ class _Moves extends StatelessWidget {
         selected: false,
         onTap: () => showDialog<void>(context: context, builder: (_) => _TradeDialog(t, me)),
       ),
-      FilledButton.icon(
-        style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18)),
-        onPressed: () => t.act(EndTurn(me)),
-        icon: const Icon(Icons.done),
-        label: const Text('End turn'),
-      ),
+      ForgeButton(icon: Icons.hourglass_bottom, label: 'End turn', onTap: () => t.act(EndTurn(me))),
     ]);
   }
 }
 
-class _MoveButton extends StatelessWidget {
+class _MoveButton extends StatefulWidget {
   const _MoveButton({
     required this.icon,
     required this.title,
@@ -1372,40 +1390,88 @@ class _MoveButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_MoveButton> createState() => _MoveButtonState();
+}
+
+/// A move as a forged iron plaque: a bronze seal with its sign, its name in Cinzel and its
+/// price beneath. It warms on hover and glows like embers while chosen.
+class _MoveButtonState extends State<_MoveButton> {
+  bool hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    final on = why == null;
+    final on = widget.why == null;
+    final chosen = widget.selected;
+    final edge = chosen ? Look.ember : Look.bronze.withValues(alpha: on ? (hover ? 0.9 : 0.5) : 0.15);
     return Tooltip(
-      message: why ?? note ?? title,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: on ? onTap : null,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: selected ? Look.bronzeDark : Colors.white.withValues(alpha: on ? 0.07 : 0.03),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: selected ? Look.bronze : Colors.white.withValues(alpha: on ? 0.16 : 0.06)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 18, color: on ? Look.parchment : Colors.white30),
-                  const SizedBox(width: 6),
-                  Text(
-                    title,
-                    style: TextStyle(fontWeight: FontWeight.w600, color: on ? Look.parchment : Colors.white38),
-                  ),
-                ],
+      message: widget.why ?? widget.note ?? widget.title,
+      child: MouseRegion(
+        cursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => hover = true),
+        onExit: (_) => setState(() => hover = false),
+        child: GestureDetector(
+          onTap: on ? widget.onTap : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: chosen
+                    ? const [Color(0xFF4A2A14), Color(0xFF26150A)]
+                    : on
+                    ? const [Color(0xFF332A21), Color(0xFF1A1511)]
+                    : const [Color(0xFF1E1A16), Color(0xFF15120F)],
               ),
-              if (cost != null) ...[
-                const SizedBox(height: 3),
-                Opacity(opacity: on ? 1 : 0.5, child: BagChips(cost!, size: 13)),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: edge, width: chosen ? 1.6 : 1.1),
+              boxShadow: [
+                const BoxShadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 3)),
+                if (chosen) BoxShadow(color: Look.ember.withValues(alpha: 0.45), blurRadius: 18),
+                if (hover && on && !chosen) BoxShadow(color: Look.bronze.withValues(alpha: 0.25), blurRadius: 14),
               ],
-            ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      center: const Alignment(-0.3, -0.4),
+                      colors: on
+                          ? const [Color(0xFFF2D28A), Color(0xFFB0813A), Color(0xFF6E4A1C)]
+                          : const [Color(0xFF5A5048), Color(0xFF3A332C), Color(0xFF26211C)],
+                    ),
+                    boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 4, offset: Offset(0, 2))],
+                  ),
+                  child: Icon(widget.icon, size: 17, color: on ? const Color(0xFF2A1A08) : Colors.white30),
+                ),
+                const SizedBox(width: 9),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.title,
+                      style: TextStyle(
+                        fontFamily: 'Cinzel',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: on ? Look.parchment : Colors.white38,
+                      ),
+                    ),
+                    if (widget.cost != null) ...[
+                      const SizedBox(height: 2),
+                      Opacity(opacity: on ? 1 : 0.45, child: BagChips(widget.cost!, size: 13)),
+                    ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1877,10 +1943,33 @@ class _DiscardDialog extends StatefulWidget {
 class _DiscardDialogState extends State<_DiscardDialog> {
   Bag pick = Bag();
 
+  /// Ticks the clock shown, and closes the window if time ran out and the cards were picked.
+  late final Timer _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
+    if (!mounted) return;
+    if (widget.t.game.discarding.firstOrNull != widget.me) {
+      Navigator.of(context).maybePop();
+    } else {
+      setState(() {});
+    }
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _tick;
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final hand = widget.t.game.players[widget.me].hand;
-    final left = widget.owed - pick.total;
+    final left = widget.t.discardSecondsLeft;
+    final short = widget.owed - pick.total;
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.all(16),
@@ -1910,12 +1999,20 @@ class _DiscardDialogState extends State<_DiscardDialog> {
               children: [
                 Expanded(
                   child: Text(
-                    left == 0 ? 'Ready.' : 'Pick $left more.',
-                    style: TextStyle(color: left == 0 ? Look.bronze : Colors.white54, fontSize: 12),
+                    short == 0 ? 'Ready.' : 'Pick $short more.',
+                    style: TextStyle(color: short == 0 ? Look.bronze : Colors.white54, fontSize: 12),
                   ),
                 ),
+                if (left != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Text(
+                      '$left s, then at random',
+                      style: TextStyle(color: left <= 10 ? Colors.redAccent : Colors.white54, fontSize: 12),
+                    ),
+                  ),
                 FilledButton(
-                  onPressed: left == 0
+                  onPressed: short == 0
                       ? () {
                           if (widget.t.act(Discard(widget.me, pick)) == null) Navigator.pop(context);
                         }
@@ -2434,5 +2531,59 @@ class _GameOver extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Rebuilds every half second with [read]'s value: a countdown.
+class _Ticking extends StatefulWidget {
+  const _Ticking(this.read, this.build);
+  final int? Function() read;
+  final Widget Function(int? value) build;
+
+  @override
+  State<_Ticking> createState() => _TickingState();
+}
+
+class _TickingState extends State<_Ticking> {
+  late final Timer _timer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+    if (mounted) setState(() {});
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _timer;
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.build(widget.read());
+}
+
+/// The cards still in flight to each seat: the hand and the seat's card count them only
+/// once they land, so a count never jumps up before its card arrives.
+class _Incoming extends InheritedWidget {
+  const _Incoming(this.bySeat, {required super.child});
+  final Map<int, Bag> bySeat;
+
+  static Bag of(BuildContext context, int seat) =>
+      context.dependOnInheritedWidgetOfExactType<_Incoming>()?.bySeat[seat] ?? Bag();
+
+  @override
+  bool updateShouldNotify(_Incoming old) {
+    if (old.bySeat.length != bySeat.length) return true;
+    for (final MapEntry(key: p, value: b) in bySeat.entries) {
+      final o = old.bySeat[p];
+      if (o == null) return true;
+      for (final r in Resource.values) {
+        if (o[r] != b[r]) return true;
+      }
+    }
+    return false;
   }
 }

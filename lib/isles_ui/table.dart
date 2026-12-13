@@ -181,7 +181,45 @@ class TableCubit extends Cubit<TableState> {
 
   void takeDevice() {
     viewer = game.actor;
+    _armDiscard();
     _emit();
+  }
+
+  /// How long a person has to pick their discards after a 7; then they are picked at random.
+  static const discardTime = Duration(seconds: 30);
+
+  Timer? _discardTimer;
+  int? _discardWho;
+  DateTime? _discardDue;
+
+  /// Seconds left to discard, or null when the player on the device has nothing to discard.
+  int? get discardSecondsLeft {
+    if (game.discarding.isEmpty || me != game.discarding.first) return null;
+    if (online != null) return secondsLeft;
+    final due = _discardDue;
+    if (due == null) return null;
+    return (due.difference(DateTime.now()).inMilliseconds / 1000).ceil().clamp(0, 999);
+  }
+
+  /// Local play: starts the discard clock once the person who must discard has the device.
+  void _armDiscard() {
+    if (online != null) return;
+    final who = game.discarding.firstOrNull;
+    if (game.isOver || who == null || isBot(who) || mustPass) {
+      if (who == null) {
+        _discardTimer?.cancel();
+        _discardDue = null;
+      }
+      return;
+    }
+    if (_discardDue != null) return; // already running for them
+    _discardDue = DateTime.now().add(discardTime);
+    _discardTimer = Timer(discardTime, () {
+      if (isClosed || game.discarding.firstOrNull != who) return;
+      game.apply(Bot.randomDiscard(game, who));
+      _discardDue = null;
+      _afterChange();
+    });
   }
 
   void setTool(Tool t) => emit(TableState(version: state.version, tool: state.tool == t ? Tool.none : t));
@@ -237,6 +275,13 @@ class TableCubit extends Cubit<TableState> {
 
   void _afterChange() {
     onSave?.call(game.isOver ? '' : SavedTable(game.config, seats, game.history).encode());
+    // a new person to discard gets a fresh clock
+    if (_discardWho != game.discarding.firstOrNull) {
+      _discardWho = game.discarding.firstOrNull;
+      _discardTimer?.cancel();
+      _discardDue = null;
+    }
+    _armDiscard();
     _botTimer?.cancel();
     if (!game.isOver && isBot(game.actor)) _botTimer = Timer(pauseAfter(game.history.lastOrNull), _botMove);
     _emit();
@@ -268,6 +313,7 @@ class TableCubit extends Cubit<TableState> {
   Future<void> close() {
     online?.removeListener(_onRoom);
     _botTimer?.cancel();
+    _discardTimer?.cancel();
     _clock?.cancel();
     return super.close();
   }

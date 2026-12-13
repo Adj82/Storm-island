@@ -1041,33 +1041,6 @@ class _ArtBoardPainter extends _BoardPainter {
       }
       c.restore();
     }
-    // what the tile gives, as a small token beside its plaque, so it reads at a glance
-    if (t.terrain.resource case final r?) {
-      final spot = at + Offset(-u * 0.36, -u * 0.1);
-      final rad = u * 0.13;
-      c
-        ..drawCircle(spot + Offset(0, rad * 0.15), rad * 1.08, Paint()..color = Colors.black.withValues(alpha: 0.5))
-        ..drawCircle(spot, rad, Paint()..color = const Color(0xFF1A140E))
-        ..drawCircle(
-          spot,
-          rad,
-          Paint()
-            ..color = Look.resource(r)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.018,
-        );
-      if (art.sprites['res_${r.name}'] case final s?) {
-        final d = rad * 1.7;
-        c.drawImageRect(
-          s.image,
-          Offset.zero & Size(s.image.width.toDouble(), s.image.height.toDouble()),
-          Rect.fromCenter(center: spot, width: d, height: d),
-          _smooth,
-        );
-      } else {
-        _icon(c, Look.resourceIcon(r), spot, rad * 1.2, Look.resource(r));
-      }
-    }
     final effect = t.activeEffect(g.round);
     if (effect != null && t.terrain.resource != null) {
       final m = t.multiplier(g.round);
@@ -1433,6 +1406,17 @@ class _ArtBoardPainter extends _BoardPainter {
             ..color = light.withValues(alpha: 0.4)
             ..style = PaintingStyle.stroke
             ..strokeWidth = u * 0.018,
+        );
+        continue;
+      }
+      if (label == BoardTargets.steal) {
+        // a rival to rob here: a thin ember line, nothing over the tile itself
+        c.drawPath(
+          inner,
+          Paint()
+            ..color = const Color(0xFFFF8A5A).withValues(alpha: 0.8)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.026,
         );
         continue;
       }
