@@ -353,7 +353,7 @@
  },
  "tunnel150_blue": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel150_blue.webp",
   "h": 307,
   "ppu": 256,
@@ -361,7 +361,7 @@
  },
  "tunnel150_gold": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel150_gold.webp",
   "h": 307,
   "ppu": 256,
@@ -369,7 +369,7 @@
  },
  "tunnel150_ivory": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel150_ivory.webp",
   "h": 307,
   "ppu": 256,
@@ -377,7 +377,7 @@
  },
  "tunnel150_red": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel150_red.webp",
   "h": 307,
   "ppu": 256,
@@ -385,7 +385,7 @@
  },
  "tunnel30_blue": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel30_blue.webp",
   "h": 307,
   "ppu": 256,
@@ -393,7 +393,7 @@
  },
  "tunnel30_gold": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel30_gold.webp",
   "h": 307,
   "ppu": 256,
@@ -401,7 +401,7 @@
  },
  "tunnel30_ivory": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel30_ivory.webp",
   "h": 307,
   "ppu": 256,
@@ -409,7 +409,7 @@
  },
  "tunnel30_red": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel30_red.webp",
   "h": 307,
   "ppu": 256,
@@ -417,7 +417,7 @@
  },
  "tunnel90_blue": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel90_blue.webp",
   "h": 307,
   "ppu": 256,
@@ -425,7 +425,7 @@
  },
  "tunnel90_gold": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel90_gold.webp",
   "h": 307,
   "ppu": 256,
@@ -433,7 +433,7 @@
  },
  "tunnel90_ivory": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel90_ivory.webp",
   "h": 307,
   "ppu": 256,
@@ -441,7 +441,7 @@
  },
  "tunnel90_red": {
   "ax": 141.0,
-  "ay": 191.95,
+  "ay": 191.96,
   "file": "assets/isles/pieces/tunnel90_red.webp",
   "h": 307,
   "ppu": 256,

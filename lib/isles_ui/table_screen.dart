@@ -96,9 +96,11 @@ class _TableState extends State<_Table> {
     final slot = _slot.currentContext?.findRenderObject() as RenderBox?;
     if (sea == null || slot == null || !sea.hasSize || !slot.hasSize || !mounted) return;
     final tl = sea.globalToLocal(slot.localToGlobal(Offset.zero));
+    // the island stands in the sea: it starts below the horizon, never against the sky
+    final horizon = MatchBackdrop.horizonIn(sea.size) + sea.size.height * 0.015;
     final inset = EdgeInsets.fromLTRB(
       tl.dx,
-      tl.dy,
+      math.max(tl.dy, horizon),
       sea.size.width - tl.dx - slot.size.width,
       sea.size.height - tl.dy - slot.size.height,
     );

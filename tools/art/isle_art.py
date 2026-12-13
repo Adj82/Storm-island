@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, 'cache')
 SQ3 = math.sqrt(3)
 INR = SQ3 / 2
-ELEVATION = math.radians(38)  # camera height angle above the horizon (low: the scenery shows behind)
+ELEVATION = math.radians(33)  # camera height angle above the horizon (low: the scenery shows behind)
 SKIRT = -0.32                  # how far a tile's cliff sides go down
 SEA_LEVEL = -0.3
 

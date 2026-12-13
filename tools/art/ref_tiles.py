@@ -4,7 +4,7 @@
 
 The reference shows a pointy-top hex board (rows of 3-4-5-4-3) from a perspective camera.
 A homography from board units to picture pixels, fitted to hand-picked hex corners, maps
-every pixel of a tile sprite (the game's 38 degree ortho camera, PPU 256) back to the
+every pixel of a tile sprite (the game's 33 degree ortho camera, PPU 256) back to the
 picture. The picture's number badges are painted over with a nearby patch of the same tile,
 and the colours are taken down by the board's daylight lift (board.dart _daylight) so the
 tile reads on screen as it does in the picture. Flooded and ash-covered versions are made
@@ -21,7 +21,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 S3 = math.sqrt(3)
-SQUASH = math.sin(math.radians(38))
+SQUASH = math.sin(math.radians(33))
 W, H_, AX, AY, PPU = 512, 655, 256.0, 358.22, 256
 
 # hex corners in board units (x east, y south) -> picture pixels, read off the reference
@@ -42,13 +42,13 @@ def hex_centre(q, r):
 # spills over the tiles behind.
 TILES = {
     'fields': ((2, -1), (1846, 592, 1955, 662), (-112, 0), [(400, 400, 490, 520, -150, -20)]),  # 10
-    'clay': ((-1, 2), (1306, 1150, 1416, 1225), (0, 0), []),  # 4
-    'quarry': ((-1, -1), (768, 592, 876, 661), (0, 0), [(140, 340, 200, 450, 125, 15)]),  # 12
-    'fishery': ((-2, 2), (943, 1150, 1054, 1226), (0, 0), [(205, 188, 310, 232, 0, 45)]),  # 5
+    'clay': ((-1, 2), (1306, 1150, 1416, 1225), (0, -72), []),  # 4
+    'quarry': ((-1, -1), (768, 592, 876, 661), (0, -75), [(370, 395, 500, 510, None, None)]),  # 12
+    'fishery': ((-2, 2), (943, 1150, 1054, 1226), (0, -75), []),  # 5
     'forest': (
         (-1, 0),
         (946, 770, 1056, 842),
-        (0, 0),
+        (0, -80),
         [
             (20, 285, 80, 350, 90, -10),  # a flag
             (20, 355, 85, 445, 95, -20),  # a Bunker
@@ -116,10 +116,15 @@ def hex_mask():
     return cv2.resize(m, (W, H_), interpolation=cv2.INTER_AREA)
 
 
+# how much of the picture's hex is used: its inside only, so the grooves of the picture's board
+# and the edges of the tiles round it (trees leaning over, a neighbour's dirt) stay out
+INNER = 0.9
+
+
 def warp(img, h, centre):
     px, py = np.meshgrid(np.arange(W) + 0.5, np.arange(H_) + 0.5)
-    wx = centre[0] + (px - AX) / PPU
-    wy = centre[1] + (py - AY) / (PPU * SQUASH)
+    wx = centre[0] + (px - AX) / PPU * INNER
+    wy = centre[1] + (py - AY) / (PPU * SQUASH) * INNER
     d = h[2, 0] * wx + h[2, 1] * wy + h[2, 2]
     u = ((h[0, 0] * wx + h[0, 1] * wy + h[0, 2]) / d - 0.5).astype(np.float32)
     v = ((h[1, 0] * wx + h[1, 1] * wy + h[1, 2]) / d - 0.5).astype(np.float32)

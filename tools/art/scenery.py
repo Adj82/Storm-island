@@ -26,7 +26,7 @@ def args():
 
 
 OUT, W, H, SAMPLES = args()
-CRATER = Vector((-120.0, 420.0, 95.0))
+CRATER = Vector((-270.0, 1170.0, 95.0))  # far off across the water
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -90,16 +90,16 @@ sea.name = 'sea'
 ocean = sea.modifiers.new('ocean', 'OCEAN')
 ocean.geometry_mode = 'GENERATE'
 ocean.size = 1.0
-ocean.repeat_x = 14
-ocean.repeat_y = 14
-ocean.spatial_size = 60
+ocean.repeat_x = 36
+ocean.repeat_y = 28
+ocean.spatial_size = 110
 ocean.resolution = 14
 ocean.wave_scale = 1.1
 ocean.choppiness = 1.2
 ocean.wind_velocity = 14
 ocean.wave_alignment = 0.4
 ocean.random_seed = 7
-sea.location = (-420, -260, 0)
+sea.location = (-1800, -260, 0)
 bpy.ops.object.shade_smooth()
 
 water = bpy.data.materials.new('water')
@@ -114,6 +114,24 @@ bsdf = node(
 wo = wn.nodes.new('ShaderNodeOutputMaterial')
 wn.links.new(bsdf.outputs['BSDF'], wo.inputs['Surface'])
 sea.data.materials.append(water)
+# past the swell, still water out to the horizon
+bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 5900, -0.4))
+far = bpy.context.object
+far.scale = (12000, 6000, 1)
+far.location.z = -0.2
+calm = water.copy()
+cn = calm.node_tree
+cb = [n for n in cn.nodes if n.bl_idname == 'ShaderNodeBsdfPrincipled'][0]
+cg = cn.nodes.new('ShaderNodeNewGeometry')
+cmap = cn.nodes.new('ShaderNodeMapping')
+cmap.inputs['Scale'].default_value = (0.09, 0.2, 0.1)  # long low swells, stretched across the view
+cn.links.new(cg.outputs['Position'], cmap.inputs['Vector'])
+cw = node(cn, 'ShaderNodeTexNoise', Scale=1.0, Detail=12.0, Roughness=0.62)
+cn.links.new(cmap.outputs['Vector'], cw.inputs['Vector'])
+cbump = node(cn, 'ShaderNodeBump', Strength=0.55, Distance=1.0)
+cn.links.new(cw.outputs['Fac'], cbump.inputs['Height'])
+cn.links.new(cbump.outputs['Normal'], cb.inputs['Normal'])
+far.data.materials.append(calm)
 
 # ---- the volcano -----------------------------------------------------------------------------
 import bmesh  # noqa: E402
@@ -335,11 +353,13 @@ sn.links.new(scale.outputs[0], vol.inputs['Density'])
 sn.links.new(vol.outputs['Volume'], so.inputs['Volume'])
 plume.data.materials.append(smoke)
 
-# ---- the camera: low over the water, looking out to the volcano ------------------------------
-bpy.ops.object.camera_add(location=(0, -60, 22))
+# ---- the camera: high over the water and looking down into it, so the sea fills the screen
+# below a high horizon (the board's island stands in it) and the volcano smoulders far off
+bpy.ops.object.camera_add(location=(0, -60, 60))
 cam = bpy.context.object
 cam.data.lens = 24
-direction = Vector((95, 300, 40)) - cam.location
+cam.data.clip_end = 6000
+direction = Vector((95, 360, -84))
 cam.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
 sc.camera = cam
 

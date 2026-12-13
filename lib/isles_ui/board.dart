@@ -19,12 +19,12 @@ const _sqrt3 = 1.7320508075688772;
 /// Where hexes, corners and sides sit on screen.
 ///
 /// Flat, the island is seen from straight above. [angled], it is seen from the rendered
-/// art's camera: looking north and down at 38 degrees, so the board's depth is squashed and
+/// art's camera: looking north and down at 33 degrees, so the board's depth is squashed and
 /// heights rise up the screen. Every point given here is on the ground.
 class BoardLayout {
   BoardLayout(Size size, {this.angled = false})
     : unit = angled
-          ? math.min(size.width / 10.4, size.height / 6.8)
+          ? math.min(size.width / 10.4, size.height / 5.9)
           : math.min(size.width / (5 * _sqrt3 + 1.6), size.height / 9.6),
       center = size.center(Offset.zero) {
     if (angled) center = center.translate(0, -unit * 0.1);
@@ -977,22 +977,14 @@ class _ArtBoardPainter extends _BoardPainter {
     final edge = l.outline(t.hex);
     if (inScene) {
       // the fields are set into the rock like the slabs of one board: a dark groove where
-      // one meets the next, with a thin catch of light on its southern lip
-      c
-        ..drawPath(
-          _path(edge),
-          Paint()
-            ..color = const Color(0xFF0B0805).withValues(alpha: 0.85)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.026,
-        )
-        ..drawPath(
-          _path([for (final p in edge) p + Offset(0, u * 0.016)]),
-          Paint()
-            ..color = const Color(0xFFE8D6B0).withValues(alpha: 0.12)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.008,
-        );
+      // one meets the next
+      c.drawPath(
+        _path(edge),
+        Paint()
+          ..color = const Color(0xFF0B0805).withValues(alpha: 0.8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.024,
+      );
       return;
     }
     Path inset(double k) => _path([for (final p in edge) centre + (p - centre) * k]);
@@ -1521,7 +1513,8 @@ class _ArtBoardPainter extends _BoardPainter {
     for (final v in targets.corners) {
       final r = Rect.fromCenter(center: l.corner(v), width: u * 0.36, height: u * 0.36 * l.squash);
       c
-        ..drawOval(r, Paint()..color = light.withValues(alpha: 0.22))
+        ..drawOval(r, Paint()..color = const Color(0xFF2A1E10).withValues(alpha: 0.55))
+        ..drawOval(r, Paint()..color = light.withValues(alpha: 0.3))
         ..drawOval(r, glow)
         ..drawOval(r, ring);
     }

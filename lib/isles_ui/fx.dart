@@ -358,11 +358,21 @@ class MatchBackdrop extends StatefulWidget {
   const MatchBackdrop({super.key});
 
   /// Where the crater is on the picture, 0..1 across and down (printed by scenery.py).
-  static const crater = Offset(0.1357, 0.3589);
+  static const crater = Offset(0.1468, 0.1934);
   static const picture = Size(1920, 1080);
 
   /// How the picture is laid over a [box]: covering it, the volcano kept in view on tall screens.
   static Alignment alignFor(Size box) => box.width >= box.height ? Alignment.center : const Alignment(-0.82, 0);
+
+  /// Where the sea meets the sky on the picture, 0..1 down.
+  static const horizon = 0.241;
+
+  /// How far down a [box] the horizon lies, the picture covering the box.
+  static double horizonIn(Size box) {
+    final k = math.max(box.width / picture.width, box.height / picture.height);
+    final dy = (box.height - picture.height * k) * (alignFor(box).y + 1) / 2;
+    return dy + horizon * picture.height * k;
+  }
 
   @override
   State<MatchBackdrop> createState() => _MatchBackdropState();
