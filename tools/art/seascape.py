@@ -1,5 +1,5 @@
 """The sea round the board's island at dusk, and the sea fortress the tiles stand in (fortress.py):
-drop straight into the dark water, with only a little broken surf at their foot.
+its curtain wall, towers, lighthouses and jetties stand in a lighter evening sea, with surf at their foot.
 
 Seen through the board's own camera (orthographic, looking north, 55 degrees down), so the
 tile sprites drawn on top sit exactly on the landmass. It is the `sea` sprite: the game clips
