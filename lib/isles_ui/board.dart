@@ -263,7 +263,13 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     }
 
     final targets = widget.targets;
-    if (nearest(targets.corners, l.corner, l.unit * 0.5) case final v?) return widget.onCorner?.call(v);
+    // a building stands up from its corner (a Stronghold's tower most of all): a tap on its
+    // body counts as a tap on its corner
+    Offset cornerAt(Vertex v) => switch (widget.game.buildings[v]) {
+      null => l.corner(v),
+      final b => l.corner(v) + l.lift(b.stronghold ? 0.3 : 0.18),
+    };
+    if (nearest(targets.corners, cornerAt, l.unit * 0.55) case final v?) return widget.onCorner?.call(v);
     if (nearest(targets.sides, l.side, l.unit * 0.45) case final e?) return widget.onSide?.call(e);
     if (nearest(targets.tiles.keys, l.hex, l.unit * 0.9) case final h?) return widget.onTile?.call(h);
     // a tap anywhere else: show (or hide) a struck tile's card
@@ -823,6 +829,9 @@ class _ArtBoardPainter extends _BoardPainter {
     for (final t in tiles) {
       _tileArt(canvas, t);
     }
+    for (final t in tiles) {
+      _tileFinish(canvas, t);
+    }
     _warning(canvas);
     for (final h in g.harbours) {
       _harbourBadge(canvas, h);
@@ -904,6 +913,51 @@ class _ArtBoardPainter extends _BoardPainter {
       EventKind.volcano => '${key}_ash',
       _ => '${key}_normal',
     };
+  }
+
+  /// Finishes a tile like a cut board-game piece: a dark seam round it, a bevel catching the
+  /// light along its top edges, and a faint glow of its terrain's colour just inside the edge,
+  /// so each tile reads as one piece and its kind shows from afar.
+  void _tileFinish(Canvas c, Tile t) {
+    final centre = l.hex(t.hex);
+    final edge = l.outline(t.hex);
+    Path inset(double k) => _path([for (final p in edge) centre + (p - centre) * k]);
+    final box = _path(edge).getBounds();
+    final hue = Look.terrain(t.terrain);
+    c
+      ..save()
+      ..clipPath(_path(edge))
+      ..drawPath(
+        inset(0.97),
+        Paint()
+          ..color = hue.withValues(alpha: 0.28)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.12
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.05),
+      )
+      ..drawPath(
+        inset(0.975),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.035
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              const Color(0xFFFFF1D0).withValues(alpha: 0.45),
+              const Color(0xFFFFF1D0).withValues(alpha: 0.05),
+              Colors.black.withValues(alpha: 0.35),
+            ],
+          ).createShader(box),
+      )
+      ..restore()
+      ..drawPath(
+        _path(edge),
+        Paint()
+          ..color = const Color(0xFF1A120B).withValues(alpha: 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.022,
+      );
   }
 
   void _tileArt(Canvas c, Tile t) {

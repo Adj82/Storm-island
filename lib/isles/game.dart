@@ -516,7 +516,8 @@ class Game {
       case DevCard.ward:
         final b = a.at == null ? null : buildings[a.at];
         if (b == null || b.owner != p) return 'Pick one of your buildings to guard.';
-        if (b.home) return 'Your Home already stands through any Apocalypse.';
+        // a Home Bunker never falls, but a Home raised to a Stronghold would crumble: guard that
+        if (b.home && !b.stronghold) return 'Your Home Bunker already stands through any Apocalypse.';
         if (b.warded) return 'That building is already guarded.';
         return null;
       case DevCard.sappers:

@@ -13,6 +13,7 @@ import '../isles/isles.dart';
 import '../online/room_session.dart';
 import 'art.dart';
 import 'board.dart';
+import 'cards.dart';
 import 'dice.dart';
 import 'fx.dart' show MatchBackdrop;
 import 'look.dart';
@@ -452,7 +453,7 @@ class _FlightPainter extends CustomPainter {
   final List<_Callout> callouts;
   final ValueNotifier<double> now;
 
-  static const _w = 36.0, _h = 50.0;
+  static const _w = 40.0, _h = 56.0;
 
   @override
   void paint(Canvas c, Size size) {
@@ -561,6 +562,15 @@ class _FlightPainter extends CustomPainter {
 
   void _card(Canvas c, _Flight f, double alpha) {
     final r = f.resource;
+    if (r != null) {
+      paintCard(
+        c,
+        Rect.fromCenter(center: Offset.zero, width: _w, height: _h),
+        resource: r,
+        alpha: alpha,
+      );
+      return;
+    }
     final edge = r != null ? Look.resource(r) : Look.bronze;
     final card = RRect.fromRectAndRadius(
       Rect.fromCenter(center: Offset.zero, width: _w, height: _h),
@@ -822,15 +832,6 @@ IconData _awardIcon(Award a) => switch (a) {
   Award.warden => Icons.shield_moon,
 };
 
-IconData _loreIcon(DevCard c) => switch (c) {
-  DevCard.ward => Icons.shield,
-  DevCard.totem => Icons.temple_buddhist,
-  DevCard.relic => Icons.diamond,
-  DevCard.sappers => Icons.construction,
-  DevCard.bounty => Icons.agriculture,
-  DevCard.tribute => Icons.paid,
-};
-
 // ---- What is going on, over the bottom of the island -------------------------------------------
 
 /// A hint for the player on the device, or else the latest thing that happened.
@@ -999,22 +1000,17 @@ class _Hand extends StatelessWidget {
       children: [
         for (final r in Resource.values)
           _HandCard(
-            colour: Look.resource(r),
-            icon: ResourceIcon(r, size: 28),
-            count: player.hand[r],
-            label: r.label,
-            corner: rates != null && rates[r]! < Rules.bankRate ? '${rates[r]}:1' : null,
+            card: CardFace.resource(
+              r,
+              count: player.hand[r],
+              corner: rates != null && rates[r]! < Rules.bankRate ? '${rates[r]}:1' : null,
+            ),
             tooltip: '${player.hand[r]} ${r.label}${rates == null ? '' : ' · the bank takes ${rates[r]} for 1'}',
           ),
         if (lore.isNotEmpty) const SizedBox(width: 10),
         for (final c in lore)
           _HandCard(
-            colour: Look.bronze,
-            icon: Icon(_loreIcon(c), size: 24, color: c == DevCard.relic ? const Color(0xFFE3B04B) : Look.bronze),
-            count: player.has(c),
-            label: c.label.split(' ').last,
-            lore: true,
-            dim: c != DevCard.relic && _loreBlock(g, me, c) != null,
+            card: CardFace.lore(c, count: player.has(c), dim: c != DevCard.relic && _loreBlock(g, me, c) != null),
             tooltip: '${c.label}: ${c.text}',
             onTap: () => showDialog<void>(context: context, builder: (_) => _LoreDialog(t, me, c)),
           ),
@@ -1024,91 +1020,22 @@ class _Hand extends StatelessWidget {
 }
 
 class _HandCard extends StatelessWidget {
-  const _HandCard({
-    required this.colour,
-    required this.icon,
-    required this.count,
-    required this.label,
-    required this.tooltip,
-    this.corner,
-    this.lore = false,
-    this.dim = false,
-    this.onTap,
-  });
-  final Color colour;
-  final Widget icon;
-  final int count;
-  final String label;
+  const _HandCard({required this.card, required this.tooltip, this.onTap});
+  final Widget card;
   final String tooltip;
-  final String? corner;
-  final bool lore, dim;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final empty = count == 0;
-    return Tooltip(
-      message: tooltip,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(9),
-          child: Opacity(
-            opacity: empty ? 0.35 : (dim ? 0.6 : 1),
-            child: Container(
-              width: 54,
-              height: 72,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color.lerp(const Color(0xFF2A2219), colour, 0.18)!, const Color(0xFF120E0A)],
-                ),
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(
-                  color: colour.withValues(alpha: empty ? 0.3 : 0.9),
-                  width: lore ? 1.6 : 1.2,
-                ),
-                boxShadow: [if (!empty) BoxShadow(color: colour.withValues(alpha: 0.25), blurRadius: 10)],
-              ),
-              child: Stack(
-                children: [
-                  Align(alignment: const Alignment(0, -0.35), child: icon),
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(label, style: const TextStyle(fontSize: 9.5, color: Colors.white60)),
-                    ),
-                  ),
-                  Positioned(
-                    top: 2,
-                    right: 4,
-                    child: Text(
-                      '$count',
-                      style: const TextStyle(
-                        fontFamily: 'Cinzel',
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                        color: Look.parchment,
-                      ),
-                    ),
-                  ),
-                  if (corner != null)
-                    Positioned(
-                      top: 3,
-                      left: 4,
-                      child: Text(corner!, style: const TextStyle(fontSize: 9, color: Look.bronze)),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: GestureDetector(
+        onTap: onTap,
+        child: MouseRegion(cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click, child: card),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Why [me] cannot play [c] now, or null if they can.
@@ -1121,7 +1048,7 @@ String? _loreBlock(Game g, int me, DevCard c) {
       c,
       at: [
         for (final e in g.buildings.entries)
-          if (e.value.owner == me && !e.value.home && !e.value.warded) e.key,
+          if (e.value.owner == me && (!e.value.home || e.value.stronghold) && !e.value.warded) e.key,
       ].firstOrNull,
     ),
     DevCard.bounty => PlayCard(me, c, picks: const [Resource.wood, Resource.wood]),
@@ -1130,7 +1057,7 @@ String? _loreBlock(Game g, int me, DevCard c) {
   };
   final why = g.validate(probe);
   if (why == 'Pick one of your buildings to guard.') {
-    return 'You have no building to guard yet (your Home is safe already).';
+    return 'You have no building to guard yet (your Home Bunker is safe already).';
   }
   return why;
 }
@@ -1202,20 +1129,31 @@ class _LoreDialogState extends State<_LoreDialog> {
             const Text('LORE CARD', style: Look.label),
             const SizedBox(height: 8),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(_loreIcon(c), size: 34, color: Look.bronze),
-                const SizedBox(width: 12),
+                CardFace.lore(c, width: 110),
+                const SizedBox(width: 16),
                 Expanded(
-                  child: Text(
-                    c.label,
-                    style: const TextStyle(fontFamily: 'Cinzel', fontSize: 22, fontWeight: FontWeight.w700),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        c.label,
+                        style: TextStyle(
+                          fontFamily: 'Cinzel',
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: loreHue(c),
+                        ),
+                      ),
+                      Text('You hold ${g.players[me].has(c)}', style: const TextStyle(color: Colors.white54)),
+                      const SizedBox(height: 10),
+                      Text(c.text, style: const TextStyle(color: Colors.white70, height: 1.35)),
+                    ],
                   ),
                 ),
-                Text('×${g.players[me].has(c)}', style: const TextStyle(color: Colors.white54)),
               ],
             ),
-            const SizedBox(height: 10),
-            Text(c.text, style: const TextStyle(color: Colors.white70, height: 1.35)),
             if (c == DevCard.bounty && block == null) ...[
               const SizedBox(height: 12),
               Text('Pick ${Rules.bountyTake}', style: const TextStyle(color: Colors.white54, fontSize: 12)),
@@ -1511,7 +1449,8 @@ class _Board extends StatelessWidget {
         },
       );
     }
-    if (g.offer != null || !g.rolled || g.discarding.isNotEmpty) return BoardTargets.none;
+    if (g.offer != null || g.discarding.isNotEmpty) return BoardTargets.none;
+    // (a Totem Call may be played before the roll, so the totem can move before it too)
     if (g.placingTotem) {
       return BoardTargets(
         tiles: {
@@ -1520,6 +1459,7 @@ class _Board extends StatelessWidget {
         },
       );
     }
+    if (!g.rolled) return BoardTargets.none;
     return switch (s.tool) {
       Tool.tunnel => BoardTargets(sides: g.tunnelSpots(p).toSet()),
       Tool.bunker => BoardTargets(corners: g.bunkerSpots(p).toSet()),
@@ -1538,7 +1478,7 @@ class _Board extends StatelessWidget {
       Tool.ward => BoardTargets(
         corners: {
           for (final e in g.buildings.entries)
-            if (e.value.owner == p && !e.value.home && !e.value.warded) e.key,
+            if (e.value.owner == p && (!e.value.home || e.value.stronghold) && !e.value.warded) e.key,
         },
       ),
       Tool.none => BoardTargets.none,

@@ -144,7 +144,7 @@ class Bot {
     if (can(DevCard.ward) && g.next?.kind == EventKind.apocalypse) {
       final mine = [
         for (final e in g.buildings.entries)
-          if (e.value.owner == seat && !e.value.home && !e.value.warded) e.key,
+          if (e.value.owner == seat && (!e.value.home || e.value.stronghold) && !e.value.warded) e.key,
       ];
       if (mine.isNotEmpty) {
         double worth(Vertex v) => (g.buildings[v]!.stronghold ? 100 : 0) + _value(g, v);

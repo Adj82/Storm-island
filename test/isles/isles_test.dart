@@ -659,6 +659,24 @@ void main() {
       expect(g.log.any((l) => l.contains('guarded building')), isTrue);
     });
 
+    test('a Storm Ward guards a Home raised to a Stronghold (a Home Bunker needs none)', () {
+      final g = afterSetup();
+      playToRound(g, 4);
+      g.apply(Roll(0));
+      discardAll(g);
+      if (g.placingTotem) g.apply(Bot(0).decide(g));
+      final home = g.buildings.entries.firstWhere((e) => e.value.owner == 0 && e.value.home).key;
+      g.players[0].cards.add(DevCard.ward);
+      expect(g.validate(PlayCard(0, DevCard.ward, at: home)), contains('Home Bunker'));
+      g.buildings[home]!.stronghold = true;
+      expect(g.validate(PlayCard(0, DevCard.ward, at: home)), isNull);
+      g.apply(PlayCard(0, DevCard.ward, at: home));
+      g.apply(EndTurn(0));
+      g.next = const Announcement(EventKind.apocalypse, 5);
+      playToRound(g, 5);
+      expect(g.buildings[home]!.stronghold, isTrue, reason: 'the guarded Home Stronghold does not crumble');
+    });
+
     test('the Great Tunnel: 5 in a line, a rival building cuts it, the holder keeps a tie', () {
       final g = afterSetup(players: 3);
       final p = g.current;

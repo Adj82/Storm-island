@@ -57,7 +57,7 @@ enum DevCard {
   ward(
     'Storm Ward',
     7,
-    'Guard one of your buildings: the next Apocalypse leaves it untouched. Play it before the Apocalypse strikes.',
+    'Guard one of your buildings, Strongholds included: the next Apocalypse leaves it untouched. Play it before the Apocalypse strikes.',
   ),
   totem('Totem Call', 6, 'Move the totem, as on a 7, and take 1 resource from a rival there.'),
   relic('Ancient Relic', 4, 'Worth 1 point. Kept hidden until the end.'),

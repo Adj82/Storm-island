@@ -255,7 +255,7 @@ the Storm Ward in their place. One shuffled deck of 24; buy the top card for 1 S
 
 | Card | In the deck | What it does | Catan's |
 |---|---|---|---|
-| Storm Ward | 7 | Guard one of your buildings (not your Home, which is safe anyway). The next Apocalypse leaves it as it is: a Stronghold stays a Stronghold, a Bunker stands. Play it **before** the Apocalypse strikes; it is spent when it strikes. One card guards one building, once. | – |
+| Storm Ward | 7 | Guard one of your buildings, Strongholds included (a Home Bunker needs none: it never falls; a Home raised to a Stronghold can be guarded, since it would crumble). The next Apocalypse leaves it as it is: a Stronghold stays a Stronghold, a Bunker stands. Play it **before** the Apocalypse strikes; it is spent when it strikes. One card guards one building, once. | – |
 | Totem Call | 6 | Move the totem as on a 7 and take 1 resource from a rival there. May be played before rolling. | Knight (14) |
 | Ancient Relic | 4 | 1 point, hidden from rivals until the end. Never played. | Victory Point (5) |
 | Sappers | 2 | Dig 2 Tunnels for free this turn. | Road Building |
