@@ -36,40 +36,19 @@ def hex_centre(q, r):
     return S3 * (q + r / 2), 1.5 * r
 
 
-def _hsv(rgb):
-    return cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV).astype(np.int16)
-
-
-# what may stand up past a tile's northern edges (it is kept there; the ground of the tiles
-# behind is not): HSV hue 0-180, saturation and value 0-255
-def _trees(rgb):
-    h, s, v = np.moveaxis(_hsv(rgb), 2, 0)
-    return (h > 35) & (h < 95) & (s > 60) & (v < 150)
-
-
-def _rock(rgb):
-    h, s, v = np.moveaxis(_hsv(rgb), 2, 0)
-    return (s < 55) & (v > 60)
-
-
-def _wheat(rgb):
-    h, s, v = np.moveaxis(_hsv(rgb), 2, 0)
-    return (h > 10) & (h < 30) & (s > 90) & (v > 110)
-
-
 # sprite name -> (axial hex in the reference, badge box in picture px, patch shift for the
-# badge, what may rise past the northern edges, patches in sprite px: (x0, y0, x1, y1, dx, dy)
-# fills that box from the art shifted by dx, dy, to cover pieces standing on the tile)
+# badge, patches in sprite px: (x0, y0, x1, y1, dx, dy) fills that box from the art shifted
+# by dx, dy (or mirrored, given None), to cover pieces standing on the tile). The art is cut exactly to the hex: nothing
+# spills over the tiles behind.
 TILES = {
-    'fields': ((2, -1), (1846, 592, 1955, 662), (-112, 0), _wheat, [(400, 400, 490, 520, -150, -20)]),  # 10
-    'clay': ((-1, 2), (1306, 1150, 1416, 1225), (0, 0), None, []),  # 4
-    'quarry': ((-1, -1), (768, 592, 876, 661), (0, 0), _rock, [(140, 340, 200, 450, 125, 15)]),  # 12
-    'fishery': ((-2, 2), (943, 1150, 1054, 1226), (0, 0), None, []),  # 5
+    'fields': ((2, -1), (1846, 592, 1955, 662), (-112, 0), [(400, 400, 490, 520, -150, -20)]),  # 10
+    'clay': ((-1, 2), (1306, 1150, 1416, 1225), (0, 0), []),  # 4
+    'quarry': ((-1, -1), (768, 592, 876, 661), (0, 0), [(140, 340, 200, 450, 125, 15)]),  # 12
+    'fishery': ((-2, 2), (943, 1150, 1054, 1226), (0, 0), [(205, 188, 310, 232, 0, 45)]),  # 5
     'forest': (
         (-1, 0),
         (946, 770, 1056, 842),
         (0, 0),
-        _trees,
         [
             (20, 285, 80, 350, 90, -10),  # a flag
             (20, 355, 85, 445, 95, -20),  # a Bunker
@@ -78,6 +57,7 @@ TILES = {
             (425, 280, 490, 415, -105, 0),  # a Tunnel
         ],
     ),  # 2
+    'desert': ((1, 0), None, (0, 0), [(25, 240, 125, 335, 300, 15), (25, 380, 215, 505, None, None)]),  # no number
 }
 
 
@@ -88,27 +68,9 @@ def patch(img, box, shift, feather=6):
     mask[y0:y1, x0:x1] = 1
     soft = cv2.GaussianBlur(mask, (0, 0), feather)[..., None]
     soft = np.maximum(soft, mask[..., None] * 0.0)
-    src = np.roll(img, (-dy, -dx), axis=(0, 1))
+    # no shift: the tile mirrored east to west (a hex is symmetric, so it stays on the tile)
+    src = img[:, ::-1] if dx is None else np.roll(img, (-dy, -dx), axis=(0, 1))
     return (img * (1 - soft) + src * soft).astype(np.uint8)
-
-
-def rising(rgb, key, band=48):
-    """Alpha for what stands up past the northern edges: [key] pixels within [band] px above
-    them, joined to the tile."""
-    px, py = np.meshgrid(np.arange(W) + 0.5, np.arange(H_) + 0.5)
-    top = AY - PPU * SQUASH  # north corner
-    side = AY - PPU * SQUASH / 2  # NE / NW corners
-    edge = top + (side - top) * np.abs(px - AX) / (PPU * math.sqrt(3) / 2)
-    inside = (np.abs(px - AX) <= PPU * math.sqrt(3) / 2) & (py < edge + 2) & (py > edge - band)
-    m = (key(rgb) & inside).astype(np.uint8)
-    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
-    # keep only what touches the edge
-    seed = (inside & (py > edge - 3)).astype(np.uint8) * m
-    n, lab = cv2.connectedComponents(m)
-    keep = np.isin(lab, np.unique(lab[seed > 0])) & (lab > 0)
-    fade = np.clip((py - (edge - band)) / 12, 0, 1)
-    return (cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 1.0) * fade * 255).astype(np.uint8)
 
 
 def homography():
@@ -194,13 +156,13 @@ def main():
     face = hex_mask()
     manifest_path = ROOT / 'assets/isles/sprites.json'
     manifest = json.loads(manifest_path.read_text())
-    for name, (axial, badge, shift, key, patches) in TILES.items():
-        img = erase_badge(ref.copy(), badge, shift)
+    for name, (axial, badge, shift, patches) in TILES.items():
+        img = erase_badge(ref.copy(), badge, shift) if badge else ref
         tile = warp(img, h, hex_centre(*axial))
         rgb = cv2.cvtColor(tile, cv2.COLOR_BGR2RGB)
         for x0, y0, x1, y1, dx, dy in patches:
             rgb = patch(rgb, (x0, y0, x1, y1), (dx, dy))
-        alpha = np.maximum(face, rising(rgb, key)) if key else face
+        alpha = face
         variants = {'normal': rgb, 'flood': flooded(rgb), 'ash': ashen(rgb)}
         for kind, art in variants.items():
             out = np.dstack([undo_daylight(art), alpha])

@@ -976,14 +976,23 @@ class _ArtBoardPainter extends _BoardPainter {
     final centre = l.hex(t.hex);
     final edge = l.outline(t.hex);
     if (inScene) {
-      // one landmass: only a faint line where one field meets the next, as on a real island
-      c.drawPath(
-        _path(edge),
-        Paint()
-          ..color = const Color(0xFF140E08).withValues(alpha: 0.4)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.012,
-      );
+      // the fields are set into the rock like the slabs of one board: a dark groove where
+      // one meets the next, with a thin catch of light on its southern lip
+      c
+        ..drawPath(
+          _path(edge),
+          Paint()
+            ..color = const Color(0xFF0B0805).withValues(alpha: 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.026,
+        )
+        ..drawPath(
+          _path([for (final p in edge) p + Offset(0, u * 0.016)]),
+          Paint()
+            ..color = const Color(0xFFE8D6B0).withValues(alpha: 0.12)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.008,
+        );
       return;
     }
     Path inset(double k) => _path([for (final p in edge) centre + (p - centre) * k]);
