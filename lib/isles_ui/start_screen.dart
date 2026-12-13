@@ -589,7 +589,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
     final g = savedGame!;
     var lead = 0;
     for (var p = 1; p < g.playerCount; p++) {
-      if (g.points(p) > g.points(lead)) lead = p;
+      if (g.publicPoints(p) > g.publicPoints(lead)) lead = p;
     }
     final status = g.phase == Phase.setup ? 'Placing first buildings' : 'Round ${g.round}';
     return Container(
@@ -656,7 +656,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                             borderRadius: BorderRadius.circular(3),
                             child: LinearProgressIndicator(
                               minHeight: 5,
-                              value: (g.points(p) / Rules.targetPoints).clamp(0.0, 1.0),
+                              value: (g.publicPoints(p) / Rules.targetPoints).clamp(0.0, 1.0),
                               color: Look.player(p),
                               backgroundColor: Colors.white.withValues(alpha: 0.06),
                             ),
@@ -666,7 +666,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                         SizedBox(
                           width: 40,
                           child: Text(
-                            '${g.points(p)}/${Rules.targetPoints}',
+                            '${g.publicPoints(p)}/${Rules.targetPoints}',
                             textAlign: TextAlign.end,
                             style: const TextStyle(color: Colors.white54, fontSize: 12),
                           ),

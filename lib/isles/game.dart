@@ -410,6 +410,7 @@ class Game {
     if (discarding.isNotEmpty) {
       if (p != discarding.first) return 'Waiting for ${players[discarding.first].name} to discard.';
       if (a is! Discard) return 'Discard half your cards first.';
+      if (!a.cards.isValid) return 'Those are not cards.';
       final owed = discardOwed[p]!;
       if (a.cards.total != owed) return 'Discard exactly $owed cards.';
       if (!hand.covers(a.cards)) return 'You do not have those cards.';
@@ -478,6 +479,7 @@ class Game {
       case OfferTrade(:final everyone, :final give, :final get):
         if (everyone.any((to) => to == p || to < 0 || to >= playerCount)) return 'Offer to other players.';
         if (everyone.toSet().length != everyone.length) return 'Pick each player once.';
+        if (!give.isValid || !get.isValid) return 'An offer cannot hold less than nothing.';
         if (give.isEmpty && get.isEmpty) return 'An offer needs something in it.';
         if (!hand.covers(give)) return 'You do not have what you are offering.';
         return null;
@@ -535,6 +537,7 @@ class Game {
 
   String? _validateCounter(Offer o, CounterOffer a) {
     if (!o.canCounter) return 'No more counter-offers on this trade: accept or decline it.';
+    if (!a.give.isValid || !a.get.isValid) return 'An offer cannot hold less than nothing.';
     if (a.give.isEmpty && a.get.isEmpty) return 'A counter-offer needs something in it.';
     if (!players[a.player].hand.covers(a.give)) return 'You do not have what you are offering.';
     return null;

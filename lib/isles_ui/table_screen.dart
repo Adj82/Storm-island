@@ -1608,7 +1608,7 @@ class _Board extends StatelessWidget {
                 children: [
                   CircleAvatar(radius: 7, backgroundColor: Look.player(v)),
                   const SizedBox(width: 10),
-                  Text('${g.players[v].name} (${g.players[v].hand.total} in hand, ${g.points(v)} points)'),
+                  Text('${g.players[v].name} (${g.players[v].hand.total} in hand, ${g.publicPoints(v)} points)'),
                 ],
               ),
             ),
