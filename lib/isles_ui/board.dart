@@ -1307,52 +1307,93 @@ class _ArtBoardPainter extends _BoardPainter {
     }
   }
 
-  /// A stone causeway from a harbour's quay to a corner it serves: dressed blocks laid in
-  /// courses, a darker kerb along each side, and its shadow on the water.
+  /// A hanging rope bridge from a harbour's quay to a corner it serves: weathered planks
+  /// slung between two ropes that sag towards the middle, a post at each end, and its shadow
+  /// on the water below.
   void _bridge(Canvas c, Offset a, Offset b) {
     final d = b - a;
     final len = d.distance;
     if (len < 1) return;
-    final along = d / len;
     final n = Offset(-d.dy, d.dx) / len;
-    final w = u * 0.07;
-    Path band(double from, double to) => Path()
-      ..moveTo(a.dx + n.dx * from, a.dy + n.dy * from)
-      ..lineTo(b.dx + n.dx * from, b.dy + n.dy * from)
-      ..lineTo(b.dx + n.dx * to, b.dy + n.dy * to)
-      ..lineTo(a.dx + n.dx * to, a.dy + n.dy * to)
-      ..close();
-    final deck = band(w, -w);
-    // the causeway's side wall, seen below its deck, then the deck itself
-    c
-      ..drawPath(deck.shift(Offset(0, w * 1.1)), Paint()..color = Colors.black.withValues(alpha: 0.5))
-      ..drawPath(deck.shift(Offset(0, w * 0.45)), Paint()..color = const Color(0xFF4A463F))
-      ..drawPath(deck, Paint()..color = const Color(0xFF8C877C))
-      ..drawPath(band(w, w * 0.62), Paint()..color = const Color(0xFF6B675E))
-      ..drawPath(band(-w * 0.62, -w), Paint()..color = const Color(0xFF6B675E));
-    // mortar: joints across the deck, staggered course by course
-    final mortar = Paint()
-      ..color = const Color(0xFF3E3B35)
-      ..strokeWidth = math.max(1.0, u * 0.006);
-    c.drawLine(a + n * (w * 0.31), b + n * (w * 0.31), mortar);
-    c.drawLine(a - n * (w * 0.31), b - n * (w * 0.31), mortar);
-    final block = w * 0.9;
-    final count = (len / block).floor();
-    for (var i = 1; i < count; i++) {
-      final p = a + along * (i * block);
-      final q = p + along * (block * 0.5);
-      c
-        ..drawLine(p + n * w, p + n * (w * 0.31), mortar)
-        ..drawLine(q + n * (w * 0.31), q - n * (w * 0.31), mortar)
-        ..drawLine(p - n * (w * 0.31), p - n * w, mortar);
+    final w = u * 0.06;
+    final sag = u * 0.05;
+    // a point on the deck, [t] from a to b, [side] across (-1 to 1): it sags in the middle
+    Offset deck(double t, double side) => a + d * t + n * (w * side) + Offset(0, sag * 4 * t * (1 - t));
+    // its shadow, cast down onto the water
+    final shadow = Path()..moveTo(a.dx, a.dy + w * 1.6);
+    for (var i = 0; i <= 12; i++) {
+      final p = deck(i / 12, 1) + Offset(0, w * 1.6 + sag * 0.6);
+      shadow.lineTo(p.dx, p.dy);
+    }
+    for (var i = 12; i >= 0; i--) {
+      final p = deck(i / 12, -1) + Offset(0, w * 1.6 + sag * 0.6);
+      shadow.lineTo(p.dx, p.dy);
     }
     c.drawPath(
-      deck,
+      shadow..close(),
       Paint()
-        ..color = const Color(0xFF2E2B26)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.0, u * 0.01),
+        ..color = Colors.black.withValues(alpha: 0.35)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.4),
     );
+    // planks: each its own shade of old wood, with gaps between
+    final count = math.max(4, (len / (w * 0.62)).floor());
+    for (var i = 0; i < count; i++) {
+      final t0 = (i + 0.12) / count, t1 = (i + 0.88) / count;
+      final plank = Path()
+        ..moveTo(deck(t0, -1).dx, deck(t0, -1).dy)
+        ..lineTo(deck(t0, 1).dx, deck(t0, 1).dy)
+        ..lineTo(deck(t1, 1).dx, deck(t1, 1).dy)
+        ..lineTo(deck(t1, -1).dx, deck(t1, -1).dy)
+        ..close();
+      final shade = ((i * 37 + len.round()) % 5) / 5;
+      c
+        ..drawPath(plank, Paint()..color = Color.lerp(const Color(0xFF6E4C2A), const Color(0xFF9A7446), shade)!)
+        ..drawPath(
+          plank,
+          Paint()
+            ..color = const Color(0xFF2A1A0C)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(0.8, u * 0.005),
+        );
+    }
+    // the two hand ropes, a little above the deck, and the posts they hang from
+    final rope = Paint()
+      ..color = const Color(0xFFC9AE7C)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.0, u * 0.011)
+      ..strokeCap = StrokeCap.round;
+    final up = l.lift(0.07);
+    for (final side in [-1.15, 1.15]) {
+      final r = Path()..moveTo((deck(0, side) + up).dx, (deck(0, side) + up).dy);
+      for (var i = 1; i <= 12; i++) {
+        final p = deck(i / 12, side) + up;
+        r.lineTo(p.dx, p.dy);
+      }
+      c.drawPath(r, rope);
+      for (final t in [0.0, 1.0]) {
+        final foot = deck(t, side);
+        c
+          ..drawLine(
+            foot,
+            foot + up + l.lift(0.02),
+            Paint()
+              ..color = const Color(0xFF3B2614)
+              ..strokeWidth = math.max(1.5, u * 0.022)
+              ..strokeCap = StrokeCap.round,
+          )
+          ..drawCircle(foot + up + l.lift(0.02), math.max(1.0, u * 0.012), Paint()..color = const Color(0xFF5A3C20));
+      }
+    }
+    // the hangers from each rope down to the deck, every other plank
+    final hanger = Paint()
+      ..color = const Color(0xFFB39466).withValues(alpha: 0.8)
+      ..strokeWidth = math.max(0.6, u * 0.004);
+    for (var i = 1; i < count; i += 2) {
+      final t = i / count;
+      for (final side in [-1.15, 1.15]) {
+        c.drawLine(deck(t, side), deck(t, side) + up, hanger);
+      }
+    }
   }
 
   void _tunnelArt(Canvas c, Edge e, int owner) {

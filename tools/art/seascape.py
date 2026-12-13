@@ -1,5 +1,5 @@
 """The sea round the board's island at dusk: the tiles stand on a rocky landmass whose cliffs
-drop to a beach and surf, ringed by a reef shelf you can just see through the dark water.
+drop straight into the dark water, with only a little broken surf at their foot.
 
 Seen through the board's own camera (orthographic, looking north, 55 degrees down), so the
 tile sprites drawn on top sit exactly on the landmass. It is the `sea` sprite: the game clips
@@ -57,15 +57,12 @@ def island_height(x, y):
     d -= 0.1  # the land reaches a little past the tiles
     if d < 0.02 or hex_sdf(p) < 0.03:
         return TOP
-    # a grassy lip, a rock cliff down to the shore, a beach, then the sea floor falling away
+    # a grassy lip, then a rock cliff falling straight into deep water (no beach), and the
+    # sea floor dropping away below
     h = TOP - 0.03 * smooth(0.02, 0.1, d)
-    h -= 0.24 * smooth(0.08, 0.3, d)
-    h -= 0.06 * smooth(0.3, 0.55, d)
-    # a pale sandy shelf under clear water, then the drop to the deep
-    # (the reef wanders much more than the coast does)
-    ds = d + 0.55 * noise.noise(Vector((x * 0.35, y * 0.35, 11))) + 0.12 * noise.noise(Vector((x * 1.7, y * 1.7, 13)))
-    h -= 0.24 * smooth(0.45, 1.5, max(ds, d * 0.6))
-    h -= 0.46 * smooth(1.5, 2.6, ds)
+    h -= 0.5 * smooth(0.08, 0.34, d)
+    ds = d + 0.3 * noise.noise(Vector((x * 0.35, y * 0.35, 11)))
+    h -= 0.5 * smooth(0.4, 1.6, max(ds, d))
     h += 0.025 * noise.noise(Vector((x * 9, y * 9, 4))) * smooth(0.05, 0.4, d) * (1 - smooth(0.6, 2.6, d))
     return h
 
@@ -173,7 +170,7 @@ def land_material(name, floor=False):
     if floor:
         # under water: pale sand in the shallows, weed and dark rock in the deep
         deep = n.math('MULTIPLY', n.math('SUBTRACT', SEA - 0.12, z), 2.2, clamp=True)
-        shoal = n.ramp(grain.outputs['Fac'], [(0.3, (0.42, 0.38, 0.28)), (0.7, (0.55, 0.5, 0.38))])
+        shoal = n.ramp(grain.outputs['Fac'], [(0.3, (0.05, 0.05, 0.045)), (0.7, (0.1, 0.095, 0.08))])
         bed = n.mixc(deep, shoal, n.ramp(big.outputs['Fac'], [(0.3, (0.05, 0.07, 0.05)), (0.7, (0.12, 0.13, 0.09))]))
         under = n.math('MULTIPLY', n.math('SUBTRACT', SEA - 0.01, z), 30.0, clamp=True)
         col = n.mixc(under, col, bed)
@@ -187,7 +184,7 @@ def land_material(name, floor=False):
     broken.inputs['From Max'].default_value = 0.6
     n.link(streak.outputs['Fac'], broken.inputs['Value'])
     foam = n.math('MULTIPLY', band, broken.outputs['Result'])
-    col = n.mixc(foam, col, (0.5, 0.54, 0.54))
+    col = n.mixc(n.math('MULTIPLY', foam, 0.35), col, (0.32, 0.34, 0.34))
     n.link(col, bsdf.inputs['Base Color'])
     rough = n.math('ADD', 0.85, n.math('MULTIPLY', dry, 0.1))
     n.link(rough, bsdf.inputs['Roughness'])

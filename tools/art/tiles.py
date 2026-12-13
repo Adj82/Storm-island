@@ -412,12 +412,12 @@ def _fields(t, state):
         return on * rim_fade(x, y, 0.55, 0.8) * (1 - farm)
 
     if state == 'normal':
-        _scatter_on(t, g, 'wheat', lib()['stalk_coll'], 9000, crop, 0.085, 0.35, tilt=0.07)
+        _scatter_on(t, g, 'wheat', lib()['stalk_coll'], 5000, crop, 0.125, 0.3, tilt=0.07)
     elif state == 'ash':
         _scatter_on(t, g, 'stubble', lib()['stubble'], 4500, crop, 0.035, 0.5, tilt=0.15)
         _embers(t, g)
     else:
-        _scatter_on(t, g, 'wheat', lib()['stalk_coll'], 5000, crop, 0.065, 0.45, tilt=0.35)
+        _scatter_on(t, g, 'wheat', lib()['stalk_coll'], 3000, crop, 0.095, 0.4, tilt=0.35)
     # farmstead: a long barn and a granary
     house(t, 0.0, 0.45, 0.17, 0.08, 0.055, rot=ang, roof='thatch' if state != 'ash' else 'roof')
     house(t, 0.17, 0.32, 0.07, 0.06, 0.05, rot=ang + 1.57, roof='roof')
@@ -463,7 +463,7 @@ def _forest(t, state):
 
 def _quarry(t, state):
     m = M()
-    peaks = [(Vector((-0.08, 0.28)), 0.58, 1.0), (Vector((0.26, 0.24)), 0.44, 0.7), (Vector((-0.34, 0.0)), 0.34, 0.42)]
+    peaks = [(Vector((-0.08, 0.28)), 0.54, 0.8), (Vector((0.24, 0.24)), 0.4, 0.56), (Vector((-0.33, 0.0)), 0.32, 0.34)]
     cut = Vector((0.12, -0.02))
 
     def h(x, y):
