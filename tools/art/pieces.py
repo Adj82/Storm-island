@@ -273,7 +273,7 @@ def tunnel(colour_name, angle_deg):
     col = COLOURS[colour_name]
     objs = []
     L = TUNNEL_LENGTH
-    r = 0.052
+    r = 0.072
 
     def along_x(o, squash=True):
         # cylinders are built along Z: lay them along X, flattened top to bottom
@@ -282,7 +282,7 @@ def tunnel(colour_name, angle_deg):
             o.scale = (VAULT_SQUASH, 1.0, 1.0)
         return o
 
-    objs.append(A.box('track', (L + 0.04, 0.13, 0.006), (0, 0, 0.0), p['earth'], bevel=0.002))
+    objs.append(A.box('track', (L + 0.04, 0.18, 0.006), (0, 0, 0.0), p['earth'], bevel=0.002))
     objs.append(along_x(A.cylinder('vault', r, L - 0.04, (0, 0, 0), painted(f'vault_{colour_name}', col, 'roof_slates_02', 14.0), 20)))
     n = 4
     for i in range(n + 1):
@@ -378,6 +378,7 @@ def plaque(hot=False):
 # ---- Rendering ------------------------------------------------------------------------------------
 
 PIECE_SCALE = 1.3  # pieces are drawn a little larger than life so they read on a phone
+BUILDING_SCALE = 1.75  # bunkers and strongholds larger still: they are what a player looks for
 
 
 def enlarge(k=PIECE_SCALE):
@@ -413,8 +414,8 @@ def render_all(entries, shoot, wanted, ppu):
                     continue
                 fresh_scene()
                 fn(colour, home)
-                enlarge()
-                shoot(name, 'pieces', 1.6, 1.38, 0.36, entries)
+                enlarge(BUILDING_SCALE)
+                shoot(name, 'pieces', 2.16, 1.86, 0.5, entries)
         for ang in (30, 90, 150):
             name = f'tunnel{ang}_{colour}'
             if not wanted('tunnel', colour, name):
@@ -422,7 +423,7 @@ def render_all(entries, shoot, wanted, ppu):
             fresh_scene()
             tunnel(colour, ang)
             enlarge()
-            shoot(name, 'pieces', 1.1, 0.62, 0.4, entries)
+            shoot(name, 'pieces', 1.1, 0.75, 0.45, entries)
     for name, build, frame in (('totem', totem, (1.4, 1.3, 0.3)), ('ruin', ruin, (1.0, 0.5, 0.3)),
                                ('plaque', lambda: plaque(False), (0.6, 0.3, 0.26)),
                                ('plaque_hot', lambda: plaque(True), (0.6, 0.3, 0.26))):

@@ -76,7 +76,7 @@ def render_tiles(entries):
             A._mat_cache.clear()
             A.lighting()
             T.build_tile(kind, state, 0, (0, 0, 0))
-            shoot(f'{kind}_{state}', 'tiles', 2.0, 1.0, 1.16, entries)
+            shoot(f'{kind}_{state}', 'tiles', 2.0, 1.4, 1.16, entries)
 
 
 def main():

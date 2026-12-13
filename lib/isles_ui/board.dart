@@ -1029,11 +1029,23 @@ class _ArtBoardPainter extends _BoardPainter {
     if (floating && !inScene) {
       _sprite(c, _tileSprite(t), l.hex(t.hex));
     } else {
-      // only the tile's face: the rendered island below gives the land its cliffs and shore
+      // the tile without its slab: cut along its southern edges (the rendered island below
+      // gives the land its cliffs and shore), but keep all that stands up from it (trees, the
+      // mountain), which may rise past its northern edges
+      final face = _path(l.outline(t.hex));
+      final box = face.getBounds();
+      final above = Path.combine(
+        PathOperation.union,
+        face,
+        Path()..addRect(Rect.fromLTRB(box.left, box.top - u * 3, box.right, box.center.dy)),
+      );
       c
         ..save()
-        ..clipPath(_path(l.outline(t.hex)))
-        ..drawPaint(Paint()..color = const Color(0xFF2A2A1C));
+        ..clipPath(face)
+        ..drawPaint(Paint()..color = const Color(0xFF2A2A1C))
+        ..restore()
+        ..save()
+        ..clipPath(above);
       _sprite(c, _tileSprite(t), l.hex(t.hex));
       c.restore();
     }
@@ -1295,36 +1307,52 @@ class _ArtBoardPainter extends _BoardPainter {
     }
   }
 
+  /// A stone causeway from a harbour's quay to a corner it serves: dressed blocks laid in
+  /// courses, a darker kerb along each side, and its shadow on the water.
   void _bridge(Canvas c, Offset a, Offset b) {
     final d = b - a;
     final len = d.distance;
     if (len < 1) return;
+    final along = d / len;
     final n = Offset(-d.dy, d.dx) / len;
-    final w = u * 0.055;
-    final deck = Path()
-      ..moveTo(a.dx + n.dx * w, a.dy + n.dy * w)
-      ..lineTo(b.dx + n.dx * w, b.dy + n.dy * w)
-      ..lineTo(b.dx - n.dx * w, b.dy - n.dy * w)
-      ..lineTo(a.dx - n.dx * w, a.dy - n.dy * w)
+    final w = u * 0.07;
+    Path band(double from, double to) => Path()
+      ..moveTo(a.dx + n.dx * from, a.dy + n.dy * from)
+      ..lineTo(b.dx + n.dx * from, b.dy + n.dy * from)
+      ..lineTo(b.dx + n.dx * to, b.dy + n.dy * to)
+      ..lineTo(a.dx + n.dx * to, a.dy + n.dy * to)
       ..close();
+    final deck = band(w, -w);
+    // the causeway's side wall, seen below its deck, then the deck itself
     c
-      ..drawPath(deck.shift(Offset(0, w * 0.7)), Paint()..color = Colors.black.withValues(alpha: 0.45))
-      ..drawPath(deck, Paint()..color = const Color(0xFF8A6438))
-      ..drawPath(
-        deck,
-        Paint()
-          ..color = const Color(0xFF3B2814)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.012,
-      );
-    final plank = Paint()
-      ..color = const Color(0xFF4A321A)
-      ..strokeWidth = u * 0.01;
-    final steps = (len / (w * 1.1)).floor();
-    for (var i = 1; i < steps; i++) {
-      final p = a + d * (i / steps);
-      c.drawLine(p + n * w, p - n * w, plank);
+      ..drawPath(deck.shift(Offset(0, w * 1.1)), Paint()..color = Colors.black.withValues(alpha: 0.5))
+      ..drawPath(deck.shift(Offset(0, w * 0.45)), Paint()..color = const Color(0xFF4A463F))
+      ..drawPath(deck, Paint()..color = const Color(0xFF8C877C))
+      ..drawPath(band(w, w * 0.62), Paint()..color = const Color(0xFF6B675E))
+      ..drawPath(band(-w * 0.62, -w), Paint()..color = const Color(0xFF6B675E));
+    // mortar: joints across the deck, staggered course by course
+    final mortar = Paint()
+      ..color = const Color(0xFF3E3B35)
+      ..strokeWidth = math.max(1.0, u * 0.006);
+    c.drawLine(a + n * (w * 0.31), b + n * (w * 0.31), mortar);
+    c.drawLine(a - n * (w * 0.31), b - n * (w * 0.31), mortar);
+    final block = w * 0.9;
+    final count = (len / block).floor();
+    for (var i = 1; i < count; i++) {
+      final p = a + along * (i * block);
+      final q = p + along * (block * 0.5);
+      c
+        ..drawLine(p + n * w, p + n * (w * 0.31), mortar)
+        ..drawLine(q + n * (w * 0.31), q - n * (w * 0.31), mortar)
+        ..drawLine(p - n * (w * 0.31), p - n * w, mortar);
     }
+    c.drawPath(
+      deck,
+      Paint()
+        ..color = const Color(0xFF2E2B26)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.0, u * 0.01),
+    );
   }
 
   void _tunnelArt(Canvas c, Edge e, int owner) {

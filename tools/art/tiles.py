@@ -88,6 +88,7 @@ def M():
     _M['window'] = A.emissive('window', (1.0, 0.55, 0.18), 5.0)
     _M['ember'] = A.emissive('ember', (1.0, 0.3, 0.04), 9.0)
     _M['net'] = A.flat_material('net', (0.06, 0.05, 0.04), 0.9)
+    _M['fish'] = A.flat_material('fish', (0.55, 0.6, 0.62), 0.2, metallic=0.6)
     _M['rope'] = A.flat_material('rope', (0.16, 0.12, 0.08), 0.9)
     _M['bone'] = A.flat_material('bone', (0.45, 0.42, 0.36), 0.7)
     return _M
@@ -411,12 +412,12 @@ def _fields(t, state):
         return on * rim_fade(x, y, 0.55, 0.8) * (1 - farm)
 
     if state == 'normal':
-        _scatter_on(t, g, 'wheat', lib()['stalk_coll'], 26000, crop, 0.045, 0.45, tilt=0.06)
+        _scatter_on(t, g, 'wheat', lib()['stalk_coll'], 9000, crop, 0.085, 0.35, tilt=0.07)
     elif state == 'ash':
-        _scatter_on(t, g, 'stubble', lib()['stubble'], 9000, crop, 0.02, 0.5, tilt=0.15)
+        _scatter_on(t, g, 'stubble', lib()['stubble'], 4500, crop, 0.035, 0.5, tilt=0.15)
         _embers(t, g)
     else:
-        _scatter_on(t, g, 'wheat', lib()['stalk_coll'], 14000, crop, 0.035, 0.5, tilt=0.35)
+        _scatter_on(t, g, 'wheat', lib()['stalk_coll'], 5000, crop, 0.065, 0.45, tilt=0.35)
     # farmstead: a long barn and a granary
     house(t, 0.0, 0.45, 0.17, 0.08, 0.055, rot=ang, roof='thatch' if state != 'ash' else 'roof')
     house(t, 0.17, 0.32, 0.07, 0.06, 0.05, rot=ang + 1.57, roof='roof')
@@ -448,10 +449,10 @@ def _forest(t, state):
         return rim_fade(x, y, 0.55, 0.82) * clear
 
     if state == 'ash':
-        _scatter_on(t, g, 'trees', lib()['burnt'], 90, dens, 0.27, 0.35)
+        _scatter_on(t, g, 'trees', lib()['burnt'], 55, dens, 0.42, 0.3)
         _embers(t, g, 90)
     else:
-        _scatter_on(t, g, 'trees', lib()['pines'], 120, dens, 0.27, 0.35)
+        _scatter_on(t, g, 'trees', lib()['pines'], 70, dens, 0.42, 0.3)
     # a woodcutter's hut with a log pile in the clearing's north edge
     house(t, 0.12, 0.08, 0.08, 0.06, 0.045, rot=0.4, roof='roof', walls='wood')
     for i in range(4):
@@ -462,7 +463,7 @@ def _forest(t, state):
 
 def _quarry(t, state):
     m = M()
-    peaks = [(Vector((-0.1, 0.3)), 0.46, 0.66), (Vector((0.22, 0.26)), 0.36, 0.46), (Vector((-0.32, 0.0)), 0.28, 0.26)]
+    peaks = [(Vector((-0.08, 0.28)), 0.58, 1.0), (Vector((0.26, 0.24)), 0.44, 0.7), (Vector((-0.34, 0.0)), 0.34, 0.42)]
     cut = Vector((0.12, -0.02))
 
     def h(x, y):
@@ -523,7 +524,7 @@ def _fishery(t, state):
         p = Vector((x, y))
         d = (p - lc).length + 0.06 * A.fbm(x, y, 3.0, 3, t.seed)
         # a shallow lagoon: a sandy shelf, then a deeper channel in the middle
-        lagoon = -0.05 * (1 - A.smoothstep(0.30, 0.46, d)) - 0.07 * (1 - A.smoothstep(0.08, 0.3, d))
+        lagoon = -0.05 * (1 - A.smoothstep(0.38, 0.56, d)) - 0.07 * (1 - A.smoothstep(0.1, 0.36, d))
         dunes = 0.02 * A.fbm(x, y, 2.4, 4, t.seed)
         return (lagoon + dunes) * rim_fade(x, y, 0.6, 0.86)
 
@@ -531,19 +532,19 @@ def _fishery(t, state):
 
     def shore(x, y, z):
         d = (Vector((x, y)) - lc).length
-        return (1 - abs(d - 0.43) / 0.08) * rim_fade(x, y, 0.6, 0.85) if abs(d - 0.43) < 0.08 else 0.0
+        return (1 - abs(d - 0.53) / 0.08) * rim_fade(x, y, 0.6, 0.85) if abs(d - 0.53) < 0.08 else 0.0
 
     if state != 'ash':
         _scatter_on(t, g, 'reeds', lib()['reeds'], 600, shore, 0.055, 0.45)
         _scatter_on(t, g, 'grass', lib()['grass'], 220,
-                    lambda x, y, z: 0.7 * rim_fade(x, y, 0.55, 0.84) if (Vector((x, y)) - lc).length > 0.5 else 0,
+                    lambda x, y, z: 0.7 * rim_fade(x, y, 0.55, 0.84) if (Vector((x, y)) - lc).length > 0.6 else 0,
                     0.03, 0.5)
     if state != 'flood':
         # a thick slab of clear water, so its depth tints the sand below
-        water = slab('lagoon', 0.56, 0.16, m['water'] if state != 'ash' else m['flood'], 64)
+        water = slab('lagoon', 0.66, 0.16, m['water'] if state != 'ash' else m['flood'], 64)
         t.put(water, lc.x, lc.y, -0.012)
     # stilt huts along the lagoon's south-west shore, boats, drying racks
-    for i, (x, y, r) in enumerate([(-0.3, -0.05, 0.3), (-0.12, -0.2, -0.2), (0.28, -0.12, 0.6)]):
+    for i, (x, y, r) in enumerate([(-0.4, -0.12, 0.3), (-0.16, -0.36, -0.2), (0.4, -0.22, 0.6)]):
         for dx in (-0.025, 0.025):
             for dy in (-0.02, 0.02):
                 pole = A.cylinder('stilt', 0.003, 0.08, (0, 0, 0.0), m['wood'], 5)
@@ -554,8 +555,16 @@ def _fishery(t, state):
         t.objs[-1].location.z += 0.03
     for i in range(3):
         hull = A.rock('boat', 1.0, 40 + i, m['planks'], squash=0.35, rough=0.02)
-        hull.scale = (0.045, 0.016, 0.02)
-        t.put(hull, lc.x - 0.12 + i * 0.13, lc.y + 0.05 - (i % 2) * 0.1, -0.008, rot=0.3 + i * 0.9)
+        hull.scale = (0.075, 0.026, 0.03)
+        t.put(hull, lc.x - 0.2 + i * 0.2, lc.y + 0.08 - (i % 2) * 0.16, -0.008, rot=0.3 + i * 0.9)
+    if state == 'normal':
+        # big fish turning just under the surface, silver backs catching the light
+        for i in range(5):
+            a = i * 1.3 + 0.4
+            fish = A.rock('fish', 1.0, 70 + i, m['fish'], squash=0.45, rough=0.05)
+            fish.scale = (0.06, 0.02, 0.018)
+            t.put(fish, lc.x + 0.32 * math.cos(a) * (0.4 + 0.15 * (i % 3)), lc.y + 0.26 * math.sin(a) * (0.5 + 0.12 * (i % 2)),
+                  -0.03, rot=a + 1.4)
     for x, y in [(0.32, 0.38), (0.2, 0.46)]:
         for dx in (-0.04, 0.04):
             p = A.cylinder('rackpole', 0.003, 0.06, (0, 0, 0.03), m['wood'], 5)
@@ -568,7 +577,7 @@ def _fishery(t, state):
 
 def _clay(t, state):
     m = M()
-    pits = [(Vector((-0.22, 0.12)), 0.2), (Vector((0.2, 0.26)), 0.16), (Vector((0.18, -0.2)), 0.14)]
+    pits = [(Vector((-0.24, 0.1)), 0.28), (Vector((0.26, 0.28)), 0.22), (Vector((0.24, -0.24)), 0.2)]
 
     def h(x, y):
         p = Vector((x, y))
@@ -589,16 +598,16 @@ def _clay(t, state):
             pool = slab('puddle', r * 0.62, 0.08, muddy, 40)
             t.put(pool, c.x, c.y, -0.052)
     # a domed kiln glowing at its mouth, and stacks of drying bricks
-    kiln = A.rock('kiln', 0.07, 7, m['clay_brick'], squash=0.8, rough=0.05)
+    kiln = A.rock('kiln', 0.1, 7, m['clay_brick'], squash=0.8, rough=0.05)
     t.put(kiln, -0.05, 0.42, 0.0)
     mouth = A.box('mouth', (0.035, 0.01, 0.03), mat=m['fire'])
     t.put(mouth, -0.05, 0.355, 0.02)
     A.point_light(t.o + Vector((-0.05, 0.31, 0.05)), 0.25, (1.0, 0.45, 0.12), 0.01)
     for row in range(3):
         for col in range(4):
-            br = A.box('brick', (0.03, 0.015, 0.012), mat=m['clay_brick'], bevel=0.001)
-            t.put(br, -0.1 + col * 0.034, -0.36 + row * 0.022, 0.006 + (col % 2) * 0.012, rot=0.1)
-    house(t, 0.4, 0.05, 0.07, 0.05, 0.04, rot=-0.5, roof='roof', walls='planks')
+            br = A.box('brick', (0.05, 0.025, 0.02), mat=m['clay_brick'], bevel=0.0015)
+            t.put(br, -0.2 + col * 0.056, -0.4 + row * 0.036, 0.01 + (col % 2) * 0.02, rot=0.1)
+    house(t, 0.46, 0.0, 0.07, 0.05, 0.04, rot=-0.5, roof='roof', walls='planks')
     if state == 'ash':
         _embers(t, g, 50)
 
