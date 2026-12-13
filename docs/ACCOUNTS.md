@@ -1,0 +1,67 @@
+# Accounts and friends
+
+Players can sign in with Google to get an account. Guests can still play everything without
+one.
+
+- **Profile**: a name to show at the table, a unique username (3 to 16 lowercase letters,
+  numbers or `_`), the Google photo, and a record of online matches played and won.
+- **Friends**: search by username, send a request, accept or decline, remove. Friends show
+  as online when their game was open in the last 3 minutes.
+- **Invites**: "Play" next to a friend makes a private room and invites them. In a private
+  room, "Invite friends" sends the room to any friend. An invite pops up wherever the friend
+  is in the game, with a Join button, and stays on their account screen for 30 minutes.
+- **Account**: change your name or username, sign out, or delete the account and everything
+  it wrote.
+
+The home screen's top-right button opens it, with a badge for waiting requests and invites.
+
+## How it is stored (free Spark plan, no Cloud Functions)
+
+| Firestore path | What | Who writes it |
+| --- | --- | --- |
+| `profiles/{uid}` | name, username, photo, played, won, lastSeen | its owner |
+| `usernames/{name}` | `{uid}`, so each username has one owner | its owner |
+| `friendRequests/{from}_{to}` | a pending request | the sender; either side deletes |
+| `users/{uid}/friends/{other}` | `{since}` | both sides at once, when the receiver accepts |
+| `users/{uid}/matches/{room}` | counted matches, so each counts once | its owner |
+| `invites/{from}_{to}` | a room code for a friend | the sender, to friends only |
+
+The rules in `firestore.rules` check all of this, including that guests cannot have a
+profile and that a friendship can only be written by the person who received the request.
+As with rooms, the record is written by the player's own device, so a modded client could
+inflate its wins by one per match.
+
+Signing in with Google upgrades a guest's account in place (same uid), so a room seat the
+guest already had stays theirs. If that Google account already has an account here, the game
+switches to it instead.
+
+Code: `lib/account/` (models, store, the `Accounts` state), `lib/isles_ui/account_screen.dart`.
+Tests: `test/account/accounts_test.dart`, and the rules in
+`tools/firestore_rules_test/accounts.mjs` (`npm test` there runs both rules tests on the
+emulator).
+
+## Setting it up (once, in the Firebase console)
+
+1. **Turn on Google sign-in.** Firebase console, project `storm-island-71f3e` >
+   Authentication > Sign-in method > Add new provider > Google > Enable. Pick your email as
+   the support email, then Save.
+2. **Allow the website.** Authentication > Settings > Authorized domains > Add domain:
+   `stormisland.vercel.app`. (`localhost` is there already, for `flutter run -d chrome`.)
+3. **Deploy the rules**, from the repo folder on your PC:
+
+   ```
+   firebase deploy --only firestore:rules
+   ```
+
+   Without this step sign-in works but saving a profile fails with "The server refused
+   that change."
+4. **Android only** (skip if you only use the website). Google sign-in in the app needs your
+   PC's signing key registered:
+   - In the repo, run `cd android` then `.\gradlew signingReport`, and copy the `SHA1` line of
+     the `debug` variant.
+   - Firebase console > Project settings > Your apps > the Android app > Add fingerprint,
+     paste it, Save.
+   - Download `google-services.json` again from the same page and replace
+     `android/app/google-services.json` (or run `flutterfire configure` again).
+
+No indexes need creating: every query uses one field.

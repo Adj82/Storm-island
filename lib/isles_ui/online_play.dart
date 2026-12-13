@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide Action;
 import 'package:flutter/services.dart';
 
+import '../account/accounts.dart';
 import '../core/prefs.dart';
 import '../isles/isles.dart';
 import '../online/firestore_store.dart';
@@ -16,6 +17,7 @@ import '../online/online_service.dart';
 import '../online/room.dart';
 import '../online/room_session.dart';
 import '../online/store.dart';
+import 'account_screen.dart';
 import 'fx.dart';
 import 'look.dart';
 import 'table_screen.dart';
@@ -46,7 +48,7 @@ enum OnlineGo {
 
 /// Does one online action and then opens its room in place of itself.
 class OnlinePlayScreen extends StatefulWidget {
-  const OnlinePlayScreen({super.key, required this.go, this.code, this.service});
+  const OnlinePlayScreen({super.key, required this.go, this.code, this.service, this.invite = const []});
 
   final OnlineGo go;
 
@@ -55,6 +57,9 @@ class OnlinePlayScreen extends StatefulWidget {
 
   /// For tests: a service with an in-memory store instead of Firebase.
   final OnlineService? service;
+
+  /// Friends (uids) to invite once the private room is made.
+  final List<String> invite;
 
   @override
   State<OnlinePlayScreen> createState() => _OnlinePlayScreenState();
@@ -105,6 +110,11 @@ class _OnlinePlayScreenState extends State<OnlinePlayScreen> {
         OnlineGo.join => await s.joinRoom(widget.code ?? '', _name),
         OnlineGo.rejoin => await _rejoin(s),
       };
+      for (final friend in widget.invite) {
+        unawaited(
+          Accounts.current.value?.invite(friend, code).catchError((Object e) => debugPrint('Invite failed: $e')),
+        );
+      }
       if (!mounted) return;
       Prefs.islesRoom.value = code;
       final service = s;
@@ -429,6 +439,31 @@ class _RoomScreenState extends State<RoomScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  bool _counted = false;
+
+  /// Adds a finished match to the signed-in player's record (once).
+  void _count(Room room) {
+    if (_counted || room.winner < 0) return;
+    final seat = room.seatOf(widget.service.uid ?? '');
+    if (seat < 0) return;
+    _counted = true;
+    unawaited(Accounts.current.value?.recordMatch(room.code, won: room.winner == seat));
+  }
+
+  Future<void> _inviteFriends(Room room) async {
+    final a = Accounts.current.value;
+    if (a == null || !a.signedIn || a.profile == null) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AccountScreen()));
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Look.panel,
+      showDragHandle: true,
+      builder: (context) => _InviteSheet(accounts: a, room: room),
+    );
+  }
+
   Future<void> _try(Future<void> Function() action) async {
     try {
       await action();
@@ -449,7 +484,10 @@ class _RoomScreenState extends State<RoomScreen> {
       Prefs.islesRoom.value = '';
       body = _endedByHost(room);
     } else if (room.status != RoomStatus.lobby && session.game != null) {
-      if (room.status == RoomStatus.over) Prefs.islesRoom.value = '';
+      if (room.status == RoomStatus.over) {
+        Prefs.islesRoom.value = '';
+        _count(room);
+      }
       body = TableScreen.online(session, key: ValueKey('table-${room.seed}'));
     } else {
       body = _lobby(room);
@@ -564,6 +602,12 @@ class _RoomScreenState extends State<RoomScreen> {
                           icon: const Icon(Icons.link_rounded, size: 18),
                           label: const Text('Copy invite link'),
                         ),
+                      TextButton.icon(
+                        key: const Key('inviteFriends'),
+                        onPressed: room.full ? null : () => _inviteFriends(room),
+                        icon: const Icon(Icons.group_add_rounded, size: 18),
+                        label: const Text('Invite friends'),
+                      ),
                     ],
                   ),
                 ],
@@ -760,4 +804,69 @@ class _SeatTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Your friends, online first, each with a button that sends them this room.
+class _InviteSheet extends StatefulWidget {
+  const _InviteSheet({required this.accounts, required this.room});
+  final Accounts accounts;
+  final Room room;
+
+  @override
+  State<_InviteSheet> createState() => _InviteSheetState();
+}
+
+class _InviteSheetState extends State<_InviteSheet> {
+  final sent = <String>{};
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.accounts,
+    builder: (context, _) {
+      final a = widget.accounts;
+      final t = a.now();
+      return SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              const Padding(padding: EdgeInsets.only(bottom: 10), child: SectionLabel('INVITE FRIENDS')),
+              if (a.friends.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('No friends yet. Add some from your account.', style: TextStyle(color: Colors.white60)),
+                ),
+              for (final f in a.friends)
+                ListTile(
+                  key: Key('inviteSheet-${f.uid}'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Avatar(name: f.name, photo: f.photo, online: f.onlineAt(t)),
+                  title: Text(f.name),
+                  subtitle: Text(f.onlineAt(t) ? 'online' : '@${f.username}'),
+                  trailing: widget.room.has(f.uid)
+                      ? const Text('At the table', style: TextStyle(color: Colors.white54))
+                      : sent.contains(f.uid)
+                      ? const Text('Invited', style: TextStyle(color: Look.bronze))
+                      : FilledButton(
+                          onPressed: () async {
+                            try {
+                              await a.invite(f.uid, widget.room.code);
+                              if (mounted) setState(() => sent.add(f.uid));
+                            } on Object catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
+                              }
+                            }
+                          },
+                          child: const Text('Invite'),
+                        ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }

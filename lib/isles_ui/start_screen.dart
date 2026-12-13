@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../core/prefs.dart';
 import '../isles/isles.dart';
+import 'account_screen.dart';
 import 'board.dart';
 import 'fx.dart';
 import 'look.dart';
@@ -173,30 +174,6 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       return;
     }
     _online(OnlineGo.join, _typedCode);
-  }
-
-  Future<void> _editName() async {
-    final c = TextEditingController(text: Prefs.name.value);
-    final v = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Look.panel,
-        title: const Text('Your captain name'),
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          maxLength: 20,
-          onSubmitted: (t) => Navigator.pop(context, t),
-          decoration: const InputDecoration(border: OutlineInputBorder(), prefixIcon: Icon(Icons.sailing)),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, c.text), child: const Text('Save')),
-        ],
-      ),
-    );
-    c.dispose();
-    if (v != null && mounted) setState(() => Prefs.name.value = v.trim());
   }
 
   void _passAndPlaySheet() {
@@ -420,7 +397,6 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
   static final _body = TextStyle(fontSize: 15.5, height: 1.55, color: Look.parchment.withValues(alpha: 0.68));
 
   Widget _topBar(bool wide) {
-    final name = Prefs.name.value.trim();
     return Row(
       children: [
         _Crest(animation: storm),
@@ -441,15 +417,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
             ),
           ),
         ),
-        TextButton.icon(
-          onPressed: _editName,
-          style: TextButton.styleFrom(foregroundColor: Look.parchment.withValues(alpha: 0.85)),
-          icon: const Icon(Icons.sailing, size: 18, color: Look.bronze),
-          label: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: wide ? 160 : 70),
-            child: Text(name.isEmpty ? (wide ? 'Set your name' : 'Name') : name, overflow: TextOverflow.ellipsis),
-          ),
-        ),
+        AccountButton(wide: wide, onTap: () => _open(const AccountScreen())),
         ValueListenableBuilder<bool>(
           valueListenable: Prefs.sound,
           builder: (context, on, _) => IconButton(

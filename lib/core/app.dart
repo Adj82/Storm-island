@@ -1,4 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import '../account/account.dart';
+import '../account/accounts.dart';
 
 import '../isles_ui/online_play.dart';
 import '../isles_ui/start_screen.dart';
@@ -17,6 +22,9 @@ class StormboundApp extends StatelessWidget {
       title: 'Stormbound Isles',
       debugShowCheckedModeBanner: false,
       theme: stormboundTheme(),
+      navigatorKey: appNavigator,
+      scaffoldMessengerKey: appMessenger,
+      builder: (context, child) => InviteWatcher(child: child ?? const SizedBox()),
       home: isles != null
           ? isles!.screen()
           : roomCode != null
@@ -79,4 +87,75 @@ ThemeData stormboundTheme() {
       contentTextStyle: TextStyle(color: Color(0xFFEDE3CB), fontFamily: 'Roboto'),
     ),
   );
+}
+
+final appNavigator = GlobalKey<NavigatorState>();
+final appMessenger = GlobalKey<ScaffoldMessengerState>();
+
+/// Pops up a friend's invite wherever the player is, with a button that joins the room.
+class InviteWatcher extends StatefulWidget {
+  const InviteWatcher({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<InviteWatcher> createState() => _InviteWatcherState();
+}
+
+class _InviteWatcherState extends State<InviteWatcher> {
+  Accounts? _accounts;
+  final _shown = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    Accounts.current.addListener(_attach);
+    _attach();
+  }
+
+  void _attach() {
+    if (identical(_accounts, Accounts.current.value)) return;
+    _accounts?.removeListener(_check);
+    _accounts = Accounts.current.value?..addListener(_check);
+    _check();
+  }
+
+  void _check() {
+    final a = _accounts;
+    if (a == null) return;
+    for (final i in a.invites) {
+      final key = '${i.id}@${i.createdAt}';
+      if (!_shown.add(key)) continue;
+      _show(a, i);
+    }
+  }
+
+  void _show(Accounts a, GameInvite i) {
+    appMessenger.currentState?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 12),
+        content: Text('${i.fromName} invites you to a match'),
+        action: SnackBarAction(
+          label: 'Join',
+          onPressed: () {
+            unawaited(a.dismissInvite(i));
+            appNavigator.currentState?.push(
+              MaterialPageRoute<void>(
+                builder: (_) => OnlinePlayScreen(go: OnlineGo.join, code: i.room),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    Accounts.current.removeListener(_attach);
+    _accounts?.removeListener(_check);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

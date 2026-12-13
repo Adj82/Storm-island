@@ -5,7 +5,7 @@ The new game can be played online: **Quick Match** seats you with random players
 their own device (browser or Android).
 
 It runs on Firebase's free **Spark** plan: Cloud Firestore keeps the rooms, and players
-sign in anonymously (no accounts, just a name). There is no game server and no Cloud
+sign in anonymously, or with Google for an account and friends (see ACCOUNTS.md). There is no game server and no Cloud
 Functions.
 
 ## How it works

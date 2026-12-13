@@ -161,5 +161,118 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // ---- Accounts (Google sign-in) ------------------------------------------------------------
+    // Guests (anonymous) can read profiles but cannot have one, add friends or send invites.
+
+    function authed() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function google() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+    function areFriends(a, b) {
+      return exists(/databases/$(database)/documents/users/$(a)/friends/$(b));
+    }
+    // Ids of requests and invites are "{from}_{to}".
+    function pairHas(id, who) {
+      let parts = id.split('_');
+      return parts.size() == 2 && (parts[0] == who || parts[1] == who);
+    }
+
+    // What everyone can see about a player. Only its owner writes it.
+    match /profiles/{owner} {
+      function ownsUsername(d) {
+        return getAfter(/databases/$(database)/documents/usernames/$(d.username)).data.uid == owner;
+      }
+      function goodProfile(d) {
+        return d.keys().hasOnly(['name', 'username', 'photo', 'played', 'won', 'lastSeen', 'createdAt'])
+          && d.name is string && d.name.size() >= 1 && d.name.size() <= 20
+          && d.username is string && d.username.matches('^[a-z0-9_]{3,16}$')
+          && d.photo is string && d.photo.size() <= 600
+          && d.played is int && d.won is int && d.won >= 0 && d.won <= d.played
+          && d.lastSeen is int && d.createdAt is int;
+      }
+      allow get: if authed();
+      // username search and friend lists: small pages only
+      allow list: if authed() && request.query.limit <= 30;
+      allow create: if google() && uid() == owner && goodProfile(request.resource.data)
+        && ownsUsername(request.resource.data)
+        && request.resource.data.played == 0 && request.resource.data.won == 0;
+      allow update: if google() && uid() == owner && goodProfile(request.resource.data)
+        && ownsUsername(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        // the record only grows, one match at a time
+        && request.resource.data.played - resource.data.played in [0, 1]
+        && request.resource.data.won - resource.data.won in [0, 1];
+      allow delete: if authed() && uid() == owner;
+    }
+
+    // Who holds each username: usernames/{name} = {uid}. First come, first served.
+    match /usernames/{name} {
+      allow get: if authed();
+      allow create: if google() && name.matches('^[a-z0-9_]{3,16}$')
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == uid();
+      allow delete: if authed() && resource.data.uid == uid();
+      allow update: if false;
+    }
+
+    match /users/{owner} {
+      // A friendship is two documents, users/{a}/friends/{b} and users/{b}/friends/{a}, written
+      // together when the person a request was sent to accepts it.
+      match /friends/{other} {
+        function accepting() {
+          return (uid() == owner && exists(/databases/$(database)/documents/friendRequests/$(other + '_' + owner)))
+            || (uid() == other && exists(/databases/$(database)/documents/friendRequests/$(owner + '_' + other)));
+        }
+        allow read: if authed() && uid() == owner;
+        allow create: if google() && owner != other && accepting()
+          && request.resource.data.keys().hasOnly(['since']) && request.resource.data.since is int;
+        // either friend can end it, for both
+        allow delete: if authed() && (uid() == owner || uid() == other);
+        allow update: if false;
+      }
+      // Online matches already counted on the profile, so each counts once.
+      match /matches/{room} {
+        allow read, delete: if authed() && uid() == owner;
+        allow create: if google() && uid() == owner && request.resource.data.keys().hasOnly(['won', 'at']);
+        allow update: if false;
+      }
+    }
+
+    match /friendRequests/{id} {
+      function goodRequest(d) {
+        return d.keys().hasOnly(['from', 'to', 'fromName', 'fromUsername', 'fromPhoto', 'toName', 'toUsername', 'createdAt'])
+          && d.from == uid() && d.to is string && d.to != uid() && id == d.from + '_' + d.to
+          && d.fromName is string && d.fromName.size() <= 20
+          && d.fromUsername is string && d.fromUsername.size() <= 16
+          && d.fromPhoto is string && d.fromPhoto.size() <= 600
+          && d.toName is string && d.toName.size() <= 20
+          && d.toUsername is string && d.toUsername.size() <= 16
+          && d.createdAt is int;
+      }
+      allow get: if authed() && pairHas(id, uid());
+      allow list: if authed() && (resource.data.to == uid() || resource.data.from == uid());
+      allow create: if google() && goodRequest(request.resource.data)
+        && exists(/databases/$(database)/documents/profiles/$(request.resource.data.to))
+        && !areFriends(uid(), request.resource.data.to);
+      allow delete: if authed() && pairHas(id, uid());
+      allow update: if false;
+    }
+
+    // An invite to a friend's private room: invites/{from}_{to}, a newer one replaces it.
+    match /invites/{id} {
+      function goodInvite(d) {
+        return d.keys().hasOnly(['from', 'to', 'fromName', 'room', 'createdAt'])
+          && d.from == uid() && d.to is string && id == d.from + '_' + d.to
+          && d.fromName is string && d.fromName.size() <= 20
+          && d.room is string && d.room.size() == 6
+          && d.createdAt is int
+          && areFriends(d.to, uid());
+      }
+      allow get: if authed() && pairHas(id, uid());
+      allow list: if authed() && (resource.data.to == uid() || resource.data.from == uid());
+      allow create, update: if google() && goodInvite(request.resource.data);
+      allow delete: if authed() && pairHas(id, uid());
+    }
   }
 }

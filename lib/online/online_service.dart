@@ -27,7 +27,7 @@ class OnlineService {
   /// This device's user id; null until [signIn].
   String? get uid => _uid;
 
-  Future<String> signIn() async => _uid ??= await store.signIn();
+  Future<String> signIn() async => _uid = await store.signIn();
 
   String get _me {
     final u = _uid;

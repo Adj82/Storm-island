@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "pretest": "node -e \"require('fs').copyFileSync('../../firestore.rules', 'firestore.rules')\"",
-    "test": "firebase emulators:exec --only firestore --project demo-stormbound \"node test.mjs\""
+    "test": "firebase emulators:exec --only firestore --project demo-stormbound \"node test.mjs && node accounts.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.0",
