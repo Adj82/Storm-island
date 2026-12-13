@@ -96,6 +96,57 @@ def erase_badge(img, box, shift):
     return (img * (1 - soft) + patch * soft).astype(np.uint8)
 
 
+# colour grades, per palette and tile: (hue band lo, hi on 0-180, hue to pull it towards, how far,
+# saturation and brightness in the band), then the whole tile's saturation, brightness, gamma
+PALETTES = {
+    'reference': {},
+    # warm and bright: ripe gold wheat, fresh spring forest, the rest clean and lifted
+    'harvest': {
+        'fields': ((8, 34), 25, 0.7, 1.35, 1.28, 1.05, 1.08, 0.92),
+        'forest': ((30, 95), 52, 0.45, 1.12, 1.45, 1.0, 1.12, 0.85),
+        'clay': ((0, 22), 11, 0.3, 1.12, 1.1, 1.0, 1.05, 0.95),
+        'quarry': ((0, 180), 0, 0.0, 0.85, 1.12, 1.0, 1.05, 0.92),
+        'fishery': ((80, 110), 92, 0.5, 1.2, 1.18, 1.0, 1.05, 0.92),
+        'desert': ((0, 180), 0, 0.0, 0.9, 1.08, 1.0, 1.05, 0.95),
+    },
+    # a painted storybook: saturated, high key, every resource its own strong colour
+    'storybook': {
+        'fields': ((8, 34), 27, 0.85, 1.6, 1.38, 1.1, 1.1, 0.88),
+        'forest': ((30, 95), 55, 0.6, 1.3, 1.6, 1.05, 1.12, 0.82),
+        'clay': ((0, 22), 9, 0.5, 1.4, 1.15, 1.1, 1.06, 0.92),
+        'quarry': ((0, 180), 0, 0.0, 0.7, 1.18, 1.0, 1.08, 0.88),
+        'fishery': ((80, 110), 88, 0.7, 1.45, 1.25, 1.1, 1.06, 0.9),
+        'desert': ((0, 180), 0, 0.0, 0.8, 1.12, 1.0, 1.05, 0.92),
+    },
+    # moonlit: soft and natural, colours kept but calmer, so the dusk scene leads
+    'moonlit': {
+        'fields': ((8, 34), 23, 0.5, 1.15, 1.18, 0.95, 1.04, 0.95),
+        'forest': ((30, 95), 48, 0.35, 0.95, 1.3, 0.95, 1.06, 0.9),
+        'clay': ((0, 22), 12, 0.2, 0.95, 1.02, 0.92, 1.0, 1.0),
+        'quarry': ((0, 180), 0, 0.0, 0.8, 1.05, 0.95, 1.02, 0.97),
+        'fishery': ((80, 110), 96, 0.4, 1.05, 1.1, 0.95, 1.02, 0.96),
+        'desert': ((0, 180), 0, 0.0, 0.85, 1.02, 0.95, 1.0, 1.0),
+    },
+}
+
+
+def grade(rgb, g):
+    if not g:
+        return rgb
+    (lo, hi), target, pull, bsat, bval, sat, val, gamma = g
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV).astype(np.float32)
+    h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    # a soft band: full inside, fading over 6 hue steps at its ends, and only where there is colour
+    edge = np.minimum(np.clip((h - lo) / 6 + 1, 0, 1), np.clip((hi - h) / 6 + 1, 0, 1))
+    w = edge * np.clip(s / 60, 0, 1)
+    h = h + (target - h) * pull * w
+    s = s * (1 + (bsat - 1) * w) * sat
+    v = v * (1 + (bval - 1) * w) * val
+    v = 255 * (np.clip(v, 0, 255) / 255) ** gamma
+    out = cv2.cvtColor(np.dstack([h, np.clip(s, 0, 255), v]).astype(np.uint8), cv2.COLOR_HSV2RGB)
+    return out
+
+
 def undo_daylight(rgb):
     """Inverse of the board's daylight lift (gain 1.4, saturation 1.15, +14), so the art
     shows on screen with the reference's own colours."""
@@ -157,6 +208,7 @@ def main():
     args = sys.argv[1:]
     ref = cv2.imread(args[0], cv2.IMREAD_COLOR)  # BGR
     preview = Path(args[args.index('--preview') + 1]) if '--preview' in args else None
+    palette = args[args.index('--palette') + 1] if '--palette' in args else 'reference'
     h = homography()
     face = hex_mask()
     manifest_path = ROOT / 'assets/isles/sprites.json'
@@ -168,6 +220,7 @@ def main():
         for x0, y0, x1, y1, dx, dy in patches:
             rgb = patch(rgb, (x0, y0, x1, y1), (dx, dy))
         alpha = face
+        rgb = grade(rgb, PALETTES[palette].get(name))
         variants = {'normal': rgb, 'flood': flooded(rgb), 'ash': ashen(rgb)}
         for kind, art in variants.items():
             out = np.dstack([undo_daylight(art), alpha])
