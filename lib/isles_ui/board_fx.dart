@@ -723,6 +723,7 @@ class FxPainter extends CustomPainter {
     final now = clock.value;
     canvas.clipRect(Offset.zero & size);
     if (weather) {
+      _volcano(canvas, now);
       _firelight(canvas, now);
       _aftermath(canvas, now);
       _warnings(canvas, now);
@@ -733,6 +734,70 @@ class FxPainter extends CustomPainter {
       f.paint(canvas, l, size, ((now - f.start) / f.duration).clamp(0.0, 1.0));
     }
     if (weather) _lightning(canvas, size, now);
+  }
+
+  /// Where the volcano's crater is on the rendered sea, in board units from the island's
+  /// centre (printed by tools/art/seascape.py).
+  static const crater = Offset(-6.3, -1.95);
+
+  /// The volcano on its island to the west: the crater breathes fire, ash rolls up from it
+  /// and drifts away west, and now and then it throws up sparks.
+  void _volcano(Canvas c, double now) {
+    final u = l.unit;
+    final at = l.center + crater * u;
+    final breath = 0.65 + 0.2 * math.sin(now * 1.7) + 0.15 * math.sin(now * 4.1);
+    final glow = Rect.fromCircle(center: at, radius: u * 0.45);
+    c.drawOval(
+      glow,
+      Paint()
+        ..blendMode = BlendMode.plus
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFFFF7A2A).withValues(alpha: 0.5 * breath),
+            const Color(0x00FF4A10),
+          ],
+        ).createShader(glow),
+    );
+    // ash: puffs rolling out of the crater, swelling and blown away west, thinning out
+    const puffs = 9, period = 12.0;
+    for (var i = 0; i < puffs; i++) {
+      final k = ((now + i * period / puffs) % period) / period;
+      final sway = math.sin(now * 0.3 + i * 1.7) * u * 0.08;
+      final p = at + Offset(-u * 1.8 * k + sway, -u * 0.55 * k + u * 0.35 * k * k);
+      final r = u * (0.16 + 0.7 * k);
+      final a = 0.75 * math.sin(math.pi * math.min(1.0, k * 1.25)) * (1 - k * 0.5);
+      if (a <= 0.01) continue;
+      // lit orange from below near the crater, then cold grey
+      final w = math.min(1.0, k * 3);
+      int mix(int a, int b) => (a + (b - a) * w).round();
+      // soft edged from rings of plain fill (cheap, and the same on every renderer)
+      for (final (scale, share) in const [(1.0, 0.25), (0.78, 0.3), (0.55, 0.45)]) {
+        c.drawCircle(
+          p,
+          r * scale,
+          Paint()..color = Color.fromRGBO(mix(0x9A, 0x9C), mix(0x6A, 0x96), mix(0x48, 0x90), a * share),
+        );
+      }
+    }
+    // a burst of sparks every few seconds, thrown up and falling back
+    const burst = 7.0;
+    final v = (now % burst) / burst;
+    final round = (now / burst).floor();
+    for (var i = 0; i < 12; i++) {
+      final launch = _hash(round * 31 + i) * 0.1;
+      final s = (v - launch) / 0.18;
+      if (s <= 0 || s >= 1) continue;
+      final dir = (_hash(round * 17 + i + 60) - 0.5) * 1.6;
+      final up = u * (0.35 + 0.45 * _hash(round * 13 + i + 80));
+      final p = at + Offset(dir * u * 0.45 * s, -up * 4 * s * (1 - s));
+      c.drawCircle(
+        p,
+        math.max(1.0, u * 0.022),
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..color = Color.lerp(const Color(0xFFFFE6A0), const Color(0xFFE0401A), s)!.withValues(alpha: 1 - s * 0.6),
+      );
+    }
   }
 
   /// Life on the land a disaster left: smoke curling up from ash over smouldering cracks,

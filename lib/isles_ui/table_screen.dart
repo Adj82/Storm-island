@@ -15,7 +15,7 @@ import 'art.dart';
 import 'board.dart';
 import 'cards.dart';
 import 'dice.dart';
-import 'fx.dart' show ForgeButton, MatchBackdrop, Metal;
+import 'fx.dart' show ForgeButton, Metal;
 import 'look.dart';
 import 'rules_sheet.dart';
 import 'table.dart';
@@ -83,6 +83,35 @@ class _Table extends StatefulWidget {
 class _TableState extends State<_Table> {
   final _stack = GlobalKey();
   final _board = GlobalKey();
+
+  /// The whole-screen box the sea fills, and the empty slot between the controls the island
+  /// is fitted into.
+  final _sea = GlobalKey();
+  final _slot = GlobalKey();
+  EdgeInsets _inset = EdgeInsets.zero;
+
+  /// Fits the island into the slot the layout left for it, once that slot has been laid out.
+  void _measureSlot() {
+    final sea = _sea.currentContext?.findRenderObject() as RenderBox?;
+    final slot = _slot.currentContext?.findRenderObject() as RenderBox?;
+    if (sea == null || slot == null || !sea.hasSize || !slot.hasSize || !mounted) return;
+    final tl = sea.globalToLocal(slot.localToGlobal(Offset.zero));
+    final inset = EdgeInsets.fromLTRB(
+      tl.dx,
+      tl.dy,
+      sea.size.width - tl.dx - slot.size.width,
+      sea.size.height - tl.dy - slot.size.height,
+    );
+    bool near(double a, double b) => (a - b).abs() < 0.5;
+    if (near(inset.left, _inset.left) &&
+        near(inset.top, _inset.top) &&
+        near(inset.right, _inset.right) &&
+        near(inset.bottom, _inset.bottom)) {
+      return;
+    }
+    setState(() => _inset = inset);
+  }
+
   final _dice = GlobalKey();
   final _seats = [for (var i = 0; i < Rules.maxPlayers; i++) GlobalKey()];
   final List<_Flight> _flights = [];
@@ -138,7 +167,7 @@ class _TableState extends State<_Table> {
     Offset? onTile(Hex h) {
       final box = _board.currentContext?.findRenderObject() as RenderBox?;
       if (box == null || !box.hasSize) return null;
-      final l = BoardLayout(box.size, angled: IslesArt.instance.ready);
+      final l = BoardLayout.within(box.size, _inset, angled: IslesArt.instance.ready);
       return local(box.localToGlobal(l.onHex(h, 0, 0)));
     }
 
@@ -256,13 +285,20 @@ class _TableState extends State<_Table> {
       },
       builder: (context, s) {
         final t = context.read<TableCubit>();
-        final board = _Board(t, s, boardKey: _board);
+        WidgetsBinding.instance.addPostFrameCallback((_) => _measureSlot());
         return _Incoming(
           _incoming(),
           child: Scaffold(
+            backgroundColor: const Color(0xFF05566F),
             body: Stack(
               children: [
-                const Positioned.fill(child: MatchBackdrop()),
+                // the island in its sea fills the screen, under the bars and the players' cards
+                Positioned.fill(
+                  child: SizedBox.expand(
+                    key: _sea,
+                    child: _Board(t, s, boardKey: _board, inset: _inset),
+                  ),
+                ),
                 SafeArea(
                   child: Stack(
                     key: _stack,
@@ -271,7 +307,7 @@ class _TableState extends State<_Table> {
                         child: LayoutBuilder(
                           builder: (context, box) {
                             final wide = box.maxWidth >= 900 && box.maxWidth >= box.maxHeight * 1.2;
-                            return wide ? _wide(t, s, board) : _narrow(t, s, board);
+                            return wide ? _wide(t, s) : _narrow(t, s);
                           },
                         ),
                       ),
@@ -306,7 +342,7 @@ class _TableState extends State<_Table> {
 
   /// A wide screen: the island fills everything between a slim bar and the dock, with the
   /// four players' cards over the sea in its corners.
-  Widget _wide(TableCubit t, TableState s, Widget board) {
+  Widget _wide(TableCubit t, TableState s) {
     const w = 250.0;
     return Column(
       children: [
@@ -314,7 +350,7 @@ class _TableState extends State<_Table> {
         Expanded(
           child: Stack(
             children: [
-              Positioned.fill(child: board),
+              Positioned.fill(child: SizedBox(key: _slot)),
               Positioned(
                 top: 8,
                 left: w + 22,
@@ -334,7 +370,7 @@ class _TableState extends State<_Table> {
 
   /// A phone or a narrow window: two players' cards above the island, two below it, and
   /// the dock at the bottom.
-  Widget _narrow(TableCubit t, TableState s, Widget board) {
+  Widget _narrow(TableCubit t, TableState s) {
     return Column(
       children: [
         _TopBar(t),
@@ -351,7 +387,7 @@ class _TableState extends State<_Table> {
         Expanded(
           child: Stack(
             children: [
-              Positioned.fill(child: board),
+              Positioned.fill(child: SizedBox(key: _slot)),
               Positioned(top: 2, left: 4, child: _DiceShow(t.game, size: 30, key: _dice)),
               Positioned(bottom: 2, left: 8, right: 8, child: _Banner(t, s)),
             ],
@@ -1482,10 +1518,11 @@ class _MoveButtonState extends State<_MoveButton> {
 // ---- The board, and what a tap on it does -----------------------------------------------------
 
 class _Board extends StatelessWidget {
-  const _Board(this.t, this.s, {this.boardKey});
+  const _Board(this.t, this.s, {this.boardKey, this.inset = EdgeInsets.zero});
   final TableCubit t;
   final TableState s;
   final Key? boardKey;
+  final EdgeInsets inset;
 
   Game get g => t.game;
 
@@ -1588,7 +1625,7 @@ class _Board extends StatelessWidget {
       maxScale: 3,
       child: IslesBoard(
         key: boardKey,
-        floating: true,
+        inset: inset,
         game: g,
         version: s.version * 10 + s.tool.index,
         targets: _targets(),

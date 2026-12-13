@@ -400,12 +400,12 @@
   "w": 256
  },
  "sea": {
-  "ax": 832.0,
-  "ay": 716.8,
+  "ax": 1664.0,
+  "ay": 1152.0,
   "file": "assets/isles/board/sea.webp",
-  "h": 1472,
+  "h": 2048,
   "ppu": 128,
-  "w": 1664
+  "w": 3328
  },
  "stronghold_blue": {
   "ax": 205.0,

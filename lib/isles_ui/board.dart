@@ -29,6 +29,11 @@ class BoardLayout {
     if (angled) center = center.translate(0, -unit * 0.1);
   }
 
+  /// The island fitted into the part of [size] left inside [inset]: the board fills a whole
+  /// screen of sea, while the island keeps clear of the controls laid over it.
+  factory BoardLayout.within(Size size, EdgeInsets inset, {bool angled = false}) =>
+      BoardLayout(inset.deflateSize(size), angled: angled)..center += Offset(inset.left, inset.top);
+
   final bool angled;
 
   /// The distance from a hex's centre to its corners.
@@ -89,6 +94,7 @@ class IslesBoard extends StatefulWidget {
     this.onTile,
     this.preview = false,
     this.floating = false,
+    this.inset = EdgeInsets.zero,
   });
 
   final Game game;
@@ -99,6 +105,9 @@ class IslesBoard extends StatefulWidget {
 
   /// The island floats over a backdrop: the sea fades out at the edges to show what is behind.
   final bool floating;
+
+  /// The part of the board's box that the island keeps clear of (the sea still fills it).
+  final EdgeInsets inset;
 
   /// Changes whenever [game] does, so the board repaints.
   final int version;
@@ -198,7 +207,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     return LayoutBuilder(
       builder: (context, box) {
         final size = box.biggest;
-        final layout = BoardLayout(size, angled: ready);
+        final layout = BoardLayout.within(size, widget.inset, angled: ready);
         final g = widget.game;
         final peek = _peek;
         final peekTile = peek == null ? null : g.tiles[peek];
@@ -817,6 +826,8 @@ class _ArtBoardPainter extends _BoardPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
+    // the rendered sea is shown as rendered; the tiles and pieces are lifted to daylight
+    if (!floating) _seaArt(canvas, size);
     canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
     _paintArt(canvas, size);
     canvas.restore();
@@ -824,7 +835,7 @@ class _ArtBoardPainter extends _BoardPainter {
   }
 
   void _paintArt(Canvas canvas, Size size) {
-    _seaArt(canvas, size);
+    if (floating) _seaArt(canvas, size);
     final tiles = g.tiles.values.toList()..sort((a, b) => l.hex(a.hex).dy.compareTo(l.hex(b.hex).dy));
     for (final t in tiles) {
       _tileArt(canvas, t);
@@ -867,7 +878,7 @@ class _ArtBoardPainter extends _BoardPainter {
   }
 
   void _seaArt(Canvas c, Size size) {
-    const deep = Color(0xFF0A141B);
+    const deep = Color(0xFF066686); // the rendered open sea at its edges
     final s = art.sprites['sea'];
     if (floating) {
       if (s == null) return;
@@ -961,7 +972,17 @@ class _ArtBoardPainter extends _BoardPainter {
   }
 
   void _tileArt(Canvas c, Tile t) {
-    _sprite(c, _tileSprite(t), l.hex(t.hex));
+    if (floating) {
+      _sprite(c, _tileSprite(t), l.hex(t.hex));
+    } else {
+      // only the tile's face: the rendered island below gives the land its cliffs and shore
+      c
+        ..save()
+        ..clipPath(_path(l.outline(t.hex)))
+        ..drawPaint(Paint()..color = const Color(0xFF2A2A1C));
+      _sprite(c, _tileSprite(t), l.hex(t.hex));
+      c.restore();
+    }
     if (IslesArt.scar(g, t) == EventKind.flood) {
       // the storm sky's cold light lying on the water, so a flooded tile reads as water
       final shape = _path(l.outline(t.hex));
