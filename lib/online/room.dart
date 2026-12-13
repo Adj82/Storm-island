@@ -15,6 +15,9 @@ enum RoomStatus { lobby, playing, over }
 /// How long a player has for each turn (and to answer a trade offer) before a bot moves for them.
 const turnTime = Duration(seconds: 90);
 
+/// How long someone has to pick their discards after a 7 before they are picked at random.
+const discardTime = Duration(seconds: 30);
+
 /// A player not seen for this long is played by a bot until they come back.
 const awayAfter = Duration(minutes: 3);
 
@@ -245,13 +248,17 @@ class Room {
   /// Adds [a] to the moves (already checked against [g], which it is then applied to).
   void addMove(Game g, Action a, int now) {
     final before = g.actor;
+    final discarder = g.discarding.firstOrNull;
     g.apply(a);
     actions.add(jsonEncode(a.toJson()));
     movers.add(a.player);
     if (g.isOver) {
       status = RoomStatus.over;
       winner = g.winner ?? -1;
-    } else if (g.actor != before) {
+    } else if (g.discarding.isNotEmpty && g.discarding.first != discarder) {
+      deadline = now + discardTime.inMilliseconds;
+    } else if (g.actor != before || (discarder != null && g.discarding.isEmpty)) {
+      // (after the discards the roller gets a full turn's time back)
       deadline = now + turnTime.inMilliseconds;
     }
   }

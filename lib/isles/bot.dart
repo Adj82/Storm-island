@@ -2,6 +2,8 @@
 /// It only looks at public information and its own hand.
 library;
 
+import 'dart:math' as math;
+
 import 'actions.dart';
 import 'game.dart';
 import 'geometry.dart';
@@ -102,13 +104,29 @@ class Bot {
   /// decline an offer, roll, move the totem, end), never spending their hand.
   Action finish(Game g) {
     if (g.phase == Phase.setup) return _setup(g);
-    if (g.discarding.firstOrNull == seat) return _discard(g);
+    if (g.discarding.firstOrNull == seat) return randomDiscard(g, seat);
     final o = g.offer;
     if (o != null && o.to == seat) return AnswerOffer(seat, accept: false);
     if (o != null && o.from == seat) return CancelOffer(seat);
     if (g.placingTotem) return _totem(g);
     if (!g.rolled) return Roll(seat);
     return EndTurn(seat);
+  }
+
+  /// For a person whose time to discard ran out: the cards they owe, picked at random from
+  /// their hand (the same pick on every device: the draw is seeded by the match).
+  static Discard randomDiscard(Game g, int p) {
+    final rng = math.Random(g.config.seed * 7919 + g.history.length * 31 + p);
+    final pool = [
+      for (final r in Resource.values)
+        for (var i = 0; i < g.players[p].hand[r]; i++) r,
+    ];
+    final out = Bag();
+    for (var i = 0; i < (g.discardOwed[p] ?? 0) && pool.isNotEmpty; i++) {
+      final r = pool.removeAt(rng.nextInt(pool.length));
+      out[r] = out[r] + 1;
+    }
+    return Discard(p, out);
   }
 
   /// Gives up what it needs least: the most plentiful cards beyond its next build.

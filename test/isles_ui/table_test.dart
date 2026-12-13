@@ -209,8 +209,8 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Discard $owed cards'), findsOneWidget);
-    await tester.tap(find.text('Discard $owed cards'));
+    expect(find.textContaining('Discard $owed cards'), findsOneWidget);
+    await tester.tap(find.textContaining('Discard $owed cards'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Pick $owed more.'), findsOneWidget);
     // take cards with the pickers' + buttons until none are owed
@@ -225,5 +225,36 @@ void main() {
     expect(find.text('Ready.'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a person who does not discard in time has cards picked at random', (tester) async {
+    Game? found;
+    for (var seed = 1; seed < 60 && found == null; seed++) {
+      final g = Game(GameConfig(seed: seed, names: const ['P0', 'P1', 'P2']));
+      final bots = [for (var i = 0; i < 3; i++) Bot(i)];
+      while (!g.isOver && g.round < 40) {
+        if (g.discarding.isNotEmpty && g.discarding.first == 0) {
+          found = g;
+          break;
+        }
+        g.apply(bots[g.actor].decide(g));
+      }
+    }
+    final g = found!;
+    final before = g.players[0].hand.total;
+    final owed = g.discardOwed[0]!;
+    final t = TableCubit(
+      config: g.config,
+      seats: const [Seat.human, Seat.bot, Seat.bot],
+      actions: g.history,
+      botDelay: const Duration(seconds: 100),
+    );
+    expect(t.discardSecondsLeft, inInclusiveRange(29, 30));
+    await tester.pump(const Duration(seconds: 29));
+    expect(t.game.discarding.firstOrNull, 0, reason: 'still time to choose');
+    await tester.pump(const Duration(seconds: 2));
+    expect(t.game.history.whereType<Discard>().last.player, 0);
+    expect(t.game.players[0].hand.total, before - owed);
+    await t.close();
   });
 }
