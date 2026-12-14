@@ -188,6 +188,9 @@ class Game {
   /// The current player has held a Feast this turn (one a turn).
   bool feasted = false;
 
+  /// Trade offers the current player has made this turn (see [Rules.offersPerTurn]).
+  int offersMade = 0;
+
   /// Tunnels the current player may still dig for free this turn (from Sappers).
   int freeTunnels = 0;
 
@@ -453,6 +456,7 @@ class Game {
       case PlaceTotem(:final tile, :final from):
         if (!placingTotem) return 'The totem moves only on a 7 or a Totem Call.';
         if (!tiles.containsKey(tile)) return 'Put the totem on a land tile.';
+        if (tile == totem) return 'The totem must move to a different tile.';
         final victims = totemVictims(tile, p);
         if (from == null) return victims.isEmpty ? null : 'Pick who to take a resource from.';
         if (!victims.contains(from)) {
@@ -505,6 +509,7 @@ class Game {
         if (hand[give] < rate) return 'The bank takes $rate ${give.label}.';
         return null;
       case OfferTrade(:final everyone, :final give, :final get):
+        if (offersMade >= Rules.offersPerTurn) return 'Only ${Rules.offersPerTurn} trade offers a turn.';
         if (everyone.any((to) => to == p || to < 0 || to >= playerCount)) return 'Offer to other players.';
         if (everyone.toSet().length != everyone.length) return 'Pick each player once.';
         if (!give.isValid || !get.isValid) return 'An offer cannot hold less than nothing.';
@@ -687,6 +692,7 @@ class Game {
         );
       case OfferTrade(:final to, :final also, :final everyone, :final give, :final get):
         offer = Offer(p, to, give.copy(), get.copy(), waiting: List.of(also));
+        offersMade++;
         log.add('${me.name} offers ${everyone.map((i) => players[i].name).join(', ')} $give for $get.');
       case Discard(:final cards):
         me.hand.subtract(cards);
@@ -856,6 +862,7 @@ class Game {
     players[current].fresh.clear();
     cardPlayed = false;
     feasted = false;
+    offersMade = 0;
     freeTunnels = 0;
     rolled = false;
     dice = null;

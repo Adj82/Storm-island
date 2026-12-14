@@ -27,14 +27,16 @@ void discardAll(Game g) {
 }
 
 /// Everyone rolls (moving the totem like a bot on a 7) and ends their turn until [round] starts.
-/// With [stay], a 7 puts the totem back where it stands.
+/// With [stay], the totem is kept where it stands (a 7 must move it, so the test puts it back).
 void playToRound(Game g, int round, {bool stay = false}) {
   while (g.round < round) {
     g.apply(Roll(g.current));
     discardAll(g);
     if (g.placingTotem && stay && g.totem != null) {
-      final victims = g.totemVictims(g.totem!, g.current);
-      g.apply(PlaceTotem(g.current, g.totem!, from: victims.firstOrNull));
+      final keep = g.totem!;
+      final other = g.tiles.keys.firstWhere((h) => h != keep);
+      g.apply(PlaceTotem(g.current, other, from: g.totemVictims(other, g.current).firstOrNull));
+      g.totem = keep;
     } else if (g.placingTotem) {
       g.apply(Bot(g.current).decide(g));
     }
@@ -979,6 +981,29 @@ void main() {
       g.players[0].hand.add(Bag({Resource.wood: 3}));
       g.apply(OfferTrade(0, 1, Bag({Resource.wood: 3}), Bag()));
       expect(Bot(1).decide(g), isA<AnswerOffer>().having((a) => a.accept, 'accept', isFalse));
+    });
+  });
+
+  group('Dec 14 round 2: totem and offers', () {
+    test('the totem must leave its tile, and only ${Rules.offersPerTurn} offers fit in a turn', () {
+      final g = afterSetup(players: 3, seed: 5);
+      final h = g.tiles.keys.first;
+      g
+        ..totem = h
+        ..rolled = true
+        ..placingTotem = true;
+      expect(g.validate(PlaceTotem(g.current, h, from: g.totemVictims(h, g.current).firstOrNull)), isNotNull);
+      g.placingTotem = false;
+      final me = g.current, other = (me + 1) % 3;
+      g.players[me].hand.add(Bag({Resource.wood: 5}));
+      for (var i = 0; i < Rules.offersPerTurn; i++) {
+        g
+          ..apply(OfferTrade(me, other, Bag({Resource.wood: 1}), Bag({Resource.clay: 1})))
+          ..apply(CancelOffer(me));
+      }
+      expect(g.validate(OfferTrade(me, other, Bag({Resource.wood: 1}), Bag({Resource.clay: 1}))), isNotNull);
+      g.apply(EndTurn(me));
+      expect(g.offersMade, 0);
     });
   });
 

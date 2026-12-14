@@ -42,7 +42,7 @@ What that means for the code:
 its number is rolled. Players connect corners with **Tunnels**, build **Bunkers** (1 point) on corners, and upgrade
 them to **Strongholds** (2 points). **First to 10 points wins.**
 
-Rolling a **7** lets you move the **totem** to any tile and take 1 resource from a rival with a building there.
+Rolling a **7** lets you move the **totem** to any other tile and take 1 resource from a rival with a building there.
 
 Every 5 rounds a disaster strikes, always announced one round before:
 - a **Flood** swamps the whole coast;
@@ -152,7 +152,8 @@ Tile "Forest 8". Asha has a Bunker on one of its corners and Ben a Stronghold on
   any mix of theirs. With several, each is asked in turn (seat order) and the first to accept takes it.
   They accept, decline, or send back a counter-offer (a changed trade); you can then accept, decline or counter
   again, up to 3 counters per trade, after which it must be accepted or declined. You can withdraw an offer while
-  they decide. Only the player whose turn it is can start offers. (Bots accept or decline counters, but do not send
+  they decide. Only the player whose turn it is can start offers, at most 3 a turn (this also stops a player
+  online from stretching their turn timer with endless offers). (Bots accept or decline counters, but do not send
   their own.)
 
 ### 3.9 Disasters (Flood and Volcano)
@@ -242,8 +243,9 @@ Decided Dec 10, 2026.
 
 - When you roll a **7**, nothing is produced. First, **everyone holding more than 7 resource cards discards half**
   (rounded down), in seat order from the roller, choosing which (Catan's rule, Dec 13, 2026).
-- You **must move the totem** before you build, trade or end your turn.
-- Put it on **any land tile** you like, the desert included. It may stay on the same tile.
+- You **must move the totem** (to a different tile) before you build, trade or end your turn.
+- Put it on **any other land tile** you like, the desert included. It must leave the tile it stands on (Dec 14:
+  the table never let a person keep it in place, so bots now follow the same rule).
 - Then **take 1 resource at random** from one rival who has a Bunker or Stronghold on a corner of that tile. If
   several rivals are there, **you choose** whom to take from. Rivals with an empty hand can't be picked. If nobody
   can be robbed, the totem just moves.

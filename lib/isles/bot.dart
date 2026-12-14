@@ -348,7 +348,8 @@ class Bot {
   /// Moves the totem where the next disaster (which also hits the totem's tile) hurts rivals
   /// most and helps the bot, and where it can take a resource from the leading rival.
   Action _totem(Game g) {
-    final land = g.tiles.keys.toList()..sort();
+    // the totem must move: its own tile is not a choice
+    final land = g.tiles.keys.where((h) => h != g.totem).toList()..sort();
     if (_easy) {
       // Easy bots put it on any tile with someone to rob, and rob whoever is there.
       final robbable = [
@@ -386,8 +387,9 @@ class Bot {
         }
       }
       final victims = g.totemVictims(h, seat);
-      if (victims.isNotEmpty)
+      if (victims.isNotEmpty) {
         s += 3 + victims.map(g.publicPoints).reduce((a, b) => a > b ? a : b) * (_hard ? 1.5 : 0.5);
+      }
       return s;
     }
 

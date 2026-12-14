@@ -1108,7 +1108,12 @@ String? _hint(TableCubit t, TableState s) {
     return 'Tap any tile to move the totem there and take 1 resource from a rival on it. '
         'The next Flood or Volcano also hits the totem\'s tile.';
   }
-  if (!g.rolled) return 'Your turn: roll the dice.';
+  if (!g.rolled) {
+    final n = g.players[me].hand.total;
+    return n > Rules.handLimit
+        ? 'Your turn: roll the dice. You hold $n cards: a 7 makes you discard ${n ~/ 2}.'
+        : 'Your turn: roll the dice.';
+  }
   return switch (s.tool) {
     Tool.tunnel =>
       g.freeTunnels > 0 ? 'Tap a glowing side to dig a free Tunnel.' : 'Tap a glowing side to dig a Tunnel.',
@@ -1119,7 +1124,7 @@ String? _hint(TableCubit t, TableState s) {
     Tool.feast => 'Feast: tap a tile next to one of your Bunkers. The number shows what it gives this round.',
     Tool.stores => 'Food stores: tap one of your buildings to shelter it from the Apocalypse.',
     Tool.none when g.finalRound =>
-      'FINAL ROUND: ${g.players[g.reached.first].name} has ${Rules.targetPoints} points. '
+      'FINAL ROUND: ${g.players[g.reached.first].name} reached ${Rules.targetPoints} points. '
           'Highest score when the round ends wins.',
     Tool.none =>
       g.freeTunnels > 0
@@ -1448,15 +1453,42 @@ class _Moves extends StatelessWidget {
     if (g.offer case final o?) {
       if (o.to == me) {
         final left = Rules.maxCounters - o.counters;
+        const note = TextStyle(color: Colors.white60, fontSize: 12);
         return wrap([
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('You get ', style: TextStyle(color: Colors.white60)),
-              BagChips(o.give, size: 18),
-              const Text('   for   ', style: TextStyle(color: Colors.white60)),
-              BagChips(o.get, size: 18),
-            ],
+          Container(
+            padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Look.player(o.from).withValues(alpha: 0.8)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Sigil(o.from, g.players[o.from].name, size: 34),
+                const SizedBox(width: 10),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      o.counters == 0 ? '${g.players[o.from].name} offers' : '${g.players[o.from].name} counters',
+                      style: const TextStyle(fontWeight: FontWeight.w700, color: Look.parchment),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('You get ', style: note),
+                        BagChips(o.give, size: 20),
+                        const Text('    You give ', style: note),
+                        BagChips(o.get, size: 20),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
           FilledButton(
             onPressed: g.validate(AnswerOffer(me, accept: true)) == null
@@ -2469,7 +2501,11 @@ class _TradeDialogState extends State<_TradeDialog> {
               ),
               const Text('Offer to a player', style: _heading),
               const SizedBox(height: 10),
-              const Text('Pick one or more. Each is asked in turn; the first to accept takes it.', style: _note),
+              Text(
+                'Pick one or more. Each is asked in turn; the first to accept takes it. '
+                '${_offersLeft == 1 ? '1 offer' : '$_offersLeft offers'} left this turn.',
+                style: _note,
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -2480,6 +2516,30 @@ class _TradeDialogState extends State<_TradeDialog> {
                   _everyoneChoice(),
                 ],
               ),
+              if (_wants(hand) case final wants when wants.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text('Ask for what you need:', style: _note),
+                    for (final (name, cost) in wants)
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.auto_fix_high, size: 16, color: Look.bronze),
+                        label: Text('$name (${hand.shortfall(cost)})'),
+                        onPressed: () {
+                          final (give, want) = _fill(hand, cost);
+                          setState(() {
+                            offer = give;
+                            ask = want;
+                          });
+                        },
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               const Text('You give', style: _note),
               BagPicker(value: offer, max: hand, onChanged: (b) => setState(() => offer = b)),
@@ -2490,7 +2550,7 @@ class _TradeDialogState extends State<_TradeDialog> {
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton(
-                  onPressed: (offer.isEmpty && ask.isEmpty) || to.isEmpty
+                  onPressed: (offer.isEmpty && ask.isEmpty) || to.isEmpty || _offersLeft == 0
                       ? null
                       : () {
                           final order = _order;
@@ -2498,6 +2558,7 @@ class _TradeDialogState extends State<_TradeDialog> {
                           if (widget.t.act(a) == null) Navigator.pop(context);
                         },
                   child: Text(switch (to.length) {
+                    _ when _offersLeft == 0 => 'No offers left this turn',
                     0 => 'Pick a player',
                     1 => 'Offer to ${g.players[to.single].name}',
                     _ when to.length == g.playerCount - 1 => 'Offer to everyone',
@@ -2510,6 +2571,43 @@ class _TradeDialogState extends State<_TradeDialog> {
         ),
       ),
     );
+  }
+
+  int get _offersLeft => Rules.offersPerTurn - g.offersMade;
+
+  /// What the player is 1 to 3 cards short of, cheapest gap first, to ask the table for.
+  List<(String, Bag)> _wants(Bag hand) {
+    final me = widget.me;
+    final all = [
+      if (g.tunnelSpots(me).isNotEmpty && g.tunnelCount(me) < Rules.maxTunnels)
+        ('Tunnel', Rules.cost(BuildKind.tunnel)),
+      if (g.bunkerSpots(me).isNotEmpty && g.bunkers(me) < Rules.maxBunkers) ('Bunker', Rules.cost(BuildKind.bunker)),
+      if (g.strongholds(me) < Rules.maxStrongholds && g.buildings.values.any((b) => b.owner == me && !b.stronghold))
+        ('Stronghold', Rules.cost(BuildKind.stronghold)),
+      if (g.deck.isNotEmpty) ('Lore card', Rules.cardCost),
+    ];
+    final out = [
+      for (final w in all)
+        if (hand.shortfall(w.$2).total case final n when n >= 1 && n <= 3) w,
+    ]..sort((a, b) => hand.shortfall(a.$2).total.compareTo(hand.shortfall(b.$2).total));
+    return out;
+  }
+
+  /// An offer for [cost]'s missing cards: as many spare cards (beyond [cost]) in return,
+  /// taken from what the hand holds most of.
+  (Bag, Bag) _fill(Bag hand, Bag cost) {
+    final ask = hand.shortfall(cost);
+    final spare = Bag({
+      for (final r in Resource.values)
+        if (hand[r] > cost[r]) r: hand[r] - cost[r],
+    });
+    final give = Bag();
+    for (var i = 0; i < ask.total && spare.total > 0; i++) {
+      final r = Resource.values.reduce((a, b) => spare[b] > spare[a] ? b : a);
+      spare[r] = spare[r] - 1;
+      give[r] = give[r] + 1;
+    }
+    return (give, ask);
   }
 
   Widget _row(String label, List<Widget> cards) => Row(
@@ -2756,104 +2854,164 @@ class _PassCurtain extends StatelessWidget {
   }
 }
 
-class _GameOver extends StatelessWidget {
+class _GameOver extends StatefulWidget {
   const _GameOver(this.t);
   final TableCubit t;
 
+  @override
+  State<_GameOver> createState() => _GameOverState();
+}
+
+class _GameOverState extends State<_GameOver> {
   static const _ranks = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+
+  /// The panel is folded away so the final island can be looked at.
+  bool _peek = false;
+
+  TableCubit get t => widget.t;
 
   @override
   Widget build(BuildContext context) {
     final g = t.game;
-    final order = [for (var i = 0; i < g.playerCount; i++) i]..sort((a, b) => g.points(b).compareTo(g.points(a)));
     final w = g.winner!;
+    // the winner first (on a tie they got there first), then by points
+    final order = [for (var i = 0; i < g.playerCount; i++) i]
+      ..sort(
+        (a, b) => a == w
+            ? -1
+            : b == w
+            ? 1
+            : g.points(b).compareTo(g.points(a)),
+      );
+    if (_peek) {
+      return Positioned(
+        right: 16,
+        bottom: 16,
+        child: FilledButton.icon(
+          onPressed: () => setState(() => _peek = false),
+          icon: const Icon(Icons.emoji_events),
+          label: const Text('Show the results'),
+        ),
+      );
+    }
     return Positioned.fill(
       child: Container(
         color: Colors.black.withValues(alpha: 0.72),
         alignment: Alignment.center,
         padding: const EdgeInsets.all(16),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.fromLTRB(26, 28, 26, 22),
-          decoration: Look.card(radius: 18, glow: 0.12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Sigil(w, g.players[w].name, size: 76),
-              const SizedBox(height: 16),
-              const Text('THE ISLAND IS WON', style: Look.label),
-              const SizedBox(height: 4),
-              Text(
-                g.players[w].name,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Cinzel',
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  color: Look.parchment,
-                  shadows: [Shadow(color: Look.player(w).withValues(alpha: 0.6), blurRadius: 18)],
-                ),
-              ),
-              Text('in round ${g.round}', style: const TextStyle(color: Colors.white54)),
-              const SizedBox(height: 18),
-              const Divider(color: Look.bronzeDark, height: 1),
-              const SizedBox(height: 10),
-              for (final (i, p) in order.indexed)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 34,
-                        child: Text(
-                          _ranks[i],
-                          style: TextStyle(fontFamily: 'Cinzel', color: i == 0 ? Look.bronze : Colors.white38),
-                        ),
-                      ),
-                      CircleAvatar(radius: 6, backgroundColor: Look.player(p)),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text(g.players[p].name, overflow: TextOverflow.ellipsis)),
-                      _stat(Icons.cottage_outlined, g.bunkers(p)),
-                      _stat(Icons.fort_outlined, g.strongholds(p)),
-                      const SizedBox(width: 12),
-                      Text(
-                        '${g.points(p)}',
-                        style: const TextStyle(
-                          fontFamily: 'Cinzel',
-                          fontWeight: FontWeight.w800,
-                          fontSize: 20,
-                          color: Look.parchment,
-                        ),
-                      ),
-                    ],
+        child: SingleChildScrollView(
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 480),
+            padding: const EdgeInsets.fromLTRB(26, 28, 26, 22),
+            decoration: Look.card(radius: 18, glow: 0.12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Sigil(w, g.players[w].name, size: 76),
+                const SizedBox(height: 16),
+                Text(t.me == w ? 'YOU HAVE WON THE ISLAND' : 'THE ISLAND IS WON', style: Look.label),
+                const SizedBox(height: 4),
+                Text(
+                  g.players[w].name,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Cinzel',
+                    fontSize: 34,
+                    fontWeight: FontWeight.w800,
+                    color: Look.parchment,
+                    shadows: [Shadow(color: Look.player(w).withValues(alpha: 0.6), blurRadius: 18)],
                   ),
                 ),
-              const SizedBox(height: 22),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  OutlinedButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('Home')),
-                  if (t.online == null) const SizedBox(width: 12),
-                  if (t.online == null)
-                    FilledButton(
-                      onPressed: () => Navigator.of(context).pushReplacement(
-                        MaterialPageRoute<void>(
-                          builder: (_) => TableScreen(
-                            config: GameConfig(
-                              seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
-                              names: g.config.names,
+                Text('with ${g.points(w)} points in round ${g.round}', style: const TextStyle(color: Colors.white54)),
+                const SizedBox(height: 18),
+                const Divider(color: Look.bronzeDark, height: 1),
+                const SizedBox(height: 10),
+                for (final (i, p) in order.indexed) _row(g, i, p),
+                const SizedBox(height: 22),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('Home')),
+                    OutlinedButton.icon(
+                      onPressed: () => setState(() => _peek = true),
+                      icon: const Icon(Icons.landscape, size: 18),
+                      label: const Text('See the island'),
+                    ),
+                    if (t.online == null)
+                      FilledButton(
+                        onPressed: () => Navigator.of(context).pushReplacement(
+                          MaterialPageRoute<void>(
+                            builder: (_) => TableScreen(
+                              config: GameConfig(
+                                seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
+                                names: g.config.names,
+                              ),
+                              seats: t.seats,
+                              levels: t.levels,
                             ),
-                            seats: t.seats,
                           ),
                         ),
+                        child: const Text('Play again'),
                       ),
-                      child: const Text('Play again'),
-                    ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// One player's place and where their points came from.
+  Widget _row(Game g, int rank, int p) {
+    final relics = g.players[p].has(DevCard.relic);
+    final held = [
+      for (final a in Award.values)
+        if (g.awards[a] == p) a.label,
+    ];
+    final parts = [
+      if (g.bunkers(p) > 0) '${g.bunkers(p)} Bunker${g.bunkers(p) == 1 ? '' : 's'}',
+      if (g.strongholds(p) > 0)
+        '${g.strongholds(p)} Stronghold${g.strongholds(p) == 1 ? '' : 's'} (${g.strongholds(p) * Rules.strongholdPoints})',
+      for (final a in held) '$a (${Rules.awardPoints})',
+      if (relics > 0) '$relics Ancient Relic${relics == 1 ? '' : 's'}',
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 34,
+            child: Text(
+              _ranks[rank],
+              style: TextStyle(fontFamily: 'Cinzel', color: rank == 0 ? Look.bronze : Colors.white38),
+            ),
+          ),
+          CircleAvatar(radius: 6, backgroundColor: Look.player(p)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(g.players[p].name, overflow: TextOverflow.ellipsis),
+                Text(parts.join(' · '), style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            '${g.points(p)}',
+            style: const TextStyle(
+              fontFamily: 'Cinzel',
+              fontWeight: FontWeight.w800,
+              fontSize: 20,
+              color: Look.parchment,
+            ),
+          ),
+        ],
       ),
     );
   }
