@@ -10,8 +10,14 @@ one.
 - **Invites**: "Play" next to a friend makes a private room and invites them. In a private
   room, "Invite friends" sends the room to any friend. An invite pops up wherever the friend
   is in the game, with a Join button, and stays on their account screen for 30 minutes.
-- **Account**: change your name or username, sign out, or delete the account and everything
-  it wrote.
+- **Rank**: a title from online wins (Castaway, Deckhand 1, Navigator 3, Captain 7,
+  Commodore 15, Admiral 30, Storm Lord 60), with a bar to the next one.
+- **Emblem**: show one of 8 emblems instead of the Google photo (tap your picture).
+- **Matches**: the last 20 online matches, won or lost, who was there, and the current streak.
+- **Played with lately**: signed-in players from those matches, with an Add button.
+- **Add-me link**: `?add=username` opens the game and offers to add that player.
+- **Settings**: name, username, emblem, sound, the add-me link, sign out, delete the account
+  and everything it wrote.
 
 The home screen's top-right button opens it, with a badge for waiting requests and invites.
 
@@ -23,7 +29,7 @@ The home screen's top-right button opens it, with a badge for waiting requests a
 | `usernames/{name}` | `{uid}`, so each username has one owner | its owner |
 | `friendRequests/{from}_{to}` | a pending request | the sender; either side deletes |
 | `users/{uid}/friends/{other}` | `{since}` | both sides at once, when the receiver accepts |
-| `users/{uid}/matches/{room}` | counted matches, so each counts once | its owner |
+| `users/{uid}/matches/{room}` | won, when, players' names, other players' uids; each counts once | its owner |
 | `invites/{from}_{to}` | a room code for a friend | the sender, to friends only |
 
 The rules in `firestore.rules` check all of this, including that guests cannot have a

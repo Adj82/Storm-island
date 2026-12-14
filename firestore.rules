@@ -185,10 +185,11 @@ service cloud.firestore {
         return getAfter(/databases/$(database)/documents/usernames/$(d.username)).data.uid == owner;
       }
       function goodProfile(d) {
-        return d.keys().hasOnly(['name', 'username', 'photo', 'played', 'won', 'lastSeen', 'createdAt'])
+        return d.keys().hasOnly(['name', 'username', 'photo', 'emblem', 'played', 'won', 'lastSeen', 'createdAt'])
           && d.name is string && d.name.size() >= 1 && d.name.size() <= 20
           && d.username is string && d.username.matches('^[a-z0-9_]{3,16}$')
           && d.photo is string && d.photo.size() <= 600
+          && (!('emblem' in d) || (d.emblem is string && d.emblem.size() <= 16))
           && d.played is int && d.won is int && d.won >= 0 && d.won <= d.played
           && d.lastSeen is int && d.createdAt is int;
       }
@@ -234,7 +235,11 @@ service cloud.firestore {
       // Online matches already counted on the profile, so each counts once.
       match /matches/{room} {
         allow read, delete: if authed() && uid() == owner;
-        allow create: if google() && uid() == owner && request.resource.data.keys().hasOnly(['won', 'at']);
+        allow create: if google() && uid() == owner
+          && request.resource.data.keys().hasOnly(['won', 'at', 'players', 'with'])
+          && request.resource.data.won is bool
+          && request.resource.data.get('players', []) is list && request.resource.data.get('players', []).size() <= 4
+          && request.resource.data.get('with', []) is list && request.resource.data.get('with', []).size() <= 3;
         allow update: if false;
       }
     }

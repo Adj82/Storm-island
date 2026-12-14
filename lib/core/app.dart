@@ -5,16 +5,20 @@ import 'package:flutter/material.dart';
 import '../account/account.dart';
 import '../account/accounts.dart';
 
+import '../isles_ui/account_screen.dart';
 import '../isles_ui/online_play.dart';
 import '../isles_ui/start_screen.dart';
 
 class StormboundApp extends StatelessWidget {
-  const StormboundApp({super.key, this.isles, this.roomCode});
+  const StormboundApp({super.key, this.isles, this.roomCode, this.addFriend});
 
   final IslesLaunch? isles;
 
   /// A new-game online room from an invite link (`?room=CODE`).
   final String? roomCode;
+
+  /// A username from an add-me link (`?add=name`).
+  final String? addFriend;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +35,8 @@ class StormboundApp extends StatelessWidget {
           ? _WithHome(
               child: OnlinePlayScreen(go: OnlineGo.join, code: roomCode),
             )
+          : addFriend != null
+          ? _WithHome(child: AccountScreen(addUsername: addFriend))
           : const IslesHomeScreen(),
     );
   }

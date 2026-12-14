@@ -447,7 +447,14 @@ class _RoomScreenState extends State<RoomScreen> {
     final seat = room.seatOf(widget.service.uid ?? '');
     if (seat < 0) return;
     _counted = true;
-    unawaited(Accounts.current.value?.recordMatch(room.code, won: room.winner == seat));
+    unawaited(
+      Accounts.current.value?.recordMatch(
+        room.code,
+        won: room.winner == seat,
+        players: [for (final s in room.seats) s.name],
+        others: [for (final s in room.seats) if (!s.bot && s.uid.isNotEmpty) s.uid],
+      ),
+    );
   }
 
   Future<void> _inviteFriends(Room room) async {
@@ -842,7 +849,7 @@ class _InviteSheetState extends State<_InviteSheet> {
                 ListTile(
                   key: Key('inviteSheet-${f.uid}'),
                   contentPadding: EdgeInsets.zero,
-                  leading: Avatar(name: f.name, photo: f.photo, online: f.onlineAt(t)),
+                  leading: Avatar(name: f.name, photo: f.photo, emblem: f.emblem, online: f.onlineAt(t)),
                   title: Text(f.name),
                   subtitle: Text(f.onlineAt(t) ? 'online' : '@${f.username}'),
                   trailing: widget.room.has(f.uid)

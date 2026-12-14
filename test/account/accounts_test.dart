@@ -106,6 +106,34 @@ void main() {
     b.dispose();
   });
 
+  test('ranks, emblems, people you played with, add-me by username', () async {
+    expect(Rank.of(0).title, 'Castaway');
+    expect(Rank.of(7).title, 'Captain');
+    expect(Rank.of(10).progress(10), closeTo(3 / 8, 1e-9));
+    expect(Rank.of(500).next, isNull);
+
+    final store = MemoryAccountStore();
+    final a = await person(store, ana, 'ana_s');
+    final b = await person(store, ben, 'ben_b');
+    await a.setEmblem('volcano');
+    expect(store.profiles['ana']!.emblem, 'volcano');
+    await expectLater(a.setEmblem('nope'), throwsA(isA<AccountError>()));
+
+    await a.recordMatch('ROOM09', won: false, players: ['Ana', 'Ben'], others: ['ben', 'guest-uid']);
+    await settle();
+    await settle();
+    expect(a.recent.map((p) => p.uid), ['ben'], reason: 'guests have no profile');
+    expect(await a.addFriendByUid('ben'), contains('sent'));
+    await b.accept(store.requests.values.single);
+    await settle();
+    expect(a.recent, isEmpty, reason: 'friends are not listed again');
+
+    await expectLater(a.addFriendByUsername('@nobody'), throwsA(isA<AccountError>()));
+    expect(await b.addFriendByUsername('@ANA_S'), contains('already friends'));
+    a.dispose();
+    b.dispose();
+  });
+
   test('asking someone who already asked you makes you friends', () async {
     final store = MemoryAccountStore();
     final a = await person(store, ana, 'ana_s');
@@ -126,12 +154,15 @@ void main() {
     await a.addFriend(store.profiles['ben']!);
     await settle();
     await b.accept(b.incoming.single);
+    await a.recordMatch('ROOM01', won: true, players: ['Ana', 'Ben', 'Bot'], others: ['ana', 'ben']);
     await a.recordMatch('ROOM01', won: true);
-    await a.recordMatch('ROOM01', won: true);
+    clock += 1000;
     await a.recordMatch('ROOM02', won: false);
     await settle();
     expect(a.profile!.played, 2);
     expect(a.profile!.won, 1);
+    expect(a.history.map((m) => m.room), ['ROOM02', 'ROOM01']);
+    expect(a.history.last.others, ['ben'], reason: 'you are not someone you played with');
 
     await a.deleteAccount();
     await settle();
@@ -183,7 +214,10 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('profileName')), findsOneWidget);
     expect(find.textContaining('No friends yet'), findsOneWidget);
+    expect(find.text('CASTAWAY'), findsOneWidget);
 
+    await tester.tap(find.byKey(const Key('tab-find')));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(find.byKey(const Key('friendSearch')), 'ben');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
@@ -198,10 +232,51 @@ void main() {
     // Ben accepts on his device; Ana's list fills in
     await store.acceptRequest(store.requests.values.single, clock);
     await tester.pump();
+    await tester.tap(find.byKey(const Key('tab-friends')));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('friend-ben')), findsOneWidget);
     expect(find.byKey(const Key('play-ben')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('tab-history')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('logged here'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tab-settings')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('signOut')), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('changeEmblem')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('changeEmblem')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const Key('emblem-anchor')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(store.profiles['ana']!.emblem, 'anchor');
     expect(tester.takeException(), isNull);
 
+    await tester.pumpWidget(const SizedBox());
+    a.dispose();
+  });
+
+  testWidgets('an add-me link offers to add that player', (tester) async {
+    tester.view.physicalSize = const Size(430, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = MemoryAccountStore();
+    store.profiles['ben'] = Profile(uid: 'ben', name: 'Ben', username: 'ben_b');
+    store.usernames['ben_b'] = 'ben';
+    final a = Accounts(store.device(googleUser: ana), clock: now)..start();
+    await a.signInWithGoogle();
+    await a.createProfile(name: 'Ana', username: 'ana_s');
+
+    await tester.pumpWidget(MaterialApp(home: AccountScreen(accounts: a, addUsername: 'ben_b')));
+    await tester.pump();
+    expect(find.byKey(const Key('addLink')), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byKey(const Key('addLink')), matching: find.text('Add')));
+    await tester.pump();
+    await tester.pump();
+    expect(store.requests.keys, ['ana_ben']);
+    expect(find.byKey(const Key('addLink')), findsNothing);
     await tester.pumpWidget(const SizedBox());
     a.dispose();
   });

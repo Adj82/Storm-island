@@ -38,6 +38,12 @@ class Accounts extends ChangeNotifier {
   List<FriendRequest> outgoing = const [];
   List<GameInvite> _invites = const [];
 
+  /// The latest online matches on your record, newest first.
+  List<MatchRecord> history = const [];
+
+  /// Signed-in people you played with lately who are not your friends yet.
+  List<Profile> recent = const [];
+
   /// Invites still worth answering, newest first.
   List<GameInvite> get invites => [
     for (final i in _invites)
@@ -67,6 +73,8 @@ class Accounts extends ChangeNotifier {
   StreamSubscription<AuthUser?>? _userSub;
   final _subs = <StreamSubscription<Object?>>[];
   StreamSubscription<List<Profile>>? _friendSub;
+  StreamSubscription<List<Profile>>? _recentSub;
+  List<String> _recentIds = const [];
   Timer? _presence;
   bool _disposed = false;
 
@@ -85,6 +93,9 @@ class Accounts extends ChangeNotifier {
     incoming = const [];
     outgoing = const [];
     _invites = const [];
+    history = const [];
+    recent = const [];
+    _recentIds = const [];
     if (u != null && !u.guest) _watch(u.uid);
     _notify();
   }
@@ -132,14 +143,56 @@ class Accounts extends ChangeNotifier {
           }
           _friendSub = store.watchProfiles(ids).listen((list) {
             friends = list..sort(_byPresence);
+            _filterRecent();
             _notify();
           }, onError: _quiet);
         }, onError: _quiet),
       )
       ..add(store.watchRequestsTo(uid).listen((r) => _set(() => incoming = r), onError: _quiet))
       ..add(store.watchRequestsFrom(uid).listen((r) => _set(() => outgoing = r), onError: _quiet))
-      ..add(store.watchInvitesTo(uid).listen((i) => _set(() => _invites = i), onError: _quiet));
+      ..add(store.watchInvitesTo(uid).listen((i) => _set(() => _invites = i), onError: _quiet))
+      ..add(
+        store.watchHistory(uid).listen((h) {
+          history = h;
+          _watchRecent();
+          _notify();
+        }, onError: _quiet),
+      );
     _presence = Timer.periodic(presence, (_) => _touch());
+  }
+
+  /// Watches the profiles of the people in [history] (up to 12, newest first).
+  void _watchRecent() {
+    final me = user?.uid;
+    final ids = <String>[];
+    for (final m in history) {
+      for (final o in m.others) {
+        if (o != me && !ids.contains(o)) ids.add(o);
+      }
+    }
+    final top = ids.take(12).toList();
+    if (listEquals(top, _recentIds)) return;
+    _recentIds = top;
+    unawaited(_recentSub?.cancel());
+    _recentSub = null;
+    if (top.isEmpty) {
+      recent = const [];
+      return;
+    }
+    _recentSub = store.watchProfiles(top).listen((list) {
+      recent = [for (final id in top) ?list.where((p) => p.uid == id).firstOrNull];
+      _filterRecent();
+      _notify();
+    }, onError: _quiet);
+  }
+
+  void _filterRecent() {
+    if (recent.any((p) => isFriend(p.uid))) {
+      recent = [
+        for (final p in recent)
+          if (!isFriend(p.uid)) p,
+      ];
+    }
   }
 
   void _quiet(Object e) => debugPrint('Account list failed to load: $e');
@@ -176,6 +229,8 @@ class Accounts extends ChangeNotifier {
     _subs.clear();
     unawaited(_friendSub?.cancel());
     _friendSub = null;
+    unawaited(_recentSub?.cancel());
+    _recentSub = null;
     _presence?.cancel();
     _presence = null;
   }
@@ -251,6 +306,15 @@ class Accounts extends ChangeNotifier {
     _notify();
   }
 
+  /// Shows [id] (one of [emblemIds]) instead of the photo; empty for the photo.
+  Future<void> setEmblem(String id) async {
+    if (id.isNotEmpty && !emblemIds.contains(id)) throw const AccountError('Unknown emblem.');
+    final p = _mine.copy()..emblem = id;
+    await store.saveProfile(p, oldUsername: p.username);
+    profile = p;
+    _notify();
+  }
+
   // ---- Friends ----------------------------------------------------------------------------------
 
   /// Players whose username starts with what was typed (an @ in front is fine), not you.
@@ -297,6 +361,21 @@ class Accounts extends ChangeNotifier {
     return 'Friend request sent to ${other.name}.';
   }
 
+  /// [addFriend] for someone known only by uid, such as a player from a past match.
+  Future<String> addFriendByUid(String uid) async {
+    final p = await store.profile(uid);
+    if (p == null) throw const AccountError('That player has no account any more.');
+    return addFriend(p);
+  }
+
+  /// [addFriend] for an exact username, as in an add-me link.
+  Future<String> addFriendByUsername(String username) async {
+    final u = username.trim().toLowerCase().replaceFirst(RegExp('^@'), '');
+    final hit = (await store.searchUsernames(u)).where((p) => p.username == u).firstOrNull;
+    if (hit == null) throw AccountError('Nobody is called @$u.');
+    return addFriend(hit);
+  }
+
   Future<void> accept(FriendRequest r) async {
     if (r.to != _me) throw const AccountError('That request is not for you.');
     await store.acceptRequest(r, now());
@@ -322,12 +401,29 @@ class Accounts extends ChangeNotifier {
 
   // ---- Stats ------------------------------------------------------------------------------------
 
-  /// Counts a finished online match on the profile (once per room).
-  Future<void> recordMatch(String room, {required bool won}) async {
+  /// Counts a finished online match on the profile (once per room), with who was there.
+  Future<void> recordMatch(
+    String room, {
+    required bool won,
+    List<String> players = const [],
+    List<String> others = const [],
+  }) async {
     final u = user;
     if (u == null || u.guest || profile == null) return;
     try {
-      await store.recordMatch(u.uid, room, won: won);
+      await store.recordMatch(
+        u.uid,
+        MatchRecord(
+          room: room,
+          won: won,
+          at: now(),
+          players: players,
+          others: [
+            for (final o in others)
+              if (o != u.uid) o,
+          ],
+        ),
+      );
     } on Object catch (e) {
       debugPrint('Match not counted: $e');
     }

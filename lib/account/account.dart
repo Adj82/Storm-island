@@ -27,6 +27,7 @@ class Profile {
     required this.name,
     required this.username,
     this.photo = '',
+    this.emblem = '',
     this.played = 0,
     this.won = 0,
     this.lastSeen = 0,
@@ -37,6 +38,9 @@ class Profile {
   String name;
   String username;
   String photo;
+
+  /// The chosen emblem (see [emblems]); empty for the Google photo.
+  String emblem;
   int played;
   int won;
   int lastSeen;
@@ -50,6 +54,7 @@ class Profile {
     name: (m['name'] as String?) ?? 'Player',
     username: (m['username'] as String?) ?? '',
     photo: (m['photo'] as String?) ?? '',
+    emblem: (m['emblem'] as String?) ?? '',
     played: (m['played'] as num?)?.toInt() ?? 0,
     won: (m['won'] as num?)?.toInt() ?? 0,
     lastSeen: (m['lastSeen'] as num?)?.toInt() ?? 0,
@@ -60,6 +65,7 @@ class Profile {
     'name': name,
     'username': username,
     'photo': photo,
+    'emblem': emblem,
     'played': played,
     'won': won,
     'lastSeen': lastSeen,
@@ -67,7 +73,78 @@ class Profile {
   };
 
   Profile copy() => Profile.fromMap(uid, toMap().cast<String, dynamic>());
+
+  Rank get rank => Rank.of(won);
 }
+
+/// A title earned by winning online matches.
+class Rank {
+  const Rank(this.title, this.wins, this.next);
+  final String title;
+
+  /// Wins needed for this title.
+  final int wins;
+
+  /// The next title, or null at the top.
+  final Rank? next;
+
+  static const _top = Rank('Storm Lord', 60, null);
+  static const _admiral = Rank('Admiral', 30, _top);
+  static const _commodore = Rank('Commodore', 15, _admiral);
+  static const _captain = Rank('Captain', 7, _commodore);
+  static const _navigator = Rank('Navigator', 3, _captain);
+  static const _deckhand = Rank('Deckhand', 1, _navigator);
+  static const castaway = Rank('Castaway', 0, _deckhand);
+
+  static Rank of(int wins) {
+    var r = castaway;
+    while (r.next != null && wins >= r.next!.wins) {
+      r = r.next!;
+    }
+    return r;
+  }
+
+  /// How far [wins] is from this title to the next, 0..1 (1 at the top).
+  double progress(int wins) {
+    final n = next;
+    if (n == null) return 1;
+    return ((wins - this.wins) / (n.wins - this.wins)).clamp(0.0, 1.0);
+  }
+}
+
+/// An online match on someone's record: `users/{uid}/matches/{room}`.
+class MatchRecord {
+  const MatchRecord({
+    required this.room,
+    required this.won,
+    required this.at,
+    this.players = const [],
+    this.others = const [],
+  });
+
+  final String room;
+  final bool won;
+  final int at;
+
+  /// Everyone's name at the table, in seat order.
+  final List<String> players;
+
+  /// The other people (not bots) at the table, by uid.
+  final List<String> others;
+
+  factory MatchRecord.fromMap(String room, Map<String, dynamic> m) => MatchRecord(
+    room: room,
+    won: m['won'] == true,
+    at: (m['at'] as num?)?.toInt() ?? 0,
+    players: [for (final p in (m['players'] as List?) ?? const []) '$p'],
+    others: [for (final p in (m['with'] as List?) ?? const []) '$p'],
+  );
+
+  Map<String, Object?> toMap() => {'won': won, 'at': at, 'players': players, 'with': others};
+}
+
+/// Emblems a player can show instead of their photo (drawn in account_screen.dart).
+const emblemIds = ['anchor', 'volcano', 'wave', 'bolt', 'castle', 'ship', 'compass', 'flame'];
 
 /// A friend request: `friendRequests/{from}_{to}`. The sender's name is copied in, so the
 /// receiver sees who it is from without reading their profile.

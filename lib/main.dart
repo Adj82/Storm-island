@@ -18,6 +18,10 @@ Future<void> main() async {
   // accounts start in the background: a returning player is signed in again, friends and invites load
   unawaited(bootAccounts());
   runApp(
-    StormboundApp(isles: IslesLaunch.fromUri(Uri.base), roomCode: Uri.base.queryParameters['room']?.toUpperCase()),
+    StormboundApp(
+      isles: IslesLaunch.fromUri(Uri.base),
+      roomCode: Uri.base.queryParameters['room']?.toUpperCase(),
+      addFriend: Uri.base.queryParameters['add']?.toLowerCase(),
+    ),
   );
 }

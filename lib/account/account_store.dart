@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'account.dart';
 
@@ -38,7 +39,10 @@ abstract class AccountStore {
   Future<void> touch(String uid, int now);
 
   /// Counts a finished online match once per room; returns false if it was already counted.
-  Future<bool> recordMatch(String uid, String room, {required bool won});
+  Future<bool> recordMatch(String uid, MatchRecord match);
+
+  /// The latest online matches on [uid]'s record, newest first (at most 20).
+  Stream<List<MatchRecord>> watchHistory(String uid);
 
   // ---- Friends ----------------------------------------------------------------------------------
 
@@ -85,7 +89,7 @@ class MemoryAccountStore implements AccountStore {
   Map<String, Map<String, int>> get friends => _d.friends;
   Map<String, FriendRequest> get requests => _d.requests;
   Map<String, GameInvite> get invites => _d.invites;
-  Map<String, Set<String>> get matches => _d.matches;
+  Map<String, Map<String, MatchRecord>> get matches => _d.matches;
 
   void _poke() => _d.changed.add(null);
 
@@ -163,17 +167,25 @@ class MemoryAccountStore implements AccountStore {
   }
 
   @override
-  Future<bool> recordMatch(String uid, String room, {required bool won}) async {
+  Future<bool> recordMatch(String uid, MatchRecord match) async {
     final seen = matches.putIfAbsent(uid, () => {});
-    if (!seen.add(room)) return false;
+    if (seen.containsKey(match.room)) return false;
+    seen[match.room] = match;
     final p = profiles[uid];
     if (p != null) {
       p.played++;
-      if (won) p.won++;
+      if (match.won) p.won++;
     }
     _poke();
     return true;
   }
+
+  @override
+  Stream<List<MatchRecord>> watchHistory(String uid) => _live(
+    () => (matches[uid]?.values.toList() ?? <MatchRecord>[])
+      ..sort((a, b) => b.at - a.at)
+      ..length = math.min(20, matches[uid]?.length ?? 0),
+  );
 
   @override
   Stream<List<String>> watchFriendIds(String uid) => _live(() => (friends[uid]?.keys.toList() ?? [])..sort());
@@ -259,5 +271,5 @@ class _MemoryData {
   final friends = <String, Map<String, int>>{};
   final requests = <String, FriendRequest>{};
   final invites = <String, GameInvite>{};
-  final matches = <String, Set<String>>{};
+  final matches = <String, Map<String, MatchRecord>>{};
 }

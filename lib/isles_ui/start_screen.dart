@@ -9,6 +9,7 @@ import '../core/prefs.dart';
 import '../isles/isles.dart';
 import 'account_screen.dart';
 import 'board.dart';
+import 'crest.dart';
 import 'fx.dart';
 import 'look.dart';
 import 'online_play.dart';
@@ -399,7 +400,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
   Widget _topBar(bool wide) {
     return Row(
       children: [
-        _Crest(animation: storm),
+        StormCrest(size: 52, animation: storm),
         const SizedBox(width: 12),
         Expanded(
           child: FittedBox(
@@ -1024,36 +1025,3 @@ class _Seal extends StatelessWidget {
   );
 }
 
-/// The game's crest: a wave in a bronze ring, lit from below as if by a lantern.
-class _Crest extends StatelessWidget {
-  const _Crest({required this.animation});
-
-  final Animation<double> animation;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, _) {
-        final glow = 0.5 + 0.5 * math.sin(animation.value * math.pi * 2 * 3);
-        return Container(
-          width: 46,
-          height: 46,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: const RadialGradient(colors: [Color(0xFF2E2720), Color(0xFF120E0B)]),
-            border: Border.all(color: Look.bronze, width: 2.2),
-            boxShadow: [
-              BoxShadow(
-                color: Look.ember.withValues(alpha: 0.12 + 0.18 * glow),
-                blurRadius: 10 + 10 * glow,
-              ),
-              const BoxShadow(color: Colors.black87, blurRadius: 10, offset: Offset(0, 3)),
-            ],
-          ),
-          child: const Icon(Icons.tsunami, color: Look.parchment, size: 26),
-        );
-      },
-    );
-  }
-}

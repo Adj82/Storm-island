@@ -4,7 +4,9 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../account/account.dart';
 import '../account/accounts.dart';
@@ -16,9 +18,12 @@ import 'online_play.dart';
 
 /// A player's picture: their Google photo where there is one, else their initial on bronze.
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.name, this.photo = '', this.size = 40, this.online});
+  const Avatar({super.key, required this.name, this.photo = '', this.emblem = '', this.size = 40, this.online});
   final String name;
   final String photo;
+
+  /// One of [emblemIds], drawn instead of the photo; empty for the photo.
+  final String emblem;
   final double size;
 
   /// Draws a presence dot when not null.
@@ -53,7 +58,9 @@ class Avatar extends StatelessWidget {
         boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 2))],
       ),
       child: ClipOval(
-        child: photo.isEmpty
+        child: emblem.isNotEmpty
+            ? _Emblem(emblem, size)
+            : photo.isEmpty
             ? initial
             : Image.network(photo, width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, _, _) => initial),
       ),
@@ -82,10 +89,13 @@ class Avatar extends StatelessWidget {
 }
 
 class AccountScreen extends StatefulWidget {
-  const AccountScreen({super.key, this.accounts});
+  const AccountScreen({super.key, this.accounts, this.addUsername});
 
   /// For tests: accounts on an in-memory store instead of Firebase.
   final Accounts? accounts;
+
+  /// From an add-me link (`?add=username`): offer to add this player.
+  final String? addUsername;
 
   @override
   State<AccountScreen> createState() => _AccountScreenState();
@@ -95,6 +105,8 @@ class _AccountScreenState extends State<AccountScreen> {
   Accounts? accounts;
   String? problem;
   bool busy = false;
+  _Tab tab = _Tab.friends;
+  bool _linkDone = false;
 
   final search = TextEditingController();
   Timer? _searchWait;
@@ -406,16 +418,47 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Widget _signedIn(Accounts a) {
     final p = a.profile!;
-    final t = a.now();
-    final invites = a.invites;
+    final rank = p.rank;
+    final next = rank.next;
     final rate = p.played == 0 ? '–' : '${(100 * p.won / p.played).round()}%';
+    final requests = a.incoming.length + a.invites.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.addUsername != null && !_linkDone && widget.addUsername != p.username) ...[
+          _linkBanner(a, widget.addUsername!),
+          const SizedBox(height: 18),
+        ],
         // Who you are
         Row(
           children: [
-            Avatar(name: p.name, photo: p.photo, size: 76),
+            Tooltip(
+              message: 'Change your emblem',
+              child: InkWell(
+                key: const Key('changeEmblem'),
+                customBorder: const CircleBorder(),
+                onTap: () => _pickEmblem(a),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Avatar(name: p.name, photo: p.photo, emblem: p.emblem, size: 84),
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Look.panel,
+                          border: Border.all(color: Look.bronze.withValues(alpha: 0.7)),
+                        ),
+                        child: const Icon(Icons.brush_rounded, size: 14, color: Look.bronze),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(width: 18),
             Expanded(
               child: Column(
@@ -427,21 +470,24 @@ class _AccountScreenState extends State<AccountScreen> {
                     overflow: TextOverflow.ellipsis,
                     style: _title.copyWith(fontSize: 26),
                   ),
-                  const SizedBox(height: 2),
-                  Text('@${p.username}', style: TextStyle(color: Look.bronze.withValues(alpha: 0.9), fontSize: 15)),
-                  if (a.user?.email != null)
-                    Text(a.user!.email!, overflow: TextOverflow.ellipsis, style: _soft.copyWith(fontSize: 12.5)),
+                  InkWell(
+                    onTap: () => _copy('@${p.username}', 'Username copied'),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '@${p.username}',
+                          style: TextStyle(color: Look.bronze.withValues(alpha: 0.9), fontSize: 15),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(Icons.copy_rounded, size: 13, color: Look.bronze.withValues(alpha: 0.6)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _rankBar(p, rank, next),
                 ],
               ),
-            ),
-            PopupMenuButton<String>(
-              tooltip: 'Edit',
-              icon: const Icon(Icons.edit_rounded, color: Look.bronze),
-              onSelected: (v) => v == 'name' ? _editName(a) : _editUsername(a),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'name', child: Text('Change name')),
-                PopupMenuItem(value: 'username', child: Text('Change username')),
-              ],
             ),
           ],
         ),
@@ -454,8 +500,142 @@ class _AccountScreenState extends State<AccountScreen> {
             _Stat('Friends', '${a.friends.length}'),
           ],
         ),
+        const SizedBox(height: 22),
+        // the sections
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            _TabChip(
+              key: const Key('tab-friends'),
+              icon: Icons.groups_rounded,
+              label: 'Friends',
+              count: requests,
+              on: tab == _Tab.friends,
+              onTap: () => setState(() => tab = _Tab.friends),
+            ),
+            _TabChip(
+              key: const Key('tab-find'),
+              icon: Icons.person_search_rounded,
+              label: 'Find players',
+              on: tab == _Tab.find,
+              onTap: () => setState(() => tab = _Tab.find),
+            ),
+            _TabChip(
+              key: const Key('tab-history'),
+              icon: Icons.history_edu_rounded,
+              label: 'Matches',
+              on: tab == _Tab.history,
+              onTap: () => setState(() => tab = _Tab.history),
+            ),
+            _TabChip(
+              key: const Key('tab-settings'),
+              icon: Icons.tune_rounded,
+              label: 'Settings',
+              on: tab == _Tab.settings,
+              onTap: () => setState(() => tab = _Tab.settings),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          child: KeyedSubtree(
+            key: ValueKey(tab),
+            child: switch (tab) {
+              _Tab.friends => _friendsTab(a),
+              _Tab.find => _findTab(a),
+              _Tab.history => _historyTab(a),
+              _Tab.settings => _settingsTab(a),
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _rankBar(Profile p, Rank rank, Rank? next) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          const Icon(Icons.military_tech_rounded, size: 18, color: Look.ember),
+          const SizedBox(width: 4),
+          Text(
+            rank.title.toUpperCase(),
+            key: const Key('rank'),
+            style: Look.label.copyWith(fontSize: 12, letterSpacing: 2, color: Look.ember),
+          ),
+        ],
+      ),
+      const SizedBox(height: 5),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: LinearProgressIndicator(
+          value: rank.progress(p.won),
+          minHeight: 5,
+          backgroundColor: Colors.white10,
+          color: Look.bronze,
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        next == null ? 'The highest title on the seas' : '${next.wins - p.won} more online wins to ${next.title}',
+        style: _soft.copyWith(fontSize: 12),
+      ),
+    ],
+  );
+
+  Widget _linkBanner(Accounts a, String username) => Panel(
+    key: const Key('addLink'),
+    accent: Look.ember,
+    padding: const EdgeInsets.all(14),
+    child: Row(
+      children: [
+        const Icon(Icons.person_add_alt_1_rounded, color: Look.ember),
+        const SizedBox(width: 12),
+        Expanded(child: Text('Add @$username as a friend?', style: const TextStyle(fontSize: 15.5))),
+        FilledButton(
+          onPressed: busy
+              ? null
+              : () => _run(() async {
+                  final said = await a.addFriendByUsername(username);
+                  if (mounted) setState(() => _linkDone = true);
+                  return said;
+                }),
+          child: const Text('Add'),
+        ),
+        IconButton(onPressed: () => setState(() => _linkDone = true), icon: const Icon(Icons.close_rounded)),
+      ],
+    ),
+  );
+
+  Widget _empty(IconData icon, String text, [List<Widget> actions = const []]) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 18),
+    child: Column(
+      children: [
+        Icon(icon, size: 40, color: Look.bronze.withValues(alpha: 0.5)),
+        const SizedBox(height: 8),
+        Text(text, textAlign: TextAlign.center, style: _soft),
+        if (actions.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Wrap(spacing: 10, runSpacing: 8, alignment: WrapAlignment.center, children: actions),
+        ],
+      ],
+    ),
+  );
+
+  // ---- Friends tab ----------------------------------------------------------------------------
+
+  Widget _friendsTab(Accounts a) {
+    final t = a.now();
+    final invites = a.invites;
+    final online = a.friends.where((f) => f.onlineAt(t)).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         if (invites.isNotEmpty) ...[
-          const SizedBox(height: 28),
           const SectionLabel('INVITES'),
           const SizedBox(height: 10),
           for (final i in invites)
@@ -463,7 +643,7 @@ class _AccountScreenState extends State<AccountScreen> {
               key: Key('invite-${i.from}'),
               leading: const Icon(Icons.mail_rounded, color: Look.ember, size: 30),
               title: '${i.fromName} invites you',
-              subtitle: 'Room ${i.room}',
+              subtitle: 'Room ${i.room} · ${_ago(t - i.createdAt)}',
               actions: [
                 FilledButton(
                   onPressed: () {
@@ -483,9 +663,9 @@ class _AccountScreenState extends State<AccountScreen> {
                 ),
               ],
             ),
+          const SizedBox(height: 22),
         ],
         if (a.incoming.isNotEmpty) ...[
-          const SizedBox(height: 28),
           const SectionLabel('FRIEND REQUESTS'),
           const SizedBox(height: 10),
           for (final r in a.incoming)
@@ -512,21 +692,30 @@ class _AccountScreenState extends State<AccountScreen> {
                 ),
               ],
             ),
+          const SizedBox(height: 22),
         ],
-        const SizedBox(height: 28),
-        SectionLabel('FRIENDS · ${a.friends.where((f) => f.onlineAt(t)).length} ONLINE'),
+        SectionLabel('FRIENDS · $online ONLINE'),
         const SizedBox(height: 10),
         if (a.friends.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text('No friends yet. Find someone by their username below.', style: _soft),
-          ),
+          _empty(Icons.diversity_3_rounded, 'No friends yet. Find players by username, or send your add-me link.', [
+            FilledButton.icon(
+              onPressed: () => setState(() => tab = _Tab.find),
+              icon: const Icon(Icons.person_search_rounded, size: 18),
+              label: const Text('Find players'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _copyAddLink(a),
+              icon: const Icon(Icons.link_rounded, size: 18),
+              label: const Text('Copy add-me link'),
+            ),
+          ]),
         for (final f in a.friends)
           _Row(
             key: Key('friend-${f.uid}'),
-            leading: Avatar(name: f.name, photo: f.photo, online: f.onlineAt(t)),
+            leading: Avatar(name: f.name, photo: f.photo, emblem: f.emblem, online: f.onlineAt(t)),
             title: f.name,
-            subtitle: '@${f.username} · ${f.onlineAt(t) ? 'online' : _ago(t - f.lastSeen)} · ${f.won}/${f.played} wins',
+            subtitle:
+                '@${f.username} · ${f.onlineAt(t) ? 'online' : _ago(t - f.lastSeen)} · ${f.rank.title} · ${f.won} wins',
             actions: [
               OutlinedButton.icon(
                 key: Key('play-${f.uid}'),
@@ -545,9 +734,35 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
             ],
           ),
-        const SizedBox(height: 28),
-        const SectionLabel('ADD A FRIEND'),
-        const SizedBox(height: 10),
+        if (a.friends.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Center(
+              child: TextButton.icon(
+                key: const Key('playAll'),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => OnlinePlayScreen(
+                      go: OnlineGo.create,
+                      invite: [for (final f in a.friends.where((f) => f.onlineAt(t)).take(3)) f.uid],
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.campaign_rounded),
+                label: Text(online == 0 ? 'Open a room for friends' : 'Open a room and invite everyone online'),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ---- Find tab -------------------------------------------------------------------------------
+
+  Widget _findTab(Accounts a) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         TextField(
           key: const Key('friendSearch'),
           controller: search,
@@ -575,13 +790,38 @@ class _AccountScreenState extends State<AccountScreen> {
         for (final f in found)
           _Row(
             key: Key('found-${f.uid}'),
-            leading: Avatar(name: f.name, photo: f.photo),
+            leading: Avatar(name: f.name, photo: f.photo, emblem: f.emblem),
             title: f.name,
-            subtitle: '@${f.username}',
+            subtitle: '@${f.username} · ${f.rank.title}',
+            actions: [_addButton(a, f)],
+          ),
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton.icon(
+            key: const Key('copyAddLink'),
+            onPressed: () => _copyAddLink(a),
+            icon: const Icon(Icons.link_rounded),
+            label: Text(kIsWeb ? 'Copy my add-me link' : 'Copy my username'),
+          ),
+        ),
+        const SizedBox(height: 18),
+        const SectionLabel('PLAYED WITH LATELY'),
+        const SizedBox(height: 10),
+        if (a.recent.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text('Signed-in players from your online matches show up here.', style: _soft),
+          ),
+        for (final f in a.recent)
+          _Row(
+            key: Key('recent-${f.uid}'),
+            leading: Avatar(name: f.name, photo: f.photo, emblem: f.emblem),
+            title: f.name,
+            subtitle: '@${f.username} · ${f.rank.title}',
             actions: [_addButton(a, f)],
           ),
         if (a.outgoing.isNotEmpty) ...[
-          const SizedBox(height: 28),
+          const SizedBox(height: 22),
           const SectionLabel('SENT REQUESTS'),
           const SizedBox(height: 10),
           for (final r in a.outgoing)
@@ -592,9 +832,101 @@ class _AccountScreenState extends State<AccountScreen> {
               actions: [TextButton(onPressed: () => _run(() => a.dismiss(r)), child: const Text('Cancel'))],
             ),
         ],
-        const SizedBox(height: 36),
-        const _Divider('account'),
-        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  // ---- Matches tab ----------------------------------------------------------------------------
+
+  Widget _historyTab(Accounts a) {
+    final t = a.now();
+    final h = a.history;
+    if (h.isEmpty) {
+      return _empty(
+        Icons.history_edu_rounded,
+        'Your online matches will be logged here.\nPlay one to start your record.',
+      );
+    }
+    final wins = h.where((m) => m.won).length;
+    var streak = 0;
+    for (final m in h) {
+      if (!m.won) break;
+      streak++;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Last ${h.length}: $wins won${streak >= 2 ? ' · on a $streak-win streak' : ''}',
+          style: _soft,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 12),
+        for (final m in h)
+          _Row(
+            key: Key('match-${m.room}'),
+            leading: Icon(
+              m.won ? Icons.emoji_events_rounded : Icons.flag_outlined,
+              color: m.won ? const Color(0xFFE2C27F) : Colors.white38,
+              size: 30,
+            ),
+            title: m.won ? 'Won' : 'Lost',
+            subtitle: [if (m.players.isNotEmpty) m.players.join(', '), _ago(t - m.at)].join(' · '),
+          ),
+      ],
+    );
+  }
+
+  // ---- Settings tab ---------------------------------------------------------------------------
+
+  Widget _settingsTab(Accounts a) {
+    final p = a.profile!;
+    Widget setting(IconData icon, String title, String value, VoidCallback onTap, {Key? key}) => _Row(
+      key: key,
+      leading: Icon(icon, color: Look.bronze, size: 26),
+      title: title,
+      subtitle: value,
+      actions: [TextButton(onPressed: onTap, child: const Text('Change'))],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionLabel('PROFILE'),
+        const SizedBox(height: 10),
+        setting(Icons.sailing, 'Name at the table', p.name, () => _editName(a), key: const Key('setName')),
+        setting(Icons.alternate_email_rounded, 'Username', '@${p.username}', () => _editUsername(a)),
+        setting(
+          Icons.shield_rounded,
+          'Emblem',
+          p.emblem.isEmpty ? (p.photo.isEmpty ? 'Your initial' : 'Your Google photo') : _emblemName(p.emblem),
+          () => _pickEmblem(a),
+        ),
+        const SizedBox(height: 22),
+        const SectionLabel('GAME'),
+        const SizedBox(height: 10),
+        ValueListenableBuilder<bool>(
+          valueListenable: Prefs.sound,
+          builder: (context, on, _) => _Row(
+            leading: Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: Look.bronze, size: 26),
+            title: 'Sound',
+            subtitle: on ? 'On' : 'Off',
+            actions: [Switch(value: on, onChanged: (v) => Prefs.sound.value = v)],
+          ),
+        ),
+        _Row(
+          leading: const Icon(Icons.link_rounded, color: Look.bronze, size: 26),
+          title: kIsWeb ? 'Add-me link' : 'Username to share',
+          subtitle: 'Friends open it to add you in one tap',
+          actions: [TextButton(onPressed: () => _copyAddLink(a), child: const Text('Copy'))],
+        ),
+        const SizedBox(height: 22),
+        const SectionLabel('ACCOUNT'),
+        const SizedBox(height: 10),
+        if (a.user?.email != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('Signed in with Google as ${a.user!.email}', style: _soft.copyWith(fontSize: 13)),
+          ),
         Wrap(
           alignment: WrapAlignment.center,
           spacing: 12,
@@ -615,6 +947,74 @@ class _AccountScreenState extends State<AccountScreen> {
         ),
       ],
     );
+  }
+
+  void _copy(String text, String said) {
+    Clipboard.setData(ClipboardData(text: text));
+    _say(said);
+  }
+
+  void _copyAddLink(Accounts a) {
+    final u = a.profile!.username;
+    if (!kIsWeb) return _copy('@$u', 'Username copied: @$u');
+    final link = Uri.base.replace(queryParameters: {'add': u}, fragment: '').toString().replaceAll('#', '');
+    _copy(link, 'Add-me link copied');
+  }
+
+  static String _emblemName(String id) => id.isEmpty ? 'Photo' : '${id[0].toUpperCase()}${id.substring(1)}';
+
+  Future<void> _pickEmblem(Accounts a) async {
+    final p = a.profile!;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Look.panel,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionLabel('YOUR EMBLEM'),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 14,
+                runSpacing: 14,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final id in ['', ...emblemIds])
+                    InkWell(
+                      key: Key('emblem-$id'),
+                      customBorder: const CircleBorder(),
+                      onTap: () => Navigator.pop(context, id),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: p.emblem == id ? Look.ember : Colors.transparent, width: 2),
+                            ),
+                            child: Avatar(name: p.name, photo: p.photo, emblem: id, size: 56),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            id.isEmpty ? (p.photo.isEmpty ? 'Initial' : 'Photo') : _emblemName(id),
+                            style: const TextStyle(fontSize: 12, color: Colors.white60),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && picked != p.emblem) await _run(() => a.setEmblem(picked));
   }
 
   Widget _addButton(Accounts a, Profile f) {
@@ -889,7 +1289,7 @@ class AccountButton extends StatelessWidget {
                     backgroundColor: Look.ember,
                     label: Text('$alerts'),
                     child: signedIn
-                        ? Avatar(name: p.name, photo: p.photo, size: 30)
+                        ? Avatar(name: p.name, photo: p.photo, emblem: p.emblem, size: 30)
                         : const Icon(Icons.account_circle_rounded, size: 26, color: Look.bronze),
                   ),
                   const SizedBox(width: 8),
@@ -907,6 +1307,102 @@ class AccountButton extends StatelessWidget {
           ),
         );
       },
+    ),
+  );
+}
+
+enum _Tab { friends, find, history, settings }
+
+/// An emblem: a symbol on a coloured, lit disc.
+class _Emblem extends StatelessWidget {
+  const _Emblem(this.id, this.size);
+  final String id;
+  final double size;
+
+  static const _looks = <String, (IconData, Color)>{
+    'anchor': (Icons.anchor, Color(0xFF2F7FE0)),
+    'volcano': (Icons.volcano, Color(0xFFD8372B)),
+    'wave': (Icons.tsunami, Color(0xFF2AA198)),
+    'bolt': (Icons.bolt, Color(0xFFE3A21A)),
+    'castle': (Icons.castle, Color(0xFF8A6A3A)),
+    'ship': (Icons.sailing, Color(0xFF5B7DB1)),
+    'compass': (Icons.explore, Color(0xFF7BA05B)),
+    'flame': (Icons.local_fire_department, Color(0xFFE0703A)),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, colour) = _looks[id] ?? (Icons.help_outline, Look.bronze);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(-0.3, -0.4),
+          colors: [Color.lerp(colour, Colors.white, 0.15)!, Color.lerp(colour, Colors.black, 0.65)!],
+        ),
+      ),
+      child: Icon(
+        icon,
+        size: size * 0.56,
+        color: Look.parchment,
+        shadows: const [Shadow(color: Colors.black54, blurRadius: 4, offset: Offset(0, 1))],
+      ),
+    );
+  }
+}
+
+/// One of the account sections, as a pill; [count] shows a badge.
+class _TabChip extends StatelessWidget {
+  const _TabChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.on,
+    required this.onTap,
+    this.count = 0,
+  });
+  final IconData icon;
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(22),
+    onTap: onTap,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        color: on ? Look.bronze.withValues(alpha: 0.18) : const Color(0x99110D0A),
+        border: Border.all(color: on ? Look.bronze : Look.bronze.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 17, color: on ? Look.bronze : Colors.white54),
+          const SizedBox(width: 7),
+          Text(
+            label,
+            style: TextStyle(fontWeight: FontWeight.w600, color: on ? Look.parchment : Colors.white60),
+          ),
+          if (count > 0) ...[
+            const SizedBox(width: 7),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(color: Look.ember, borderRadius: BorderRadius.circular(9)),
+              child: Text(
+                '$count',
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.black),
+              ),
+            ),
+          ],
+        ],
+      ),
     ),
   );
 }

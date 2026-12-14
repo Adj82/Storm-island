@@ -67,9 +67,18 @@ await check('presence', () => updateDoc(doc(google('ana'), 'profiles', 'ana'), {
 await check('counting a match', () => runTransaction(google('ana'), async (tx) => {
   const ref = doc(google('ana'), 'users', 'ana', 'matches', 'ROOM01');
   await tx.get(ref);
-  tx.set(ref, { won: true, at: now });
+  tx.set(ref, { won: true, at: now, players: ['Ana', 'Ben', 'Bot'], with: ['ana', 'ben'] });
   tx.update(doc(google('ana'), 'profiles', 'ana'), { played: increment(1), won: increment(1) });
 }), true);
+await check('picking an emblem', () => runTransaction(google('ana'), async (tx) => {
+  await tx.get(doc(google('ana'), 'usernames', 'ana_x'));
+  tx.update(doc(google('ana'), 'profiles', 'ana'), { name: 'Ana B', username: 'ana_x', photo: '', emblem: 'volcano' });
+}), true);
+await check('a huge emblem', () => updateDoc(doc(google('ana'), 'profiles', 'ana'), { emblem: 'x'.repeat(100) }), false);
+await check('a match with ten players', () => setDoc(doc(google('ana'), 'users', 'ana', 'matches', 'ROOM02'),
+  { won: false, at: now, players: Array(10).fill('x'), with: [] }), false);
+await check('reading your match history', () => getDocs(query(collection(google('ana'), 'users', 'ana', 'matches'), orderBy('at', 'desc'), limit(20))), true);
+await check('reading someone else\'s history', () => getDocs(collection(google('ben'), 'users', 'ana', 'matches')), false);
 await check('adding ten wins at once', () => updateDoc(doc(google('ana'), 'profiles', 'ana'), { played: increment(10), won: increment(10) }), false);
 await check('a guest reads a profile', () => getDoc(doc(guest('gus'), 'profiles', 'ana')), true);
 await check('signed-out cannot read profiles', () => getDoc(doc(env.unauthenticatedContext().firestore(), 'profiles', 'ana')), false);

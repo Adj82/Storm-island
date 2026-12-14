@@ -199,7 +199,12 @@ class FirestoreAccountStore implements AccountStore {
           tx.set(_profiles.doc(p.uid), p.toMap());
         } else {
           // Only what the player edits, so match counts kept on the server are not overwritten.
-          tx.update(_profiles.doc(p.uid), {'name': p.name, 'username': p.username, 'photo': p.photo});
+          tx.update(_profiles.doc(p.uid), {
+            'name': p.name,
+            'username': p.username,
+            'photo': p.photo,
+            'emblem': p.emblem,
+          });
         }
       });
     } on AccountError {
@@ -230,13 +235,20 @@ class FirestoreAccountStore implements AccountStore {
   Future<void> touch(String uid, int now) => _profiles.doc(uid).update({'lastSeen': now});
 
   @override
-  Future<bool> recordMatch(String uid, String room, {required bool won}) => _db.runTransaction((tx) async {
-    final ref = _matches(uid).doc(room);
+  Future<bool> recordMatch(String uid, MatchRecord match) => _db.runTransaction((tx) async {
+    final ref = _matches(uid).doc(match.room);
     if ((await tx.get(ref)).exists) return false;
-    tx.set(ref, {'won': won, 'at': DateTime.now().millisecondsSinceEpoch});
-    tx.update(_profiles.doc(uid), {'played': FieldValue.increment(1), 'won': FieldValue.increment(won ? 1 : 0)});
+    tx.set(ref, match.toMap());
+    tx.update(_profiles.doc(uid), {'played': FieldValue.increment(1), 'won': FieldValue.increment(match.won ? 1 : 0)});
     return true;
   });
+
+  @override
+  Stream<List<MatchRecord>> watchHistory(String uid) => _matches(uid)
+      .orderBy('at', descending: true)
+      .limit(20)
+      .snapshots()
+      .map((q) => [for (final d in q.docs) MatchRecord.fromMap(d.id, d.data())]);
 
   // ---- Friends ----------------------------------------------------------------------------------
 
