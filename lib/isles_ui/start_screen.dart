@@ -15,6 +15,7 @@ import 'online_play.dart';
 import 'rules_sheet.dart';
 import 'table.dart';
 import 'table_screen.dart';
+import 'tutorial.dart';
 
 /// Opens a match straight from the address bar, for testing:
 /// `?isles=hhbb&seed=5&auto=60` (h = human, b = bot; bots play `auto` moves for everyone first).
@@ -149,11 +150,100 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
 
   String get _me => Prefs.nameOr('You');
 
-  /// Solo matches are played on today's island.
+  BotLevel get _level => BotLevel.values.asNameMap()[Prefs.botLevel.value] ?? BotLevel.normal;
+
+  /// Solo matches are played on today's island, against bots of the chosen level.
   void _solo() {
-    final chosen = [Seat.human, Seat.bot, Seat.bot, Seat.bot];
-    final config = GameConfig(seed: daily, names: [_me, _botNames[1], _botNames[2], _botNames[3]]);
-    _open(TableScreen(config: config, seats: chosen));
+    final n = Prefs.soloPlayers.value.clamp(Rules.minPlayers, Rules.maxPlayers);
+    final chosen = [Seat.human, for (var i = 1; i < n; i++) Seat.bot];
+    final config = GameConfig(seed: daily, names: [_me, for (var i = 1; i < n; i++) _botNames[i]]);
+    _open(TableScreen(config: config, seats: chosen, levels: List.filled(n, _level)));
+  }
+
+  /// The tutorial: a guided match against two Easy bots on a fixed island.
+  void _tutorial() => _open(TutorialScreen(name: _me));
+
+  void _soloSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheet) {
+          final level = _level;
+          return Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Panel(
+                margin: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.smart_toy_rounded, color: Look.bronze),
+                        SizedBox(width: 10),
+                        Text(
+                          'Play vs bots',
+                          style: TextStyle(fontFamily: 'Cinzel', fontSize: 22, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text("Today's island, you against the bots.", style: TextStyle(color: Colors.white60)),
+                    const SizedBox(height: 18),
+                    const Text('Players', style: TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 6),
+                    SegmentedButton<int>(
+                      key: const Key('soloPlayers'),
+                      segments: const [
+                        ButtonSegment(value: 3, label: Text('You + 2 bots')),
+                        ButtonSegment(value: 4, label: Text('You + 3 bots')),
+                      ],
+                      selected: {Prefs.soloPlayers.value},
+                      onSelectionChanged: (v) => setSheet(() => Prefs.soloPlayers.value = v.first),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text('Bot level', style: TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 6),
+                    SegmentedButton<BotLevel>(
+                      key: const Key('botLevel'),
+                      segments: [for (final l in BotLevel.values) ButtonSegment(value: l, label: Text(l.label))],
+                      selected: {level},
+                      onSelectionChanged: (v) => setSheet(() => Prefs.botLevel.value = v.first.name),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(level.text, style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                    const SizedBox(height: 18),
+                    ForgeButton(
+                      key: const Key('soloGo'),
+                      label: 'Raise the island',
+                      icon: Icons.landscape_rounded,
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _solo();
+                      },
+                    ),
+                    if (saved != null)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Starting a new match replaces your saved one.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white38, fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _startPassAndPlay() {
@@ -163,7 +253,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       seed: int.tryParse(seed.text.trim()) ?? DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
       names: [for (var i = 0; i < players; i++) names[i].text.trim().isEmpty ? fallback[i] : names[i].text.trim()],
     );
-    _open(TableScreen(config: config, seats: chosen));
+    _open(TableScreen(config: config, seats: chosen, levels: List.filled(players, _level)));
   }
 
   void _online(OnlineGo go, [String? code]) => _open(OnlinePlayScreen(go: go, code: code));
@@ -271,6 +361,24 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                             ],
                           ),
                         ),
+                      if (seats.take(players).contains(Seat.bot)) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Text('Bots play', style: TextStyle(color: Colors.white70)),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: SegmentedButton<BotLevel>(
+                                segments: [
+                                  for (final l in BotLevel.values) ButtonSegment(value: l, label: Text(l.label)),
+                                ],
+                                selected: {_level},
+                                onSelectionChanged: (v) => update(() => Prefs.botLevel.value = v.first.name),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       TextField(
                         controller: seed,
@@ -548,8 +656,8 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
         key: const Key('soloBots'),
         icon: Icons.smart_toy_rounded,
         title: 'Play vs bots',
-        line: "Today's island, solo",
-        onTap: _solo,
+        line: 'Easy, Normal or Hard',
+        onTap: _soloSheet,
       ),
       _Choice(
         key: const Key('modeFriends'),
@@ -565,6 +673,14 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
         line: 'One screen, 3 or 4 seats',
         onTap: _passAndPlaySheet,
       ),
+      _Choice(
+        key: const Key('tutorial'),
+        icon: Icons.school_rounded,
+        title: 'Tutorial',
+        line: Prefs.tutorialDone.value ? 'Learn the game step by step' : 'New here? Start with this',
+        primary: !Prefs.tutorialDone.value,
+        onTap: _tutorial,
+      ),
     ];
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 560),
@@ -575,7 +691,10 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
           return Wrap(
             spacing: gap,
             runSpacing: gap,
-            children: [for (final c in items) SizedBox(width: w, child: c)],
+            // the tutorial takes a whole row under the four ways to play
+            children: [
+              for (final c in items) SizedBox(width: c.key == const Key('tutorial') ? box.maxWidth : w, child: c),
+            ],
           );
         },
       ),
@@ -765,7 +884,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                 key: const Key('continueMatch'),
                 label: 'Continue',
                 icon: Icons.play_arrow_rounded,
-                onTap: () => _open(TableScreen(config: s.config, seats: s.seats, actions: s.actions)),
+                onTap: () => _open(TableScreen(config: s.config, seats: s.seats, actions: s.actions, levels: s.levels)),
               ),
               const SizedBox(height: 4),
               TextButton(

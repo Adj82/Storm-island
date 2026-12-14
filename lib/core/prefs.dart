@@ -6,6 +6,18 @@ abstract final class Prefs {
   static final sound = ValueNotifier<bool>(true);
   static final name = ValueNotifier<String>('');
 
+  /// Background music during matches (sound effects follow [sound]).
+  static final music = ValueNotifier<bool>(true);
+
+  /// The bot level last picked for solo play: easy, normal or hard.
+  static final botLevel = ValueNotifier<String>('normal');
+
+  /// How many players the last solo match had (3 or 4).
+  static final soloPlayers = ValueNotifier<int>(4);
+
+  /// The tutorial has been finished or skipped once.
+  static final tutorialDone = ValueNotifier<bool>(false);
+
   /// The unfinished pass & play match, as JSON (empty when there is none).
   static final islesMatch = ValueNotifier<String>('');
 
@@ -21,10 +33,18 @@ abstract final class Prefs {
       _store = store;
       name.value = store.getString('name') ?? name.value;
       sound.value = store.getBool('sound') ?? sound.value;
+      music.value = store.getBool('music') ?? music.value;
+      botLevel.value = store.getString('botLevel') ?? botLevel.value;
+      soloPlayers.value = store.getInt('soloPlayers') ?? soloPlayers.value;
+      tutorialDone.value = store.getBool('tutorialDone') ?? tutorialDone.value;
       islesMatch.value = store.getString('islesMatch') ?? islesMatch.value;
       islesRoom.value = store.getString('islesRoom') ?? islesRoom.value;
       name.addListener(() => store.setString('name', name.value));
       sound.addListener(() => store.setBool('sound', sound.value));
+      music.addListener(() => store.setBool('music', music.value));
+      botLevel.addListener(() => store.setString('botLevel', botLevel.value));
+      soloPlayers.addListener(() => store.setInt('soloPlayers', soloPlayers.value));
+      tutorialDone.addListener(() => store.setBool('tutorialDone', tutorialDone.value));
       islesMatch.addListener(() => store.setString('islesMatch', islesMatch.value));
       islesRoom.addListener(() => store.setString('islesRoom', islesRoom.value));
     } on Object catch (e) {

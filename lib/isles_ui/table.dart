@@ -10,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../isles/isles.dart';
 import '../online/room.dart';
 import '../online/room_session.dart';
+import 'tutorial.dart';
 
 /// Who plays a seat: a person on this device, a bot, or (online) a person on another device.
 enum Seat { human, bot, remote }
@@ -30,7 +31,7 @@ class TableState {
 
 /// A saved match: everything needed to rebuild it exactly.
 class SavedTable {
-  const SavedTable(this.config, this.seats, this.actions);
+  const SavedTable(this.config, this.seats, this.actions, {this.levels = const []});
 
   static SavedTable? tryParse(String text) {
     if (text.isEmpty) return null;
@@ -41,6 +42,7 @@ class SavedTable {
         GameConfig.fromJson((j['config'] as Map).cast<String, dynamic>()),
         [for (final s in j['seats'] as List<dynamic>) Seat.values.byName(s as String)],
         [for (final a in j['actions'] as List<dynamic>) Action.fromJson((a as Map).cast<String, dynamic>())],
+        levels: [for (final l in j['levels'] as List<dynamic>? ?? const []) BotLevel.values.byName(l as String)],
       );
       Game.replay(saved.config, saved.actions); // still valid under today's rules?
       return saved;
@@ -53,10 +55,16 @@ class SavedTable {
   final List<Seat> seats;
   final List<Action> actions;
 
+  /// How well each bot seat plays (Normal where missing).
+  final List<BotLevel> levels;
+
+  BotLevel levelOf(int seat) => seat < levels.length ? levels[seat] : BotLevel.normal;
+
   String encode() => jsonEncode({
     'v': 1,
     'config': config.toJson(),
     'seats': [for (final s in seats) s.name],
+    if (levels.isNotEmpty) 'levels': [for (final l in levels) l.name],
     'actions': [for (final a in actions) a.toJson()],
   });
 }
@@ -66,8 +74,10 @@ class TableCubit extends Cubit<TableState> {
     required GameConfig config,
     required List<Seat> seats,
     List<Action> actions = const [],
+    this.levels = const [],
     this.botDelay = const Duration(milliseconds: 700),
     this.onSave,
+    this.tutor,
     int autoplay = 0,
   }) : _local = Game.replay(config, actions),
        _seats = seats,
@@ -86,8 +96,10 @@ class TableCubit extends Cubit<TableState> {
   TableCubit.online(RoomSession this.online)
     : _local = null,
       _seats = const [],
+      levels = const [],
       botDelay = Duration.zero,
       onSave = null,
+      tutor = null,
       super(const TableState(version: 0)) {
     viewer = online!.mySeat;
     _seenVersion = online!.version;
@@ -143,12 +155,33 @@ class TableCubit extends Cubit<TableState> {
 
   Duration botDelay;
 
+  /// The tutorial's guide, if this is the tutorial. The table waits while it explains.
+  final Tutor? tutor;
+
+  /// The guide is explaining something: bots wait and the board is covered.
+  bool get teaching => tutor?.holding ?? false;
+
+  /// The person has read the lesson on screen: play goes on.
+  void lessonDone({bool skipAll = false}) {
+    if (skipAll) {
+      tutor?.skipAll();
+    } else {
+      tutor?.done();
+    }
+    _afterChange();
+  }
+
+  /// How well each bot seat plays, by seat (Normal where missing). Online bots play Normal.
+  final List<BotLevel> levels;
+
+  BotLevel levelOf(int seat) => seat < levels.length ? levels[seat] : BotLevel.normal;
+
   /// Called with the match as JSON after every move (and with '' once it is over).
   final void Function(String json)? onSave;
 
   late final Map<int, Bot> _bots = {
     for (var i = 0; i < seats.length; i++)
-      if (seats[i] == Seat.bot) i: Bot(i),
+      if (seats[i] == Seat.bot) i: Bot(i, level: levelOf(i)),
   };
   final Map<int, Bot> _helpers = {};
   Timer? _botTimer;
@@ -276,7 +309,7 @@ class TableCubit extends Cubit<TableState> {
   }
 
   void _afterChange() {
-    onSave?.call(game.isOver ? '' : SavedTable(game.config, seats, game.history).encode());
+    onSave?.call(game.isOver ? '' : SavedTable(game.config, seats, game.history, levels: levels).encode());
     // a new person to discard gets a fresh clock
     if (_discardWho != game.discarding.firstOrNull) {
       _discardWho = game.discarding.firstOrNull;
@@ -285,7 +318,12 @@ class TableCubit extends Cubit<TableState> {
     }
     _armDiscard();
     _botTimer?.cancel();
-    if (!game.isOver && isBot(game.actor)) _botTimer = Timer(pauseAfter(game.history.lastOrNull), _botMove);
+    tutor?.update(game, viewer ?? 0, () {
+      if (!isClosed) _afterChange();
+    });
+    if (!teaching && !game.isOver && isBot(game.actor)) {
+      _botTimer = Timer(pauseAfter(game.history.lastOrNull), _botMove);
+    }
     _emit();
   }
 
@@ -302,8 +340,8 @@ class TableCubit extends Cubit<TableState> {
       };
 
   void _botMove() {
-    if (isClosed || game.isOver || !isBot(game.actor)) return;
-    final bot = _bots[game.actor] ??= Bot(game.actor);
+    if (isClosed || game.isOver || !isBot(game.actor) || teaching) return;
+    final bot = _bots[game.actor] ??= Bot(game.actor, level: levelOf(game.actor));
     // A bot move the rules refuse must never freeze the table: fall back to the least it can do.
     var a = bot.decide(game);
     if (game.validate(a) != null) a = bot.finish(game);
@@ -322,6 +360,7 @@ class TableCubit extends Cubit<TableState> {
     _botTimer?.cancel();
     _discardTimer?.cancel();
     _clock?.cancel();
+    tutor?.dispose();
     return super.close();
   }
 }

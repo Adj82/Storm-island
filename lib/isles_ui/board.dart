@@ -165,7 +165,10 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _seen = BoardSnapshot.of(widget.game);
-    if (!widget.preview) SoundFx.loop('isles_ambience', volume: 0.35);
+    if (!widget.preview) {
+      SoundFx.loop('isles_ambience', volume: 0.3);
+      SoundFx.startMusic();
+    }
     _art.addListener(_artChanged);
     _artChanged();
   }
@@ -195,7 +198,10 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   @override
   void dispose() {
     _art.removeListener(_artChanged);
-    if (!widget.preview) SoundFx.stopLoop();
+    if (!widget.preview) {
+      SoundFx.stopLoop();
+      SoundFx.stopMusic();
+    }
     _ticker.dispose();
     _clock.dispose();
     super.dispose();

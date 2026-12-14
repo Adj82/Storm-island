@@ -19,6 +19,7 @@ import 'fx.dart' show ForgeButton, MatchBackdrop, Metal;
 import 'look.dart';
 import 'rules_sheet.dart';
 import 'table.dart';
+import 'tutorial.dart';
 
 class TableScreen extends StatelessWidget {
   const TableScreen({
@@ -26,8 +27,10 @@ class TableScreen extends StatelessWidget {
     required this.config,
     required this.seats,
     this.actions = const [],
+    this.levels = const [],
     this.save = true,
     this.autoplay = 0,
+    this.tutor,
   }) : online = null;
 
   /// An online match, kept in step with the room by [online].
@@ -35,8 +38,10 @@ class TableScreen extends StatelessWidget {
     : config = null,
       seats = const [],
       actions = const [],
+      levels = const [],
       save = false,
-      autoplay = 0;
+      autoplay = 0,
+      tutor = null;
 
   final RoomSession? online;
 
@@ -47,11 +52,17 @@ class TableScreen extends StatelessWidget {
   final List<Seat> seats;
   final List<Action> actions;
 
+  /// How well each bot seat plays.
+  final List<BotLevel> levels;
+
   /// Keep the match in the browser's storage so it survives a refresh.
   final bool save;
 
   /// For testing: bots play this many moves for everyone first.
   final int autoplay;
+
+  /// The tutorial's guide.
+  final Tutor? tutor;
 
   @override
   Widget build(BuildContext context) {
@@ -62,7 +73,9 @@ class TableScreen extends StatelessWidget {
               config: config!,
               seats: seats,
               actions: actions,
+              levels: levels,
               autoplay: autoplay,
+              tutor: tutor,
               onSave: save ? (json) => Prefs.islesMatch.value = json : null,
             ),
       child: const _Table(),
@@ -347,6 +360,21 @@ class _TableState extends State<_Table> {
                       Positioned.fill(child: _FlightLayer(_flights, _callouts, _clock, _landed)),
                       if (t.mustPass) _PassCurtain(t),
                       if (t.game.isOver) _GameOver(t),
+                      if (t.tutor?.showing != null) ...[
+                        const Positioned.fill(child: ModalBarrier(color: Color(0x66000000), dismissible: false)),
+                        Positioned(
+                          left: 12,
+                          right: 12,
+                          top: 64,
+                          child: Center(
+                            child: CoachCard(
+                              tutor: t.tutor!,
+                              onDone: t.lessonDone,
+                              onSkip: () => t.lessonDone(skipAll: true),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -376,7 +404,7 @@ class _TableState extends State<_Table> {
   /// A wide screen: the island fills everything between a slim bar and the dock, with the
   /// four players' cards over the sea in its corners.
   Widget _wide(TableCubit t, TableState s) {
-    const w = 250.0;
+    const w = 266.0;
     return Column(
       children: [
         _TopBar(t),
@@ -771,7 +799,7 @@ class _SeatCard extends StatelessWidget {
     final relics = player.has(DevCard.relic);
     final shown = mine ? g.points(p) : g.publicPoints(p);
     final status = t.isBot(p)
-        ? null
+        ? (t.online == null ? '${t.levelOf(p).label} bot' : null)
         : t.isAway(p)
         ? 'Away · a bot plays'
         : t.online != null && p == t.me
@@ -811,7 +839,7 @@ class _SeatCard extends StatelessWidget {
       ),
     );
     final stats = Wrap(
-      spacing: compact ? 6 : 10,
+      spacing: compact ? 6 : 8,
       runSpacing: 2,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
@@ -848,7 +876,8 @@ class _SeatCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Sigil(p, player.name, size: compact ? 28 : 46),
+          // a bot's sign is its own name's letter (G for Bot Gale), not B for every bot
+          Sigil(p, player.name.replaceFirst(RegExp('^Bot '), ''), size: compact ? 28 : 46),
           SizedBox(width: compact ? 6 : 10),
           Expanded(
             child: Column(
@@ -858,9 +887,9 @@ class _SeatCard extends StatelessWidget {
                 Row(
                   children: [
                     if (t.isBot(p))
-                      const Tooltip(
-                        message: 'A bot',
-                        child: Padding(
+                      Tooltip(
+                        message: t.online == null ? 'A bot (${t.levelOf(p).label})' : 'A bot',
+                        child: const Padding(
                           padding: EdgeInsets.only(right: 4),
                           child: Icon(Icons.smart_toy, size: 14, color: Colors.white60),
                         ),
@@ -1801,6 +1830,13 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = t.game;
+    void showLog() => showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Look.panel,
+      builder: (_) => SafeArea(
+        child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: _Log(g)),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
       child: Row(
@@ -1829,17 +1865,42 @@ class _TopBar extends StatelessWidget {
               icon: const Icon(Icons.stop_circle_outlined, color: Color(0xFFE0806A)),
               onPressed: () => endMatch(context, t),
             ),
-          IconButton(
-            tooltip: 'What happened',
-            icon: const Icon(Icons.history_edu),
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              backgroundColor: Look.panel,
-              builder: (_) => SafeArea(
-                child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: _Log(g)),
+          // a phone has no room for every button: the story and the sound go in a menu
+          if (MediaQuery.sizeOf(context).width < 600)
+            PopupMenuButton<String>(
+              tooltip: 'More',
+              icon: const Icon(Icons.more_vert_rounded),
+              onSelected: (v) => switch (v) {
+                'log' => showLog(),
+                'music' => Prefs.music.value = !Prefs.music.value,
+                _ => Prefs.sound.value = !Prefs.sound.value,
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'log', child: Text('What happened')),
+                CheckedPopupMenuItem(value: 'music', checked: Prefs.music.value, child: const Text('Music')),
+                CheckedPopupMenuItem(value: 'sound', checked: Prefs.sound.value, child: const Text('Sound effects')),
+              ],
+            )
+          else ...[
+            IconButton(tooltip: 'What happened', icon: const Icon(Icons.history_edu), onPressed: showLog),
+            ValueListenableBuilder<bool>(
+              valueListenable: Prefs.music,
+              builder: (context, on, _) => IconButton(
+                key: const Key('musicToggle'),
+                tooltip: on ? 'Music on' : 'Music off',
+                icon: Icon(on ? Icons.music_note_rounded : Icons.music_off_rounded),
+                onPressed: () => Prefs.music.value = !on,
               ),
             ),
-          ),
+            ValueListenableBuilder<bool>(
+              valueListenable: Prefs.sound,
+              builder: (context, on, _) => IconButton(
+                tooltip: on ? 'Sound effects on' : 'Sound effects off',
+                icon: Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded),
+                onPressed: () => Prefs.sound.value = !on,
+              ),
+            ),
+          ],
           IconButton(tooltip: 'Rules', icon: const Icon(Icons.menu_book), onPressed: () => showRulesSheet(context)),
         ],
       ),

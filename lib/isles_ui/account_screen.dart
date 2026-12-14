@@ -927,9 +927,18 @@ class _AccountScreenState extends State<AccountScreen> {
           valueListenable: Prefs.sound,
           builder: (context, on, _) => _Row(
             leading: Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded, color: Look.bronze, size: 26),
-            title: 'Sound',
+            title: 'Sound effects',
             subtitle: on ? 'On' : 'Off',
             actions: [Switch(value: on, onChanged: (v) => Prefs.sound.value = v)],
+          ),
+        ),
+        ValueListenableBuilder<bool>(
+          valueListenable: Prefs.music,
+          builder: (context, on, _) => _Row(
+            leading: Icon(on ? Icons.music_note_rounded : Icons.music_off_rounded, color: Look.bronze, size: 26),
+            title: 'Music',
+            subtitle: on ? 'On during matches' : 'Off',
+            actions: [Switch(value: on, onChanged: (v) => Prefs.music.value = v)],
           ),
         ),
         _Row(

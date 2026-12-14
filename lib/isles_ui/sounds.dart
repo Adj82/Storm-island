@@ -73,4 +73,44 @@ abstract final class SoundFx {
       }
     }());
   }
+
+  // ---- Music --------------------------------------------------------------------------------
+
+  static AudioPlayer? _music;
+  static bool _musicWanted = false;
+
+  /// Starts the match music (assets/sounds/isles_music.mp3, a seamless loop) while music is on.
+  static void startMusic() {
+    if (!_enabled) return;
+    _musicWanted = true;
+    Prefs.music.removeListener(_musicChanged);
+    Prefs.music.addListener(_musicChanged);
+    _musicChanged();
+  }
+
+  static void stopMusic() {
+    _musicWanted = false;
+    Prefs.music.removeListener(_musicChanged);
+    _musicChanged();
+  }
+
+  static void _musicChanged() {
+    unawaited(() async {
+      try {
+        if (!_musicWanted || !Prefs.music.value) {
+          await _music?.pause();
+          return;
+        }
+        final player = _music ??= AudioPlayer();
+        if (player.state == PlayerState.paused) {
+          await player.resume();
+          return;
+        }
+        await player.setReleaseMode(ReleaseMode.loop);
+        await player.play(AssetSource('sounds/isles_music.mp3'), volume: 0.32);
+      } on Object catch (e) {
+        debugPrint('Music failed: $e');
+      }
+    }());
+  }
 }
