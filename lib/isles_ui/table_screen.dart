@@ -145,6 +145,9 @@ class _TableState extends State<_Table> {
   /// The coming disaster last warned of, to tell when a new warning is given.
   Announcement? _warned;
 
+  /// The final round was already announced.
+  bool _final = false;
+
   @override
   void initState() {
     super.initState();
@@ -153,6 +156,7 @@ class _TableState extends State<_Table> {
     _seen = g.history.length;
     _event = g.lastEvent;
     _warned = g.next;
+    _final = g.finalRound;
   }
 
   void _onChange(TableCubit t) {
@@ -294,6 +298,18 @@ class _TableState extends State<_Table> {
       );
     }
     _warned = g.next;
+    // someone reached the target: the last round is announced to everyone
+    if (g.finalRound && !_final) {
+      call(
+        'FINAL ROUND',
+        '${g.players[g.reached.first].name} has ${Rules.targetPoints} points · everyone finishes the round',
+        const Color(0xFFF2C14E),
+        delay: calls.isEmpty ? 0.3 : 2.6,
+        duration: 3.2,
+        edges: true,
+      );
+    }
+    _final = g.finalRound;
     final turned = actions.any((a) => a is EndTurn) && g.phase == Phase.play && !g.rolled;
     if (turned && t.myMove && !t.mustPass) {
       call(
@@ -2061,8 +2077,8 @@ class _EventChip extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: gold.withValues(alpha: 0.16),
-              border: Border.all(color: gold),
+              color: const Color(0xCC2A2010),
+              border: Border.all(color: gold, width: 1.5),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Row(
