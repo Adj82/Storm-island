@@ -80,6 +80,9 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
   SavedTable? saved;
   Game? savedGame;
 
+  /// How far the page has scrolled: the sunset scene dims behind the sections below the hero.
+  final scroll = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -95,6 +98,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
   @override
   void dispose() {
     storm.dispose();
+    scroll.dispose();
     for (final n in names) {
       n.dispose();
     }
@@ -319,8 +323,9 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       backgroundColor: Look.deepSea,
       body: Stack(
         children: [
-          Positioned.fill(child: StormBackdrop(animation: storm)),
-          // a dark wash from the left, so the headline reads over the island art
+          // the same sunset sea as the table, with today's island standing in it
+          const Positioned.fill(child: MatchBackdrop()),
+          // a dark wash from the left, so the headline reads over the sky and sea
           Positioned.fill(
             child: LayoutBuilder(
               builder: (context, box) => DecoratedBox(
@@ -329,13 +334,27 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                       ? const LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Color(0x9904070A), Color(0x6604070A), Color(0xCC04070A)],
+                          colors: [Color(0x8804070A), Color(0x3304070A), Color(0x9904070A)],
                         )
                       : const LinearGradient(
-                          colors: [Color(0xDD04070A), Color(0x8804070A), Color(0x2204070A)],
-                          stops: [0.15, 0.45, 0.75],
+                          colors: [Color(0xCC04070A), Color(0x6604070A), Color(0x0004070A)],
+                          stops: [0.1, 0.42, 0.62],
                         ),
                 ),
+              ),
+            ),
+          ),
+          // the scene dims as the page scrolls on to the sections below the hero
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ListenableBuilder(
+                listenable: scroll,
+                builder: (context, _) {
+                  final h = MediaQuery.sizeOf(context).height;
+                  final off = scroll.hasClients ? scroll.offset : 0.0;
+                  final k = (off / (h * 0.6)).clamp(0.0, 1.0);
+                  return ColoredBox(color: const Color(0xFF04070A).withValues(alpha: 0.82 * k));
+                },
               ),
             ),
           ),
@@ -344,6 +363,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
               builder: (context, box) {
                 final wide = box.maxWidth >= 900;
                 return SingleChildScrollView(
+                  controller: scroll,
                   padding: EdgeInsets.symmetric(horizontal: wide ? 56 : 20, vertical: 18),
                   child: Center(
                     child: ConstrainedBox(
@@ -548,21 +568,17 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Stack(
-          alignment: Alignment.center,
-          children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    radius: 0.62,
-                    colors: [Look.bronze.withValues(alpha: 0.10), Colors.transparent],
-                  ),
-                ),
-              ),
-            ),
-            AspectRatio(aspectRatio: 1.15, child: IslesBoard(game: dailyIsland, version: 0, preview: true)),
-          ],
+        // the fortress and its surf drawn on a clear picture: the page's own sunset sea shows
+        // round it, so the island stands in the water (room kept round it for the surf)
+        AspectRatio(
+          aspectRatio: 1.25,
+          child: IslesBoard(
+            game: dailyIsland,
+            version: 0,
+            preview: true,
+            floating: true,
+            inset: wide ? const EdgeInsets.fromLTRB(22, 70, 22, 6) : const EdgeInsets.fromLTRB(10, 14, 10, 14),
+          ),
         ),
         const SizedBox(height: 6),
         Text.rich(

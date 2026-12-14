@@ -238,7 +238,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
                             layout,
                             _art,
                             floating: widget.preview || widget.floating,
-                            inScene: widget.floating && !widget.preview,
+                            inScene: widget.floating,
                           )
                         : _BoardPainter(g, widget.version, widget.targets, layout),
                   ),
