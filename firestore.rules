@@ -112,6 +112,14 @@ service cloud.firestore {
         return changed().hasOnly(['seen']);
       }
 
+      // Quick chat: a person sets their own line ("id@time"), nobody else's.
+      function says() {
+        return changed().hasOnly(['say'])
+          && nu().say is map && nu().say.size() <= 4
+          && nu().say.diff(old().get('say', {})).affectedKeys().hasOnly([me()])
+          && nu().say[me()] is string && nu().say[me()].size() <= 32;
+      }
+
       // Leaving a match: a bot takes my seat for good.
       function leavesMatch() {
         return changed().hasOnly(['seatUids', 'bots', 'members', 'updatedAt', 'host', 'seen'])
@@ -134,7 +142,7 @@ service cloud.firestore {
           && me() in old().members
           && !changed().hasAny(['seed', 'names'])
           && seenOnlyMine()
-          && (oneMove() || heartbeat() || leavesMatch() || hostEnds());
+          && (oneMove() || heartbeat() || leavesMatch() || hostEnds() || says());
       }
 
       // ---- Access -------------------------------------------------------------------------

@@ -201,6 +201,16 @@ class OnlineService {
     });
   }
 
+  /// Says a quick-chat line or emote ([id] from QuickChat) to the table.
+  Future<void> say(String code, String id) async {
+    await signIn();
+    return store.transact(code, (room, write) {
+      if (room == null || !room.has(_me) || room.status == RoomStatus.lobby) return;
+      room.say[_me] = '$id@${now()}';
+      write(room);
+    });
+  }
+
   // ---- The match ------------------------------------------------------------------------------
 
   /// Sends this player's move. Returns why it was refused, or null once it is in.

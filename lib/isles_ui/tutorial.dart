@@ -101,65 +101,35 @@ abstract final class Lessons {
       g.buildings.values.any((b) => b.owner == me && test(b));
 
   static final all = <Lesson>[
-    Lesson(
-      'welcome',
-      Icons.waving_hand_rounded,
-      'Welcome to Stormbound Isles',
-      [
-        'You are a settler on a storm-wrecked island, racing two rivals (Easy bots) to build the strongest '
-            'settlement while disasters tear at the land.',
-        'The first to reach ${Rules.targetPoints} points wins. This guide stops the game whenever something new '
-            'happens and explains it. You can close it with "Skip the guide" at any time.',
-      ],
-      (g, me) => true,
-    ),
-    Lesson(
-      'tiles',
-      Icons.hexagon_outlined,
-      'The island and its resources',
-      [
-        'The island is made of 19 six-sided tiles. Each kind of land produces one resource:',
-        'Forest → Wood   ·   Clay pit → Clay   ·   Fields → Wheat\n'
-            'Fishing grounds → Fish   ·   Quarry → Stone   ·   Desert → nothing',
-        'Resources are the cards you spend to build. The little harbours on the coast give better trades '
-            '(more on those later).',
-      ],
-      (g, me) => true,
-    ),
-    Lesson(
-      'numbers',
-      Icons.casino_rounded,
-      'Numbers and dots',
-      [
-        'Every tile except the Desert has a number from 2 to 12. Each turn a player rolls two dice: every tile '
-            'showing that number produces for EVERY player with a building on its corners, not only the roller.',
-        'The dots under a number show how often it comes up. 6 and 8 (in red) come up most; 2 and 12 hardly ever. '
-            'There is no 7 on the island: a 7 is special.',
-      ],
-      (g, me) => true,
-    ),
-    Lesson(
-      'pieces',
-      Icons.castle_rounded,
-      'What you build',
-      [
-        'Tunnels go on the sides of tiles and connect your buildings, like roads. Cost: 1 Wood + 1 Clay.',
-        'Bunkers go on corners, where up to 3 tiles meet, and are worth 1 point. Cost: 1 Wood + 1 Clay + 1 Wheat + 1 Fish.',
-        'Strongholds upgrade a Bunker: 2 points, and they produce double. Cost: 3 Stone + 2 Wheat.',
-      ],
-      (g, me) => true,
-    ),
-    Lesson(
-      'setup',
-      Icons.flag_rounded,
-      'Choosing where to start',
-      [
-        'Everyone starts with 2 Bunkers, each with a free Tunnel. The order snakes: the last seat places first, '
-            'the first seat places last, and then the first seat starts the game. That keeps it fair.',
-        'Your rivals choose first. Watch where they go.',
-      ],
-      (g, me) => g.phase == Phase.setup,
-    ),
+    Lesson('welcome', Icons.waving_hand_rounded, 'Welcome to Stormbound Isles', [
+      'You are a settler on a storm-wrecked island, racing two rivals (Easy bots) to build the strongest '
+          'settlement while disasters tear at the land.',
+      'The first to reach ${Rules.targetPoints} points wins. This guide stops the game whenever something new '
+          'happens and explains it. You can close it with "Skip the guide" at any time.',
+    ], (g, me) => true),
+    Lesson('tiles', Icons.hexagon_outlined, 'The island and its resources', [
+      'The island is made of 19 six-sided tiles. Each kind of land produces one resource:',
+      'Forest → Wood   ·   Clay pit → Clay   ·   Fields → Wheat\n'
+          'Fishing grounds → Fish   ·   Quarry → Stone   ·   Desert → nothing',
+      'Resources are the cards you spend to build. The little harbours on the coast give better trades '
+          '(more on those later).',
+    ], (g, me) => true),
+    Lesson('numbers', Icons.casino_rounded, 'Numbers and dots', [
+      'Every tile except the Desert has a number from 2 to 12. Each turn a player rolls two dice: every tile '
+          'showing that number produces for EVERY player with a building on its corners, not only the roller.',
+      'The dots under a number show how often it comes up. 6 and 8 (in red) come up most; 2 and 12 hardly ever. '
+          'There is no 7 on the island: a 7 is special.',
+    ], (g, me) => true),
+    Lesson('pieces', Icons.castle_rounded, 'What you build', [
+      'Tunnels go on the sides of tiles and connect your buildings, like roads. Cost: 1 Wood + 1 Clay.',
+      'Bunkers go on corners, where up to 3 tiles meet, and are worth 1 point. Cost: 1 Wood + 1 Clay + 1 Wheat + 1 Fish.',
+      'Strongholds upgrade a Bunker: 2 points, and they produce double. Cost: 3 Stone + 2 Wheat.',
+    ], (g, me) => true),
+    Lesson('setup', Icons.flag_rounded, 'Choosing where to start', [
+      'Everyone starts with 2 Bunkers, each with a free Tunnel. The order snakes: the last seat places first, '
+          'the first seat places last, and then the first seat starts the game. That keeps it fair.',
+      'Your rivals choose first. Watch where they go.',
+    ], (g, me) => g.phase == Phase.setup),
     Lesson(
       'home',
       Icons.home_rounded,
@@ -362,7 +332,8 @@ abstract final class Lessons {
         'Great Tunnel: the longest unbroken line of Tunnels (at least ${Rules.greatTunnelMin}).  Island Warden: the most '
             'Totem Calls and Storm Wards played (at least ${Rules.wardenMin}).',
       ],
-      (g, me) => g.phase == Phase.play && [for (var p = 0; p < g.playerCount; p++) g.longestTunnel(p)].any((n) => n >= 4),
+      (g, me) =>
+          g.phase == Phase.play && [for (var p = 0; p < g.playerCount; p++) g.longestTunnel(p)].any((n) => n >= 4),
       wait: 1.5,
     ),
     Lesson(

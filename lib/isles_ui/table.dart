@@ -10,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../isles/isles.dart';
 import '../online/room.dart';
 import '../online/room_session.dart';
+import 'quick_chat.dart';
 import 'tutorial.dart';
 
 /// Who plays a seat: a person on this device, a bot, or (online) a person on another device.
@@ -288,6 +289,31 @@ class TableCubit extends Cubit<TableState> {
     } else if (a is! Roll && a is! EndTurn) {
       emit(TableState(version: state.version + 1));
     }
+  }
+
+  /// Online: what [seat] said last that is still on show, if anything.
+  String? saying(int seat) {
+    final o = online;
+    final r = o?.room;
+    if (o == null || r == null || seat >= r.seats.length || r.seats[seat].bot) return null;
+    final said = QuickChat.parse(r.say[r.seats[seat].uid]);
+    if (said == null) return null;
+    final age = o.service.now() - said.$2;
+    return age >= -2000 && age < QuickChat.shownFor.inMilliseconds ? said.$1 : null;
+  }
+
+  int _lastSaid = 0;
+
+  /// Online: says a quick-chat line or emote to the table (at most one every 2 seconds).
+  void say(String id) {
+    final o = online;
+    if (o == null) return;
+    final t = DateTime.now().millisecondsSinceEpoch;
+    if (t - _lastSaid < 2000) return;
+    _lastSaid = t;
+    o.service.say(o.code, id).catchError((Object e) {
+      if (!isClosed) emit(TableState(version: state.version + 1, message: 'Could not send: $e'));
+    });
   }
 
   /// Seconds left for the player to move (online only).

@@ -18,6 +18,7 @@ import 'dice.dart';
 import 'fx.dart' show ForgeButton, MatchBackdrop, Metal;
 import 'look.dart';
 import 'rules_sheet.dart';
+import 'quick_chat.dart';
 import 'table.dart';
 import 'tutorial.dart';
 
@@ -358,6 +359,7 @@ class _TableState extends State<_Table> {
                         ),
                       ),
                       Positioned.fill(child: _FlightLayer(_flights, _callouts, _clock, _landed)),
+                      if (t.online != null) Positioned.fill(child: _Bubbles(t, _seats, _stack)),
                       if (t.mustPass) _PassCurtain(t),
                       if (t.game.isOver) _GameOver(t),
                       if (t.tutor?.showing != null) ...[
@@ -916,6 +918,69 @@ class _SeatCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Online: speech bubbles by the cards of players who just said something.
+class _Bubbles extends StatefulWidget {
+  const _Bubbles(this.t, this.seats, this.stack);
+  final TableCubit t;
+  final List<GlobalKey> seats;
+  final GlobalKey stack;
+
+  @override
+  State<_Bubbles> createState() => _BubblesState();
+}
+
+class _BubblesState extends State<_Bubbles> {
+  // bubbles come and go with the clock, not only when the room changes
+  late final Timer _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stack = widget.stack.currentContext?.findRenderObject() as RenderBox?;
+    if (stack == null || !stack.hasSize) return const SizedBox.shrink();
+    final t = widget.t;
+    final bubbles = <Widget>[];
+    for (var p = 0; p < t.game.playerCount && p < widget.seats.length; p++) {
+      final id = t.saying(p);
+      final box = widget.seats[p].currentContext?.findRenderObject() as RenderBox?;
+      if (id == null || box == null || !box.hasSize) continue;
+      final rect = stack.globalToLocal(box.localToGlobal(Offset.zero)) & box.size;
+      final below = rect.center.dy < stack.size.height / 2;
+      bubbles.add(
+        Positioned(
+          left: rect.left + 12,
+          top: below ? rect.bottom + 6 : null,
+          bottom: below ? null : stack.size.height - rect.top + 6,
+          child: IgnorePointer(
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey('$p-$id-${t.online?.room?.say[t.online!.room!.seats[p].uid]}'),
+              tween: Tween(begin: 0.6, end: 1),
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutBack,
+              builder: (context, k, child) => Transform.scale(scale: k, child: child),
+              child: ChatBubble(id, colour: Look.player(p)),
+            ),
+          ),
+        ),
+      );
+    }
+    return Stack(children: bubbles);
   }
 }
 
@@ -1864,6 +1929,22 @@ class _TopBar extends StatelessWidget {
               tooltip: 'End match',
               icon: const Icon(Icons.stop_circle_outlined, color: Color(0xFFE0806A)),
               onPressed: () => endMatch(context, t),
+            ),
+          if (t.online != null && t.me != null)
+            IconButton(
+              key: const Key('chat'),
+              tooltip: 'Quick chat',
+              icon: const Icon(Icons.chat_bubble_outline_rounded),
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                backgroundColor: Look.panel,
+                builder: (sheet) => ChatPicker(
+                  onPick: (id) {
+                    Navigator.pop(sheet);
+                    t.say(id);
+                  },
+                ),
+              ),
             ),
           // a phone has no room for every button: the story and the sound go in a menu
           if (MediaQuery.sizeOf(context).width < 600)

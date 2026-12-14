@@ -69,6 +69,11 @@ Future<void> main(List<String> args) async {
       await people[s.uid]!.play(code, Bot(g.actor).decide(g));
     }
   }
+  step = 'quick chat';
+  clock += 1000;
+  await a.say(code, 'nice');
+  await h.say(code, 'e:thumbs');
+  await a.say(code, 'luck');
   step = 'match heartbeat';
   clock += 61000;
   await a.heartbeat(code);

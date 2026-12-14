@@ -386,7 +386,8 @@ class Bot {
         }
       }
       final victims = g.totemVictims(h, seat);
-      if (victims.isNotEmpty) s += 3 + victims.map(g.publicPoints).reduce((a, b) => a > b ? a : b) * (_hard ? 1.5 : 0.5);
+      if (victims.isNotEmpty)
+        s += 3 + victims.map(g.publicPoints).reduce((a, b) => a > b ? a : b) * (_hard ? 1.5 : 0.5);
       return s;
     }
 

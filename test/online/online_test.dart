@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stormbound_client/isles/isles.dart';
+import 'package:stormbound_client/isles_ui/quick_chat.dart';
 import 'package:stormbound_client/online/online_service.dart';
 import 'package:stormbound_client/online/room.dart';
 import 'package:stormbound_client/online/room_session.dart';
@@ -243,5 +244,23 @@ void main() {
     expect(room.winner, -1);
     expect(room.replay().isOver, isFalse);
     expect(await ana.play(code, Bot(0).decide(room.replay())), isNotNull); // no more moves
+  });
+
+  test('quick chat: each person sets only their own line, shown for a few seconds', () async {
+    final host = device('h');
+    final ana = device('a');
+    final code = await host.createPrivateRoom('Host');
+    await ana.joinRoom(code, 'Ana');
+    await host.addBot(code);
+    await ana.say(code, 'luck');
+    expect((await roomOf(code)).say, isEmpty, reason: 'nothing is said in the lobby');
+    await host.startRoom(code);
+    await ana.say(code, 'luck');
+    await host.say(code, 'e:thumbs');
+    final room = await roomOf(code);
+    expect(QuickChat.parse(room.say['a'])?.$1, 'luck');
+    expect(QuickChat.parse(room.say['h'])?.$1, 'e:thumbs');
+    expect(QuickChat.parse('nonsense@5'), isNull);
+    expect(Room.fromMap(room.toMap()).say, room.say);
   });
 }

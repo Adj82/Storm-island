@@ -75,12 +75,14 @@ class Room {
     List<int>? movers,
     this.deadline = 0,
     Map<String, int>? seen,
+    Map<String, String>? say,
     this.winner = -1,
     int? updatedAt,
   }) : updatedAt = updatedAt ?? createdAt,
        actions = actions ?? [],
        movers = movers ?? [],
-       seen = seen ?? {};
+       seen = seen ?? {},
+       say = say ?? {};
 
   /// A new room with its creator in the first seat.
   factory Room.create({
@@ -121,6 +123,10 @@ class Room {
         for (final MapEntry(:key, :value) in ((m['seen'] as Map?) ?? const {}).entries)
           key as String: (value as num).toInt(),
       },
+      say: {
+        for (final MapEntry(:key, :value) in ((m['say'] as Map?) ?? const {}).entries)
+          if (value is String) key as String: value,
+      },
       winner: (m['winner'] as num?)?.toInt() ?? -1,
       updatedAt: (m['updatedAt'] as num?)?.toInt(),
     );
@@ -150,6 +156,10 @@ class Room {
 
   /// When each person's device last reported in.
   final Map<String, int> seen;
+
+  /// What each person last said at the table: a quick-chat line or emote, as "id@time"
+  /// (see QuickChat). Only ever written by its owner.
+  final Map<String, String> say;
   int winner;
 
   /// When the room last changed, by the writer's clock.
@@ -176,6 +186,8 @@ class Room {
     'movers': [...movers],
     'deadline': deadline,
     'seen': {...seen},
+    // only once someone has spoken, so rooms stay as they were for older rules
+    if (say.isNotEmpty) 'say': {...say},
     'winner': winner,
     'updatedAt': updatedAt,
   };

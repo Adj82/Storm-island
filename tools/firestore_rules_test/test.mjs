@@ -55,6 +55,10 @@ await denied('two moves at once', own, own.uid, (a) => { a.actions.push(a.action
 await denied('changing the seed mid-match', own, own.uid, (a) => { a.seed += 1; });
 await denied('setting someone else as seen', own, own.uid, (a, by) => { a.seen[other] = Date.now(); });
 await denied('deadline far in the future', own, own.uid, (a) => { a.deadline = Date.now() + 3600e3; });
+const chat = pick('quick chat', 1);
+await denied('saying something for someone else', chat, chat.uid, (a) => { a.say.ben = 'nice@1'; });
+await denied('a long message', chat, chat.uid, (a) => { a.say[chat.uid] = 'x'.repeat(200); });
+await denied('chat sneaks in a move', chat, chat.uid, (a) => { a.actions.push(a.actions.at(-1)); a.movers.push(0); });
 const bot = pick('host adds bot');
 await denied('non-host adds a bot to a private room', bot, 'ana', (a) => { a.host = 'host'; });
 const start = pick('host starts');
