@@ -321,8 +321,9 @@ class _RulebookState extends State<_Rulebook> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       _p(
-        'Be the first to reach ${Rules.targetPoints} points. You can only win on your own turn: the moment you '
-        'have ${Rules.targetPoints} or more, the game ends and you have won.',
+        'Reach ${Rules.targetPoints} points. When someone does, that round becomes the final round: it is played to '
+        'its end so everyone has had the same number of turns. Then the highest score wins; on a tie, whoever got '
+        'there first.',
       ),
       const SizedBox(height: 12),
       Wrap(
@@ -365,8 +366,11 @@ class _RulebookState extends State<_Rulebook> {
   );
 
   Widget _setup() => _steps([
-    'Everyone places a Bunker on a free corner and a Tunnel touching it, going round the table in order.',
-    'Then everyone places a second Bunker and Tunnel, going round in reverse: the last to place first now places first.',
+    'Everyone places a Bunker on a free corner and a Tunnel touching it, starting with the LAST seat and going '
+        'back to the first.',
+    'Then everyone places a second Bunker and Tunnel the other way round: the first seat places twice in a row, '
+        'the last seat places last. The first seat then starts the game, so nobody gets both the best spot and '
+        'the first turn.',
     'Your first Bunker is your Home. No Apocalypse can destroy it.',
     'Your second Bunker gives you 1 of each resource from the tiles around it, so place it where you need a start.',
     'No Bunker may stand on a corner next to another building, now or ever.',
@@ -379,7 +383,7 @@ class _RulebookState extends State<_Rulebook> {
         'Roll the two dice.',
         'Every tile with the rolled number produces: 1 resource for each Bunker on its corners, 2 for each Stronghold. '
             'Everyone collects, not just you.',
-        'Then, in any order: build, trade, play one lore card, and send your Expeditions.',
+        'Then, in any order: build, trade, play one lore card, send your Expeditions and hold a Feast.',
         'End your turn. The next player rolls.',
       ]),
       const SizedBox(height: 10),
@@ -428,6 +432,18 @@ class _RulebookState extends State<_Rulebook> {
         BuildKind.stronghold,
         'Upgrades one of your Bunkers: it produces double and can send Expeditions.',
         'Up to ${Rules.maxStrongholds}',
+      ),
+      _extraRow(
+        Icons.restaurant,
+        'Feast',
+        Rules.feastCost,
+        'Once a turn: one of your Bunkers sends an Expedition, like a Stronghold (chapter IX).',
+      ),
+      _extraRow(
+        Icons.inventory_2,
+        'Food stores',
+        Rules.storesCost,
+        'Only once an Apocalypse is announced: shelter one building so it stands through it (chapter XII).',
       ),
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -513,7 +529,9 @@ class _RulebookState extends State<_Rulebook> {
         child: _p(
           'Once a turn, after rolling, each of your Strongholds may send an Expedition to one tile beside it and '
           'bring back what that tile makes right now: 1 normally, 2 while it is rich, nothing while a disaster has '
-          'stopped it.',
+          'stopped it.\n\n'
+          'A Feast (${Rules.feastCost}) lets one of your Bunkers send an Expedition too, once a turn: '
+          'Wheat and Fish turned into exactly the card you need.',
         ),
       ),
     ],
@@ -622,18 +640,47 @@ class _RulebookState extends State<_Rulebook> {
         'Every Stronghold falls to a Bunker and every other Bunker is destroyed, except Homes and buildings guarded '
             'by a Storm Ward. Tunnels survive. The top bar always shows the chance of the next one.',
       ),
+      _callout(
+        Icons.inventory_2,
+        'Food stores',
+        'Once the Apocalypse is announced you have one round to prepare. Lay in food stores '
+            '(${Rules.storesCost}) to shelter one building of your choice, as many times as you can pay.',
+      ),
     ],
   );
 
   Widget _advice() => _steps([
     'Spread your Bunkers over different numbers and resources: one roll should not decide your game.',
     'Wheat and stone build Strongholds; wood and clay build Tunnels. Plan your first two Bunkers around what you want.',
-    'Keep an eye on the Apocalypse chance and buy Storm Wards before it climbs.',
+    'Keep an eye on the Apocalypse chance and buy Storm Wards before it climbs; save Wheat and Fish for food stores.',
+    'One card short? A Feast turns a Wheat and a Fish into the card a Bunker\'s tile makes.',
     'Don\'t sit on more than ${Rules.handLimit} cards: a 7 will cost you half.',
     'A harbour turns a pile of one resource into anything: build towards one that suits your tiles.',
   ]);
 
   // ---- Pieces of a page ------------------------------------------------------------------------
+
+  Widget _extraRow(IconData icon, String title, Bag cost, String text) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        SizedBox(width: 96, child: Center(child: Icon(icon, size: 40, color: Look.bronze))),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: _sub),
+              const SizedBox(height: 4),
+              BagChips(cost, size: 16),
+              const SizedBox(height: 4),
+              Text(text, style: _small),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _p(String text) => Text(text, style: _body);
 
