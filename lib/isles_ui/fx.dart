@@ -195,10 +195,14 @@ class SectionLabel extends StatelessWidget {
 /// Behind every menu: the island under its storm (the title art), darkened so text reads over
 /// it, with rain, drifting mist and lightning far out at sea.
 class StormBackdrop extends StatefulWidget {
-  const StormBackdrop({super.key, this.animation});
+  const StormBackdrop({super.key, this.animation, this.islandRight = false});
 
   /// Drive it from an existing loop; otherwise it runs its own.
   final Animation<double>? animation;
+
+  /// On a wide screen, draw the title art smaller with its island in the right half of the
+  /// screen (beside a headline on the left), its edges melting into the dark.
+  final bool islandRight;
 
   @override
   State<StormBackdrop> createState() => _StormBackdropState();
@@ -224,28 +228,70 @@ class _StormBackdropState extends State<StormBackdrop> with SingleTickerProvider
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            'assets/isles/board/title.webp',
-            fit: BoxFit.cover,
-            alignment: const Alignment(0, 0.3),
-            errorBuilder: (_, _, _) => const SizedBox(),
+          LayoutBuilder(
+            builder: (context, box) {
+              final art = Image.asset(
+                'assets/isles/board/title.webp',
+                fit: BoxFit.cover,
+                alignment: const Alignment(0, 0.3),
+                filterQuality: FilterQuality.medium,
+                errorBuilder: (_, _, _) => const SizedBox(),
+              );
+              final size = box.biggest;
+              if (!widget.islandRight || size.width < 900) return art;
+              // the island sits at about (0.49, 0.70) of the picture and spans 0.7 of its width
+              final w = math.min(size.width * 0.6, size.height * 1.4);
+              final h = w * 1080 / 1920;
+              final at = Offset(size.width * 0.7 - w * 0.49, size.height * 0.56 - h * 0.70);
+              Widget fade(Widget child, Alignment from, Alignment to, List<double> stops) => ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (r) => LinearGradient(
+                  begin: from,
+                  end: to,
+                  colors: const [Colors.transparent, Colors.white, Colors.white, Colors.transparent],
+                  stops: stops,
+                ).createShader(r),
+                child: child,
+              );
+              return Stack(
+                children: [
+                  Positioned.fromRect(
+                    rect: Rect.fromLTWH(
+                      at.dx.roundToDouble(),
+                      at.dy.roundToDouble(),
+                      w.roundToDouble(),
+                      h.roundToDouble(),
+                    ),
+                    child: fade(
+                      fade(art, Alignment.centerLeft, Alignment.centerRight, const [0, 0.2, 0.64, 0.9]),
+                      Alignment.topCenter,
+                      Alignment.bottomCenter,
+                      const [0, 0.4, 0.74, 0.93],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           // darker at the top and bottom, and a little everywhere, so the menus read over it
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xD904070A), Color(0xA604070A), Color(0xB804070A), Color(0xF204070A)],
-                stops: [0, 0.35, 0.65, 1],
+                colors: widget.islandRight
+                    ? const [Color(0x9904070A), Color(0x3304070A), Color(0x4404070A), Color(0xE604070A)]
+                    : const [Color(0xD904070A), Color(0xA604070A), Color(0xB804070A), Color(0xF204070A)],
+                stops: const [0, 0.35, 0.65, 1],
               ),
             ),
           ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(radius: 1.1, colors: [Color(0x0004070A), Color(0xB304070A)], stops: [0.45, 1]),
+          if (!widget.islandRight)
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(radius: 1.1, colors: [Color(0x0004070A), Color(0xB304070A)], stops: [0.45, 1]),
+              ),
             ),
-          ),
           RepaintBoundary(child: CustomPaint(painter: _WeatherPainter(calm ? const AlwaysStoppedAnimation(0.3) : _t))),
         ],
       ),

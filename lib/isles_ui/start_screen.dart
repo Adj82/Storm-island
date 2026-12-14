@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import '../core/prefs.dart';
 import '../isles/isles.dart';
 import 'account_screen.dart';
-import 'board.dart';
 import 'crest.dart';
 import 'fx.dart';
 import 'look.dart';
@@ -319,7 +318,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       backgroundColor: Look.deepSea,
       body: Stack(
         children: [
-          Positioned.fill(child: StormBackdrop(animation: storm)),
+          Positioned.fill(child: StormBackdrop(animation: storm, islandRight: true)),
           // a dark wash from the left, so the headline reads over the island art
           Positioned.fill(
             child: LayoutBuilder(
@@ -368,10 +367,6 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                             const _Ornament(),
                             SizedBox(height: wide ? 64 : 44),
                           ],
-                          Rise(order: 3, child: _modes(wide)),
-                          SizedBox(height: wide ? 64 : 44),
-                          const _Ornament(),
-                          SizedBox(height: wide ? 64 : 44),
                           Rise(order: 4, child: _features(wide)),
                           SizedBox(height: wide ? 72 : 48),
                           Rise(order: 5, child: _footer()),
@@ -479,30 +474,8 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
             style: _body.copyWith(fontSize: 17, shadows: const [Shadow(color: Colors.black, blurRadius: 10)]),
           ),
         ),
-        const SizedBox(height: 32),
-        Wrap(
-          spacing: 14,
-          runSpacing: 12,
-          alignment: wide ? WrapAlignment.start : WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            ForgeButton(
-              key: const Key('playOnline'),
-              label: 'Quick Match',
-              icon: Icons.public,
-              big: true,
-              onTap: () => _online(OnlineGo.quick),
-            ),
-            ForgeButton(
-              key: const Key('soloBots'),
-              label: 'Play vs bots',
-              icon: Icons.smart_toy_rounded,
-              metal: Metal.iron,
-              big: true,
-              onTap: _solo,
-            ),
-          ],
-        ),
+        const SizedBox(height: 30),
+        _choices(wide),
         if (room.isNotEmpty) ...[
           const SizedBox(height: 18),
           Row(
@@ -530,58 +503,144 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       ],
     );
 
-    final island = _island(wide);
-    if (!wide) return Column(children: [text, const SizedBox(height: 36), island]);
+    // on a wide screen the right half is left to the island in the backdrop
+    if (!wide) return text;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(flex: 10, child: text),
-        const SizedBox(width: 40),
-        Expanded(flex: 11, child: island),
+        Expanded(flex: 11, child: text),
+        const Spacer(flex: 10),
       ],
     );
   }
 
-  /// Today's island, drawn by the board itself, floating free over the sea with a soft
-  /// glow under it: no frame around it.
-  Widget _island(bool wide) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Stack(
-          alignment: Alignment.center,
-          children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    radius: 0.62,
-                    colors: [Look.bronze.withValues(alpha: 0.10), Colors.transparent],
+  /// Every way to play, as four choices: one tap each, nothing twice.
+  Widget _choices(bool wide) {
+    final items = [
+      _Choice(
+        key: const Key('playOnline'),
+        icon: Icons.public,
+        title: 'Quick Match',
+        line: 'Rivals from anywhere',
+        primary: true,
+        onTap: () => _online(OnlineGo.quick),
+      ),
+      _Choice(
+        key: const Key('soloBots'),
+        icon: Icons.smart_toy_rounded,
+        title: 'Play vs bots',
+        line: "Today's island, solo",
+        onTap: _solo,
+      ),
+      _Choice(
+        key: const Key('modeFriends'),
+        icon: Icons.vpn_key_rounded,
+        title: 'Friends',
+        line: 'Private room by code',
+        onTap: _friendsSheet,
+      ),
+      _Choice(
+        key: const Key('modePass'),
+        icon: Icons.groups_rounded,
+        title: 'Pass & play',
+        line: 'One screen, 3 or 4 seats',
+        onTap: _passAndPlaySheet,
+      ),
+    ];
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          const gap = 14.0;
+          final w = box.maxWidth < 440 ? box.maxWidth : (box.maxWidth - gap) / 2;
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [for (final c in items) SizedBox(width: w, child: c)],
+          );
+        },
+      ),
+    );
+  }
+
+  void _friendsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Panel(
+              margin: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.vpn_key_rounded, color: Look.bronze),
+                      SizedBox(width: 10),
+                      Text(
+                        'Play with friends',
+                        style: TextStyle(fontFamily: 'Cinzel', fontSize: 22, fontWeight: FontWeight.w700),
+                      ),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    "Open a private room and send the code, or join a friend's room with theirs.",
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                  const SizedBox(height: 18),
+                  ForgeButton(
+                    key: const Key('createRoom'),
+                    label: 'Create a room',
+                    icon: Icons.add_home_work_rounded,
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _online(OnlineGo.create);
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    key: const Key('landingCode'),
+                    controller: roomCode,
+                    textCapitalization: TextCapitalization.characters,
+                    maxLength: 7,
+                    onSubmitted: (_) => _joinRoom(),
+                    style: const TextStyle(fontFamily: 'Cinzel', letterSpacing: 4, fontWeight: FontWeight.w700),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      counterText: '',
+                      hintText: "Friend's room code",
+                      hintStyle: TextStyle(letterSpacing: 1, color: Look.parchment.withValues(alpha: 0.3)),
+                      filled: true,
+                      fillColor: Colors.white.withValues(alpha: 0.04),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Look.bronze.withValues(alpha: 0.6)),
+                      ),
+                      suffixIcon: IconButton(
+                        key: const Key('joinRoom'),
+                        tooltip: 'Join',
+                        onPressed: _joinRoom,
+                        icon: const Icon(Icons.arrow_forward_rounded, color: Look.bronze),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            AspectRatio(aspectRatio: 1.15, child: IslesBoard(game: dailyIsland, version: 0, preview: true)),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text.rich(
-          TextSpan(
-            children: [
-              const TextSpan(
-                text: "Today's island  ",
-                style: TextStyle(fontFamily: 'Cinzel', color: Look.bronze, letterSpacing: 1),
-              ),
-              TextSpan(
-                text: '· solo games are played here, a new one every day',
-                style: TextStyle(color: Look.parchment.withValues(alpha: 0.45)),
-              ),
-            ],
           ),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 13),
         ),
-      ],
+      ),
     );
   }
 
@@ -698,92 +757,6 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _modes(bool wide) {
-    final friends = Column(
-      key: const Key('modeFriends'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Play with friends', style: _heading),
-        const SizedBox(height: 10),
-        const _Rule(width: 64),
-        const SizedBox(height: 8),
-        Text('Open a private room and send the code, or join a friend\'s room with theirs.', style: _body),
-        const SizedBox(height: 20),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            ForgeButton(
-              key: const Key('createRoom'),
-              label: 'Create a room',
-              icon: Icons.add_home_work_rounded,
-              onTap: () => _online(OnlineGo.create),
-            ),
-            SizedBox(
-              width: 210,
-              child: TextField(
-                key: const Key('landingCode'),
-                controller: roomCode,
-                textCapitalization: TextCapitalization.characters,
-                maxLength: 7,
-                onSubmitted: (_) => _joinRoom(),
-                style: const TextStyle(fontFamily: 'Cinzel', letterSpacing: 4, fontWeight: FontWeight.w700),
-                decoration: InputDecoration(
-                  isDense: true,
-                  counterText: '',
-                  hintText: 'Room code',
-                  hintStyle: TextStyle(letterSpacing: 1, color: Look.parchment.withValues(alpha: 0.3)),
-                  filled: true,
-                  fillColor: Colors.white.withValues(alpha: 0.04),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: Look.bronze.withValues(alpha: 0.6)),
-                  ),
-                  suffixIcon: IconButton(
-                    key: const Key('joinRoom'),
-                    tooltip: 'Join',
-                    onPressed: _joinRoom,
-                    icon: const Icon(Icons.arrow_forward_rounded, color: Look.bronze),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-    final pass = Column(
-      key: const Key('modePass'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Pass & play', style: _heading),
-        const SizedBox(height: 10),
-        const _Rule(width: 64),
-        const SizedBox(height: 8),
-        Text('Three or four seats around one screen. Mix people and bots, and pick any island.', style: _body),
-        const SizedBox(height: 20),
-        ForgeButton(label: 'Set the table', icon: Icons.groups_rounded, metal: Metal.iron, onTap: _passAndPlaySheet),
-      ],
-    );
-    if (!wide) return Column(children: [friends, const SizedBox(height: 44), pass]);
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: friends),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 48),
-            child: VerticalDivider(width: 1, color: Look.bronze.withValues(alpha: 0.18)),
-          ),
-          Expanded(child: pass),
         ],
       ),
     );
@@ -1023,4 +996,113 @@ class _Seal extends StatelessWidget {
     ),
     child: Icon(icon, size: 19, color: Look.bronze),
   );
+}
+
+/// One way to play: a bronze seal, its name and a line under it, on a soft glow that brightens
+/// under the pointer. No frame round it.
+class _Choice extends StatefulWidget {
+  const _Choice({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.line,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String line;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  State<_Choice> createState() => _ChoiceState();
+}
+
+class _ChoiceState extends State<_Choice> {
+  bool hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final gold = widget.primary;
+    final glow = gold ? Look.bronze : const Color(0xFF8FA6B8);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => hover = true),
+      onExit: (_) => setState(() => hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          transform: Matrix4.translationValues(0, hover ? -3 : 0, 0),
+          padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(40),
+            gradient: LinearGradient(
+              colors: [
+                glow.withValues(alpha: gold ? (hover ? 0.34 : 0.24) : (hover ? 0.18 : 0.10)),
+                glow.withValues(alpha: 0.0),
+              ],
+            ),
+          ),
+          child: Row(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: gold
+                      ? const RadialGradient(colors: [Color(0xFFF0CB82), Color(0xFFC8963E), Color(0xFF7A5524)])
+                      : const RadialGradient(colors: [Color(0xFF2E251C), Color(0xFF15110D)]),
+                  border: Border.all(color: Look.bronze.withValues(alpha: gold ? 0.9 : 0.6), width: 1.4),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black54, blurRadius: 10, offset: const Offset(0, 4)),
+                    if (hover) BoxShadow(color: Look.bronze.withValues(alpha: 0.45), blurRadius: 18),
+                  ],
+                ),
+                child: Icon(widget.icon, size: 24, color: gold ? const Color(0xFF1A130A) : Look.bronze),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Cinzel',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 17,
+                        color: gold ? const Color(0xFFF2D59A) : Look.parchment,
+                        shadows: const [Shadow(color: Colors.black, blurRadius: 8)],
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      widget.line,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Look.parchment.withValues(alpha: 0.6),
+                        shadows: const [Shadow(color: Colors.black, blurRadius: 6)],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: Look.bronze.withValues(alpha: hover ? 0.9 : 0.35)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
