@@ -302,7 +302,7 @@ class _TableState extends State<_Table> {
     if (g.finalRound && !_final) {
       call(
         'FINAL ROUND',
-        '${g.players[g.reached.first].name} has ${Rules.targetPoints} points · everyone finishes the round',
+        '${g.players[g.reached.first].name} reached ${Rules.targetPoints} points · everyone finishes the round',
         const Color(0xFFF2C14E),
         delay: calls.isEmpty ? 0.3 : 2.6,
         duration: 3.2,
