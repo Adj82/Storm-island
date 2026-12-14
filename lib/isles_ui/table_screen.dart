@@ -423,6 +423,7 @@ class _TableState extends State<_Table> {
               Positioned(top: 6, right: 10, width: w, child: _seat(t, 1, compact: false)),
               Positioned(bottom: 6, right: 10, width: w, child: _seat(t, 2, compact: false)),
               Positioned(bottom: 6, left: 10, width: w, child: _seat(t, 3, compact: false)),
+              Positioned(bottom: 8, left: w + 30, right: w + 30, child: _Banner(t, s)),
             ],
           ),
         ),
@@ -878,8 +879,7 @@ class _SeatCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // a bot's sign is its own name's letter (G for Bot Gale), not B for every bot
-          Sigil(p, player.name.replaceFirst(RegExp('^Bot '), ''), size: compact ? 28 : 46),
+          Sigil(p, player.name, size: compact ? 28 : 46),
           SizedBox(width: compact ? 6 : 10),
           Expanded(
             child: Column(
@@ -1134,15 +1134,13 @@ class _Dock extends StatelessWidget {
       ),
       padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
       child: wide
+          // the hint floats over the sea above the dock, so the moves get the whole width
           ? Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 hand,
-                const SizedBox(width: 12),
-                Expanded(flex: 2, child: _Banner(t, s)),
-                const SizedBox(width: 12),
-                Flexible(
-                  flex: 3,
+                const SizedBox(width: 16),
+                Expanded(
                   child: Align(alignment: Alignment.centerRight, child: moves),
                 ),
               ],

@@ -111,6 +111,12 @@ class Sigil extends StatelessWidget {
   final String name;
   final double size;
 
+  /// The name's first letter; for a bot, its own name's (G for "Bot Gale"), not B for them all.
+  String get _letter {
+    final n = name.replaceFirst(RegExp('^Bot '), '').trim();
+    return n.isEmpty ? '?' : n.characters.first.toUpperCase();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colour = Look.player(player);
@@ -130,7 +136,7 @@ class Sigil extends StatelessWidget {
         ],
       ),
       child: Text(
-        name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+        _letter,
         style: TextStyle(
           fontFamily: 'Cinzel',
           fontWeight: FontWeight.w800,
