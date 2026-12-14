@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../account/account.dart';
 import '../account/accounts.dart';
+import '../account/firestore_account_store.dart';
 
 import '../isles_ui/account_screen.dart';
+import '../isles_ui/crest.dart';
+import '../isles_ui/look.dart';
 import '../isles_ui/online_play.dart';
 import '../isles_ui/start_screen.dart';
 
@@ -28,7 +31,7 @@ class StormboundApp extends StatelessWidget {
       theme: stormboundTheme(),
       navigatorKey: appNavigator,
       scaffoldMessengerKey: appMessenger,
-      builder: (context, child) => InviteWatcher(child: child ?? const SizedBox()),
+      builder: (context, child) => InviteWatcher(child: SignInGate(child: child ?? const SizedBox())),
       home: isles != null
           ? isles!.screen()
           : roomCode != null
@@ -164,4 +167,83 @@ class _InviteWatcherState extends State<InviteWatcher> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// Nobody plays until they are signed in with Google and have picked a username: until then
+/// this shows the sign-in screen instead of the game. The game is built only once someone is
+/// in (so invite links do nothing before that), and stays underneath if they sign out.
+class SignInGate extends StatefulWidget {
+  const SignInGate({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<SignInGate> createState() => _SignInGateState();
+}
+
+class _SignInGateState extends State<SignInGate> {
+  final _gateNavigator = GlobalKey<NavigatorState>();
+  Accounts? _accounts;
+  bool _booting = true;
+  bool _everIn = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Accounts.current.addListener(_attach);
+    _attach();
+    if (Accounts.current.value == null) {
+      unawaited(bootAccounts().whenComplete(() => mounted ? setState(() => _booting = false) : null));
+    } else {
+      _booting = false;
+    }
+  }
+
+  void _attach() {
+    if (identical(_accounts, Accounts.current.value)) return;
+    _accounts?.removeListener(_changed);
+    _accounts = Accounts.current.value?..addListener(_changed);
+    _changed();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    Accounts.current.removeListener(_attach);
+    _accounts?.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _accounts;
+    final inNow = a != null && a.ready;
+    if (inNow) _everIn = true;
+    if (inNow) return widget.child;
+    final Widget gate;
+    if (a == null && _booting || a != null && !a.authKnown) {
+      // restoring a returning player's sign-in: the crest, not a flash of the sign-in button
+      gate = const ColoredBox(
+        color: Look.deepSea,
+        child: Center(child: StormCrest(size: 96)),
+      );
+    } else {
+      // its own navigator, for the sheets and dialogs of the sign-in screen
+      gate = HeroControllerScope.none(
+        child: Navigator(
+          key: _gateNavigator,
+          onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => AccountScreen(accounts: a, gate: true)),
+        ),
+      );
+    }
+    if (!_everIn) return gate;
+    return Stack(
+      children: [
+        Offstage(child: TickerMode(enabled: false, child: widget.child)),
+        gate,
+      ],
+    );
+  }
 }

@@ -27,6 +27,9 @@ class Accounts extends ChangeNotifier {
   AuthUser? user;
   Profile? profile;
 
+  /// Whether sign-in has been checked yet (a returning player is restored on start).
+  bool authKnown = false;
+
   /// Whether the profile of the signed-in user has been looked up yet.
   bool profileLoaded = false;
 
@@ -51,6 +54,9 @@ class Accounts extends ChangeNotifier {
   ];
 
   bool get signedIn => user != null && !user!.guest;
+
+  /// Signed in with Google and a username picked: allowed to play.
+  bool get ready => signedIn && profile != null;
 
   /// Signed in with Google but no username picked yet.
   bool get needsProfile => signedIn && profileLoaded && profile == null;
@@ -83,6 +89,10 @@ class Accounts extends ChangeNotifier {
   }
 
   void _onUser(AuthUser? u) {
+    if (!authKnown) {
+      authKnown = true;
+      _notify();
+    }
     if (u?.uid == user?.uid && u?.guest == user?.guest) return;
     _stopWatching();
     user = u;

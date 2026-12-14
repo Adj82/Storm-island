@@ -1,7 +1,8 @@
 # Accounts and friends
 
-Players can sign in with Google to get an account. Guests can still play everything without
-one.
+Players must sign in with Google and pick a username before they can play anything (the
+sign-in screen stands in front of the whole game: `SignInGate` in lib/core/app.dart). Online
+play still uses the same Firebase user, so rooms work as before.
 
 - **Profile**: a name to show at the table, a unique username (3 to 16 lowercase letters,
   numbers or `_`), the Google photo, and a record of online matches played and won.

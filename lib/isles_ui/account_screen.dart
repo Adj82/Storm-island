@@ -12,6 +12,7 @@ import '../account/account.dart';
 import '../account/accounts.dart';
 import '../account/firestore_account_store.dart';
 import '../core/prefs.dart';
+import 'crest.dart';
 import 'fx.dart';
 import 'look.dart';
 import 'online_play.dart';
@@ -89,13 +90,16 @@ class Avatar extends StatelessWidget {
 }
 
 class AccountScreen extends StatefulWidget {
-  const AccountScreen({super.key, this.accounts, this.addUsername});
+  const AccountScreen({super.key, this.accounts, this.addUsername, this.gate = false});
 
   /// For tests: accounts on an in-memory store instead of Firebase.
   final Accounts? accounts;
 
   /// From an add-me link (`?add=username`): offer to add this player.
   final String? addUsername;
+
+  /// Shown in front of the game until the player signs in: no back button, no guest play.
+  final bool gate;
 
   @override
   State<AccountScreen> createState() => _AccountScreenState();
@@ -130,6 +134,7 @@ class _AccountScreenState extends State<AccountScreen> {
   }
 
   Future<void> _boot() async {
+    if (problem != null) setState(() => problem = null);
     final why = await bootAccounts();
     if (!mounted) return;
     if (why != null) {
@@ -207,8 +212,21 @@ class _AccountScreenState extends State<AccountScreen> {
     final a = accounts;
     final Widget body;
     if (problem != null) {
-      body = _message(Icons.cloud_off_rounded, 'Accounts are not available', problem!);
-    } else if (a == null) {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _message(Icons.cloud_off_rounded, 'Could not reach the game server', problem!),
+          const SizedBox(height: 16),
+          Center(
+            child: FilledButton.icon(
+              onPressed: _boot,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Try again'),
+            ),
+          ),
+        ],
+      );
+    } else if (a == null || !a.authKnown) {
       body = const Padding(
         padding: EdgeInsets.all(48),
         child: Center(child: CircularProgressIndicator()),
@@ -265,14 +283,15 @@ class _AccountScreenState extends State<AccountScreen> {
                     child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: body),
                   ),
                 ),
-                Align(
-                  alignment: Alignment.topLeft,
-                  child: IconButton(
-                    tooltip: 'Back',
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    onPressed: () => Navigator.of(context).maybePop(),
+                if (!widget.gate)
+                  Align(
+                    alignment: Alignment.topLeft,
+                    child: IconButton(
+                      tooltip: 'Back',
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -309,19 +328,23 @@ class _AccountScreenState extends State<AccountScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('YOUR ACCOUNT', textAlign: TextAlign.center, style: Look.label.copyWith(fontSize: 15, letterSpacing: 5)),
-        const SizedBox(height: 22),
-        const Icon(Icons.shield_moon_rounded, size: 64, color: Look.bronze),
-        const SizedBox(height: 14),
+        const Center(child: StormCrest(size: 120)),
+        const SizedBox(height: 18),
         const Text(
-          'Sign in to keep your name,\nyour record and your friends',
+          'Stormbound Isles',
           textAlign: TextAlign.center,
-          style: _title,
+          style: TextStyle(fontFamily: 'Cinzel', fontSize: 30, fontWeight: FontWeight.w700, color: Look.parchment),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 6),
         Text(
-          'Pick a username friends can find you by, see who is online, and invite them '
-          'straight into your private room. Playing as a guest still works without it.',
+          'SIGN IN TO SET SAIL',
+          textAlign: TextAlign.center,
+          style: Look.label.copyWith(fontSize: 13, letterSpacing: 4),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Your account keeps your name, your rank and record, and your friends, '
+          'on every device you play on.',
           textAlign: TextAlign.center,
           style: _soft,
         ),
@@ -335,10 +358,6 @@ class _AccountScreenState extends State<AccountScreen> {
             onTap: busy ? null : () => _run(a.signInWithGoogle),
           ),
         ),
-        const SizedBox(height: 26),
-        const _Divider('or play as a guest'),
-        const SizedBox(height: 14),
-        _GuestName(onSaved: () => setState(() {})),
       ],
     );
   }
@@ -1179,76 +1198,6 @@ class _Row extends StatelessWidget {
         ...actions,
       ],
     ),
-  );
-}
-
-class _Divider extends StatelessWidget {
-  const _Divider(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final line = Expanded(child: Container(height: 1, color: Look.bronze.withValues(alpha: 0.2)));
-    return Row(
-      children: [
-        line,
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(text.toUpperCase(), style: Look.label.copyWith(fontSize: 11, color: Colors.white38)),
-        ),
-        line,
-      ],
-    );
-  }
-}
-
-/// The guest's name, kept on this device only.
-class _GuestName extends StatefulWidget {
-  const _GuestName({required this.onSaved});
-  final VoidCallback onSaved;
-
-  @override
-  State<_GuestName> createState() => _GuestNameState();
-}
-
-class _GuestNameState extends State<_GuestName> {
-  late final c = TextEditingController(text: Prefs.name.value);
-
-  @override
-  void dispose() {
-    c.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    Prefs.name.value = cleanName(c.text);
-    FocusScope.of(context).unfocus();
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Name saved on this device.')));
-    widget.onSaved();
-  }
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: TextField(
-          key: const Key('guestName'),
-          controller: c,
-          maxLength: 20,
-          onSubmitted: (_) => _save(),
-          decoration: InputDecoration(
-            counterText: '',
-            labelText: 'Guest name',
-            filled: true,
-            fillColor: Colors.black38,
-            prefixIcon: const Icon(Icons.sailing, color: Look.bronze),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        ),
-      ),
-      const SizedBox(width: 10),
-      OutlinedButton(onPressed: _save, child: const Text('Save')),
-    ],
   );
 }
 

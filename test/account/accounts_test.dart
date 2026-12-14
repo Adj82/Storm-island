@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stormbound_client/account/account.dart';
 import 'package:stormbound_client/account/account_store.dart';
 import 'package:stormbound_client/account/accounts.dart';
+import 'package:stormbound_client/core/app.dart';
 import 'package:stormbound_client/core/prefs.dart';
 import 'package:stormbound_client/isles_ui/account_screen.dart';
 
@@ -201,7 +202,6 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: AccountScreen(accounts: a)));
     await tester.pump();
     expect(find.byKey(const Key('googleSignIn')), findsOneWidget);
-    expect(find.byKey(const Key('guestName')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('googleSignIn')));
     await tester.pump();
@@ -277,6 +277,48 @@ void main() {
     await tester.pump();
     expect(store.requests.keys, ['ana_ben']);
     expect(find.byKey(const Key('addLink')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    a.dispose();
+  });
+
+  testWidgets('nobody plays before signing in and picking a username', (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = MemoryAccountStore(googleUser: ana);
+    final a = Accounts(store, clock: now, presence: const Duration(hours: 1))..start();
+    Accounts.current.value = a;
+    addTearDown(() => Accounts.current.value = null);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => SignInGate(child: child!),
+        home: const Scaffold(body: Text('THE GAME')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('THE GAME'), findsNothing);
+    expect(find.byKey(const Key('googleSignIn')), findsOneWidget);
+    expect(find.byTooltip('Back'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('googleSignIn')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('firstTime')), findsOneWidget);
+    expect(find.text('THE GAME'), findsNothing, reason: 'a username comes first');
+
+    await tester.tap(find.byKey(const Key('saveProfile')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('THE GAME'), findsOneWidget);
+
+    await a.signOut();
+    await tester.pump();
+    expect(find.byKey(const Key('googleSignIn')), findsOneWidget);
+    expect(find.text('THE GAME'), findsNothing);
+    expect(tester.takeException(), isNull);
+
     await tester.pumpWidget(const SizedBox());
     a.dispose();
   });
