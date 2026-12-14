@@ -42,6 +42,16 @@ void playToRound(Game g, int round, {bool stay = false}) {
   }
 }
 
+/// Plays out the round (rolling and ending turns) until the game is decided.
+void finishRound(Game g) {
+  for (var i = 0; i < 40 && !g.isOver; i++) {
+    if (!g.rolled) g.apply(Roll(g.current));
+    discardAll(g);
+    if (g.placingTotem) g.apply(Bot(g.current).decide(g));
+    g.apply(EndTurn(g.current));
+  }
+}
+
 /// Rolls for the current player until a 7 comes up (ending turns in between).
 void rollUntilSeven(Game g) {
   for (;;) {
@@ -138,7 +148,8 @@ void main() {
   group('setup', () {
     test('snake order, the first Bunker is Home, the second brings resources', () {
       final g = newGame(players: 3);
-      expect(g.setupOrder, [0, 1, 2, 2, 1, 0]);
+      // the last seat places first, so the first to play does not also get the best spot
+      expect(g.setupOrder, [2, 1, 0, 0, 1, 2]);
       final bots = [for (var i = 0; i < 3; i++) Bot(i)];
       while (g.phase == Phase.setup) {
         botStep(g, bots);
@@ -157,13 +168,14 @@ void main() {
 
     test('Bunkers keep a corner apart, and the Tunnel must touch the new Bunker', () {
       final g = newGame();
+      final [a, b, c, ...] = g.setupOrder;
       final v = g.allVertices[20];
-      g.apply(PlaceBunker(0, v));
+      g.apply(PlaceBunker(a, v));
       final far = g.allEdges.firstWhere((e) => !v.edges.contains(e));
-      expect(g.validate(PlaceTunnel(0, far)), contains('touch'));
-      g.apply(PlaceTunnel(0, v.edges.firstWhere(g.edgeOnIsland)));
-      expect(g.validate(PlaceBunker(1, v.neighbors.first)), contains('free corner'));
-      expect(g.validate(PlaceBunker(2, v)), contains('not your move'));
+      expect(g.validate(PlaceTunnel(a, far)), contains('touch'));
+      g.apply(PlaceTunnel(a, v.edges.firstWhere(g.edgeOnIsland)));
+      expect(g.validate(PlaceBunker(b, v.neighbors.first)), contains('free corner'));
+      expect(g.validate(PlaceBunker(c, v)), contains('not your move'));
     });
   });
 
@@ -444,12 +456,16 @@ void main() {
       expect(g.points(p), 3);
       expect(g.validate(BuildStronghold(p, mine)), contains('upgrade'));
 
-      // Reaching the target wins at once.
+      // Reaching the target starts the final round; the win comes when the round is over.
       while (g.points(p) < Rules.targetPoints - 1) {
         g.buildings[g.allVertices.firstWhere((v) => g.spotFree(v))] = Building(p, home: false);
       }
       hand.add(Rules.cost(BuildKind.stronghold));
       g.apply(BuildStronghold(p, g.buildings.entries.firstWhere((e) => e.value.owner == p && !e.value.stronghold).key));
+      expect(g.finalRound, isTrue);
+      expect(g.reached, [p]);
+      expect(g.isOver, isFalse, reason: 'everyone gets the same number of turns');
+      finishRound(g);
       expect(g.winner, p);
       expect(g.isOver, isTrue);
     });
@@ -729,6 +745,8 @@ void main() {
       g.deck.add(DevCard.relic);
       me.hand.add(Rules.cardCost);
       g.apply(BuyCard(p));
+      expect(g.reached, [p]);
+      finishRound(g);
       expect(g.winner, p);
       expect(g.validate(PlayCard(p, DevCard.relic)), isNotNull);
     });
@@ -961,6 +979,112 @@ void main() {
       g.players[0].hand.add(Bag({Resource.wood: 3}));
       g.apply(OfferTrade(0, 1, Bag({Resource.wood: 3}), Bag()));
       expect(Bot(1).decide(g), isA<AnswerOffer>().having((a) => a.accept, 'accept', isFalse));
+    });
+  });
+
+  group('Dec 14: fair seats, Feast, food stores, bot levels', () {
+    (Game, int) rolledTurn() {
+      final g = afterSetup(players: 3);
+      final p = g.current;
+      g.apply(Roll(p));
+      discardAll(g);
+      if (g.placingTotem) g.apply(Bot(p).decide(g));
+      return (g, p);
+    }
+
+    test('a Feast: 1 Wheat + 1 Fish, a Bunker sends an Expedition, once a turn', () {
+      final (g, p) = rolledTurn();
+      final hand = g.players[p].hand..subtract(g.players[p].hand.copy());
+      final at = g.buildings.entries.firstWhere((e) => e.value.owner == p && !e.value.stronghold).key;
+      final tile = g.expeditionTiles(at).first;
+      g.tiles[tile]!.effect = null;
+      expect(g.validate(Feast(p, at, tile)), contains('need'));
+      hand.add(Bag({Resource.wheat: 2, Resource.fish: 2}));
+      final r = g.tiles[tile]!.terrain.resource!;
+      final before = hand[r];
+      g.apply(Feast(p, at, tile));
+      expect(hand[r], before + 1 - Rules.feastCost[r]);
+      expect(g.validate(Feast(p, at, tile)), contains('one Feast'));
+      g.buildings[at]!.stronghold = true;
+      g.feasted = false;
+      expect(g.validate(Feast(p, at, tile)), contains('Bunkers'));
+      expect(Action.fromJson(Feast(p, at, tile).toJson()).toJson(), Feast(p, at, tile).toJson());
+    });
+
+    test('food stores: only once an Apocalypse is announced; the building stands through it', () {
+      final g = afterSetup(players: 3);
+      playToRound(g, 4);
+      final p = g.current;
+      g.apply(Roll(p));
+      discardAll(g);
+      if (g.placingTotem) g.apply(Bot(p).decide(g));
+      final hand = g.players[p].hand..add(Bag({Resource.wheat: 4, Resource.fish: 4}));
+      final other = g.buildings.entries.firstWhere((e) => e.value.owner == p && !e.value.home).key;
+      final home = g.buildings.entries.firstWhere((e) => e.value.owner == p && e.value.home).key;
+      g.next = const Announcement(EventKind.flood, 5);
+      expect(g.validate(StoreFood(p, other)), contains('announced'));
+      g.next = const Announcement(EventKind.apocalypse, 5);
+      expect(g.validate(StoreFood(p, home)), contains('Home'));
+      g.apply(StoreFood(p, other));
+      expect(g.validate(StoreFood(p, other)), contains('already'));
+      expect(Action.fromJson(StoreFood(p, other).toJson()).toJson(), StoreFood(p, other).toJson());
+      g.apply(EndTurn(p));
+      playToRound(g, 5);
+      expect(g.buildings[other]?.owner, p, reason: 'sheltered by the food stores');
+      expect(hand.total, greaterThanOrEqualTo(0));
+    });
+
+    test('equal turns: the round is played out, and a tie goes to whoever got there first', () {
+      final g = afterSetup(players: 3);
+      final p = g.current; // seat 0
+      g.apply(Roll(p));
+      discardAll(g);
+      if (g.placingTotem) g.apply(Bot(p).decide(g));
+      // seat 0 and seat 2 both reach the target this round; seat 0 first
+      void give(int who, int pts) {
+        while (g.points(who) < pts) {
+          g.players[who].cards.add(DevCard.relic);
+        }
+      }
+
+      give(0, Rules.targetPoints);
+      g.apply(EndTurn(0));
+      expect(g.reached, [0]);
+      expect(g.isOver, isFalse);
+      give(2, Rules.targetPoints);
+      finishRound(g);
+      expect(g.winner, 0, reason: 'tied, but seat 0 got there first');
+
+      final h = afterSetup(players: 3);
+      h.apply(Roll(0));
+      discardAll(h);
+      if (h.placingTotem) h.apply(Bot(0).decide(h));
+      while (h.points(0) < Rules.targetPoints) {
+        h.players[0].cards.add(DevCard.relic);
+      }
+      h.apply(EndTurn(0));
+      while (h.points(1) < Rules.targetPoints + 1) {
+        h.players[1].cards.add(DevCard.relic);
+      }
+      finishRound(h);
+      expect(h.winner, 1, reason: 'a higher score in the final round wins');
+    });
+
+    test('every bot level finishes matches, and Easy bots are deterministic', () {
+      for (final level in BotLevel.values) {
+        for (var seed = 1; seed <= 4; seed++) {
+          final g = newGame(players: 3, seed: seed);
+          final bots = [for (var i = 0; i < 3; i++) Bot(i, level: i == 0 ? level : BotLevel.normal)];
+          while (!g.isOver && g.round < 150) {
+            g.apply(bots[g.actor].decide(g));
+          }
+          expect(g.isOver, isTrue, reason: '${level.name} seed $seed');
+          final again = Game.replay(g.config, g.history);
+          expect(again.winner, g.winner);
+        }
+      }
+      final a = afterSetup(players: 3), b = afterSetup(players: 3);
+      expect(Bot(0, level: BotLevel.easy).decide(a).toJson(), Bot(0, level: BotLevel.easy).decide(b).toJson());
     });
   });
 }

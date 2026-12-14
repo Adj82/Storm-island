@@ -15,7 +15,7 @@ import '../online/room_session.dart';
 enum Seat { human, bot, remote }
 
 /// What a tap on the board does.
-enum Tool { none, tunnel, bunker, stronghold, expedition, ward }
+enum Tool { none, tunnel, bunker, stronghold, expedition, ward, feast, stores }
 
 class TableState {
   const TableState({required this.version, this.tool = Tool.none, this.message});
@@ -249,9 +249,11 @@ class TableCubit extends Cubit<TableState> {
     if (isClosed) return;
     if (error != null) {
       emit(TableState(version: state.version + 1, tool: state.tool, message: error));
-    } else if (a is! Roll && a is! EndTurn) {
-      // Keep the chosen tool after a build only while it can still be used.
+    } else if (a is BuildTunnel || a is BuildBunker || a is BuildStronghold || a is Expedition) {
+      // Keep the chosen tool after a build, so several can be placed in a row.
       emit(TableState(version: state.version + 1, tool: state.tool));
+    } else if (a is! Roll && a is! EndTurn) {
+      emit(TableState(version: state.version + 1));
     }
   }
 

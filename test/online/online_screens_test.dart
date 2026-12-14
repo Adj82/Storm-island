@@ -62,20 +62,25 @@ void main() {
     await tester.tap(find.byKey(const Key('startMatch')));
     await settle(tester);
 
-    // The table: Asha places first.
+    // The table.
     expect(find.text('Setting up'), findsOneWidget);
     expect(find.byIcon(Icons.timer), findsOneWidget);
     final room = (await tester.runAsync(() async => store.transact(code, (r, _) => r!)))!;
     expect(room.status, RoomStatus.playing);
 
-    // Asha's two setup moves, sent the way the board sends them.
-    final svc = me;
+    // The last seats place first: the bot (tended by this device), then Cy on hers.
+    Future<Game> now() async => ((await tester.runAsync(() async => store.transact(code, (r, _) => r!)))!).replay();
     for (var i = 0; i < 2; i++) {
-      final g = ((await tester.runAsync(() async => store.transact(code, (r, _) => r!)))!).replay();
-      expect(await tester.runAsync(() async => svc.play(code, Bot(0).decide(g))), isNull);
+      clock += 1000;
+      expect(await tester.runAsync(() async => me.tend(code)), isTrue);
+    }
+    for (var i = 0; i < 2; i++) {
+      final g = await now();
+      expect(g.actor, 2);
+      expect(await tester.runAsync(() async => device('cy').play(code, Bot(2).decide(g))), isNull);
     }
     // Ben (another device) moves next; this screen follows.
-    final g = ((await tester.runAsync(() async => store.transact(code, (r, _) => r!)))!).replay();
+    final g = await now();
     expect(g.actor, 1);
     expect(await tester.runAsync(() async => device('ben').play(code, Bot(1).decide(g))), isNull);
     await settle(tester);

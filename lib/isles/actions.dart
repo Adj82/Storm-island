@@ -22,6 +22,8 @@ sealed class Action {
       'roll' => Roll(p),
       'placeTotem' => PlaceTotem(p, Hex.fromJson(j['tile'] as List<dynamic>), from: (j['from'] as num?)?.toInt()),
       'expedition' => Expedition(p, v(), Hex.fromJson(j['tile'] as List<dynamic>)),
+      'feast' => Feast(p, v(), Hex.fromJson(j['tile'] as List<dynamic>)),
+      'storeFood' => StoreFood(p, v()),
       'buildTunnel' => BuildTunnel(p, e()),
       'buildBunker' => BuildBunker(p, v()),
       'buildStronghold' => BuildStronghold(p, v()),
@@ -113,6 +115,29 @@ class Expedition extends Action {
   String get type => 'expedition';
   @override
   Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson(), 'tile': tile.toJson()};
+}
+
+/// Once a turn, for [Rules.feastCost]: one of your Bunkers sends an Expedition to a tile
+/// around it, like a Stronghold's.
+class Feast extends Action {
+  const Feast(super.player, this.at, this.tile);
+  final Vertex at;
+  final Hex tile;
+  @override
+  String get type => 'feast';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson(), 'tile': tile.toJson()};
+}
+
+/// Once an Apocalypse is announced, for [Rules.storesCost]: shelter one of your buildings so
+/// it stands through it, as a Storm Ward does.
+class StoreFood extends Action {
+  const StoreFood(super.player, this.at);
+  final Vertex at;
+  @override
+  String get type => 'storeFood';
+  @override
+  Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
 }
 
 class BuildTunnel extends Action {

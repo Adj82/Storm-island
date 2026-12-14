@@ -2,6 +2,7 @@
 //
 //   dart run bin/isles_sim.dart                    1000 games each for 3 and 4 players
 //   dart run bin/isles_sim.dart --games 200 --players 4
+//   dart run bin/isles_sim.dart --games 500 --players 3 --from 501   games 501–1000
 import 'package:stormbound_client/isles/isles.dart';
 
 void main(List<String> args) {
@@ -11,6 +12,8 @@ void main(List<String> args) {
   }
 
   final games = int.tryParse(opt('games') ?? '') ?? 1000;
+  _first = int.tryParse(opt('from') ?? '') ?? 1;
+  _levels = [for (final l in (opt('levels') ?? '').split(',')) if (l.isNotEmpty) BotLevel.values.byName(l)];
   final counts = switch (opt('players')) {
     null || 'all' => [3, 4],
     final p => [int.parse(p)],
@@ -19,6 +22,12 @@ void main(List<String> args) {
     _run(n, games);
   }
 }
+
+/// The first game's number, so several runs can split a big sample (`--from 1001`).
+var _first = 1;
+
+/// Bot levels by seat (`--levels hard,normal,normal`); missing seats play Normal.
+var _levels = <BotLevel>[];
 
 void _run(int players, int games) {
   final rounds = <int>[];
@@ -31,12 +40,13 @@ void _run(int players, int games) {
   var expeditions = 0, expeditionGain = 0, bankTrades = 0, harbourTrades = 0, offers = 0, accepted = 0;
   final built = {for (final k in BuildKind.values) k: 0};
   final playedCards = {for (final c in DevCard.values) c: 0};
+  var feasts = 0, stores = 0;
   var cardsBought = 0, winnerAwardPoints = 0, winnerRelics = 0;
   final awardHeld = {for (final a in Award.values) a: 0};
 
-  for (var seed = 1; seed <= games; seed++) {
+  for (var seed = _first; seed < _first + games; seed++) {
     final g = Game(GameConfig(seed: 7919 * seed, names: [for (var i = 0; i < players; i++) 'P$i']));
-    final bots = [for (var i = 0; i < players; i++) Bot(i)];
+    final bots = [for (var i = 0; i < players; i++) Bot(i, level: i < _levels.length ? _levels[i] : BotLevel.normal)];
     var apocalypses = 0;
     Announcement? seen;
     while (!g.isOver && g.round < 150) {
@@ -52,6 +62,10 @@ void _run(int players, int games) {
       switch (a) {
         case Expedition():
           expeditions++;
+        case Feast():
+          feasts++;
+        case StoreFood():
+          stores++;
         case BankTrade():
           bankTrades++;
         case OfferTrade():
@@ -146,6 +160,10 @@ void _run(int players, int games) {
     '(${expeditions == 0 ? 0 : (expeditionGain / expeditions).toStringAsFixed(2)} resources each), '
     '${(bankTrades / games).toStringAsFixed(1)} bank trades (${pct(harbourTrades, bankTrades)} at a harbour), '
     '${(offers / games).toStringAsFixed(1)} offers (${pct(accepted, offers)} accepted)',
+  );
+  print(
+    'Wheat and Fish: ${(feasts / games).toStringAsFixed(1)} Feasts and '
+    '${(stores / games).toStringAsFixed(1)} food stores per game',
   );
   print(
     'Lore cards: ${(cardsBought / games).toStringAsFixed(1)} bought per game; played per game: '

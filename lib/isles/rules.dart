@@ -186,6 +186,12 @@ abstract final class Rules {
 
   static final cardCost = Bag({Resource.stone: 1, Resource.fish: 1, Resource.wheat: 1});
 
+  /// A Feast: once a turn, one of your Bunkers sends an Expedition, as a Stronghold does.
+  static final feastCost = Bag({Resource.wheat: 1, Resource.fish: 1});
+
+  /// Food stores: once an Apocalypse is announced, shelter one building so it stands through it.
+  static final storesCost = Bag({Resource.wheat: 2, Resource.fish: 2});
+
   /// The Great Tunnel and the Island Warden are each worth this many points.
   static const awardPoints = 2;
   static const greatTunnelMin = 5;

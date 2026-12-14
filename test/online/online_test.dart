@@ -84,10 +84,11 @@ void main() {
     await expectLater(device('d').joinRoom(code, 'd'), throwsA(isA<RoomError>()));
     await host.startRoom(code);
     final g = (await roomOf(code)).replay();
-    // Seat 0 (the host) moves first in setup; Ana cannot move for them.
-    final move = Bot(0).decide(g);
+    // The last seat (c) places first in setup; Ana cannot move for them.
+    expect(g.actor, 3);
+    final move = Bot(3).decide(g);
     expect(await device('a').play(code, move), isNotNull);
-    expect(await host.play(code, move), isNull);
+    expect(await device('c').play(code, move), isNull);
   });
 
   test('Quick Match puts four people at one table and starts at once', () async {
@@ -157,28 +158,28 @@ void main() {
     final host = device('h');
     final ana = device('a');
     final code = await host.createPrivateRoom('Host');
-    await ana.joinRoom(code, 'Ana');
     await host.addBot(code);
+    await ana.joinRoom(code, 'Ana');
     await host.startRoom(code);
 
-    // The host must place first; Ana's device does nothing until the time is up.
+    // Ana sits last, so she places first; the host's device does nothing until her time is up.
     clock += 5000;
     await host.heartbeat(code);
     await ana.heartbeat(code);
-    expect(await ana.tend(code), isFalse);
+    expect(await host.tend(code), isFalse);
     clock += turnTime.inMilliseconds;
     await ana.heartbeat(code);
-    // Ana is not in charge (the host is first and still here) until the room has been quiet.
+    // The host (the first seat still here) tends the room: a bot places for Ana.
     expect(await host.tend(code), isTrue);
     var room = await roomOf(code);
     expect(room.actions.length, 1);
-    expect(room.movers.single, 0);
+    expect(room.movers.single, 2);
 
     // Leaving mid-match hands the seat to a bot for good.
     await ana.leave(code);
     room = await roomOf(code);
-    expect(room.seats[1].bot, isTrue);
-    expect(room.seats[1].name, 'Ana');
+    expect(room.seats[2].bot, isTrue);
+    expect(room.seats[2].name, 'Ana');
 
     // The host vanishes: after 3 minutes nobody is fresh, so any device tends, and bots play on.
     clock += (awayAfter + const Duration(seconds: 5)).inMilliseconds;
@@ -201,17 +202,24 @@ void main() {
     expect(session.game, isNotNull);
     expect(session.mySeat, 0);
 
-    final g = session.game!;
-    expect(await session.play(Bot(0).decide(g)), isNull);
-    await Future<void>.delayed(Duration.zero);
-    expect(session.game!.history.length, 1);
-    expect(await session.play(Bot(0).decide(session.game!)), isNull);
-    await Future<void>.delayed(Duration.zero);
-    // Now it is a bot's turn: tending plays it.
+    // The bots sit last, so they place first: tending plays them until it is the host's move.
+    for (var i = 0; i < 4; i++) {
+      clock += 1000;
+      expect(await host.tend(code), isTrue);
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(session.game!.history.length, 4);
+    expect(session.game!.actor, 0);
+    // The host places twice in a row (snake order), then a bot moves again.
+    for (var i = 0; i < 4; i++) {
+      expect(await session.play(Bot(0).decide(session.game!)), isNull);
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(session.game!.history.length, 8);
     clock += 1000;
     expect(await host.tend(code), isTrue);
     await Future<void>.delayed(Duration.zero);
-    expect(session.game!.history.length, 3);
+    expect(session.game!.history.length, 9);
     final fresh = (await roomOf(code)).replay();
     expect(session.game!.history.length, fresh.history.length);
     expect(session.game!.buildings.length, fresh.buildings.length);

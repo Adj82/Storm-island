@@ -7,11 +7,31 @@ import 'dart:math' as math;
 import 'actions.dart';
 import 'game.dart';
 import 'geometry.dart';
+import 'rng.dart';
 import 'rules.dart';
 
+/// How well a bot plays.
+enum BotLevel {
+  easy('Easy', 'Plays loosely: picks so-so spots, rarely trades, and is happy to help you.'),
+  normal('Normal', 'A fair opponent: builds steadily, trades when it helps.'),
+  hard('Hard', 'Plans its start, guards against the leader, and never helps whoever is ahead.');
+
+  const BotLevel(this.label, this.text);
+  final String label;
+  final String text;
+}
+
 class Bot {
-  Bot(this.seat);
+  Bot(this.seat, {this.level = BotLevel.normal});
   final int seat;
+  final BotLevel level;
+
+  bool get _easy => level == BotLevel.easy;
+  bool get _hard => level == BotLevel.hard;
+
+  /// A random number for an Easy bot's loose play, the same on every device: it comes from
+  /// the match and how far it has gone.
+  int _roll(Game g, int max) => Rng(g.config.seed * 31 + g.history.length * 7 + seat).nextInt(max);
 
   /// The bot's next move. Call again after applying it until it ends its turn.
   Action decide(Game g) {
@@ -47,6 +67,9 @@ class Bot {
       return Expedition(seat, v, options.first);
     }
 
+    final feast = _feast(g);
+    if (feast != null) return feast;
+
     final apocalypseNext = g.next?.kind == EventKind.apocalypse;
 
     // Strongholds first: they survive the Apocalypse.
@@ -58,6 +81,18 @@ class Bot {
       if (mine.isNotEmpty) {
         mine.sort((x, y) => _value(g, y).compareTo(_value(g, x)));
         return BuildStronghold(seat, mine.first);
+      }
+    }
+    // Food stores shelter a building from the announced Apocalypse, the best one first.
+    if (apocalypseNext && hand.covers(Rules.storesCost)) {
+      final mine = [
+        for (final e in g.buildings.entries)
+          if (e.value.owner == seat && (!e.value.home || e.value.stronghold) && !e.value.warded) e.key,
+      ];
+      if (mine.isNotEmpty) {
+        double worth(Vertex v) => (g.buildings[v]!.stronghold ? 100 : 0) + _value(g, v);
+        mine.sort((x, y) => worth(y).compareTo(worth(x)));
+        return StoreFood(seat, mine.first);
       }
     }
     // A new Bunker would only be destroyed by an announced Apocalypse.
@@ -154,6 +189,34 @@ class Bot {
     return Discard(seat, out);
   }
 
+  /// A Feast when its Expedition brings the next build closer than the Wheat and Fish it costs.
+  Feast? _feast(Game g) {
+    final hand = g.players[seat].hand;
+    if (_easy || g.feasted || !hand.covers(Rules.feastCost)) return null;
+    final t = _target(g);
+    if (t == null) return null;
+    final cost = Rules.cost(t);
+    final before = hand.shortfall(cost).total;
+    Feast? best;
+    var bestGain = 0;
+    for (final MapEntry(key: v, value: b) in g.buildings.entries) {
+      if (b.owner != seat || b.stronghold) continue;
+      for (final h in g.expeditionTiles(v)) {
+        final n = g.expeditionYield(h);
+        if (n == 0) continue;
+        final after = hand.copy()
+          ..subtract(Rules.feastCost)
+          ..add(Bag({g.tiles[h]!.terrain.resource!: n}));
+        final gain = before - after.shortfall(cost).total;
+        if (gain > bestGain) {
+          bestGain = gain;
+          best = Feast(seat, v, h);
+        }
+      }
+    }
+    return best;
+  }
+
   // ---- Lore cards ---------------------------------------------------------------------------
 
   /// A lore card worth playing now, if any.
@@ -235,8 +298,28 @@ class Bot {
         return _value(g, v) + 1.5 * fresh.whereType<Resource>().length + (harbour ? 1 : 0);
       }
 
-      spots.sort((x, y) => score(y).compareTo(score(x)));
-      return PlaceBunker(seat, spots.first);
+      final scarce = _hard ? _scarcity(g) : const <Resource, double>{};
+      double hardScore(Vertex v) {
+        var s = 0.0;
+        for (final h in v.hexes) {
+          final t = g.tiles[h];
+          final r = t?.terrain.resource;
+          if (t == null || r == null || t.number == null) continue;
+          s += Rules.pips(t.number!) * (scarce[r] ?? 1);
+          if (!have.contains(r)) s += 1.5;
+        }
+        // a special harbour pays off when the spot makes its resource
+        for (final hb in g.harbours) {
+          if (!hb.side.ends.contains(v)) continue;
+          final makes = v.hexes.any((h) => hb.resource != null && g.tiles[h]?.terrain.resource == hb.resource);
+          s += hb.resource == null ? 1 : (makes ? 2.5 : 0.5);
+        }
+        return s;
+      }
+
+      spots.sort((x, y) => (_hard ? hardScore(y).compareTo(hardScore(x)) : score(y).compareTo(score(x))));
+      // Easy bots pick one of the better spots, not the best.
+      return PlaceBunker(seat, spots[_easy ? _roll(g, math.min(8, spots.length)) : 0]);
     }
     final edges = [
       for (final e in placed.edges)
@@ -245,12 +328,36 @@ class Bot {
     return PlaceTunnel(seat, _bestTunnel(g, edges) ?? edges.first);
   }
 
+  /// How valuable each resource is on this island: scarce ones (few dice pips) count more.
+  /// Stone and Wheat count a little extra, since Strongholds need them.
+  Map<Resource, double> _scarcity(Game g) {
+    final pips = {for (final r in Resource.values) r: 0};
+    for (final t in g.tiles.values) {
+      final r = t.terrain.resource;
+      if (r != null && t.number != null) pips[r] = pips[r]! + Rules.pips(t.number!);
+    }
+    final mean = pips.values.fold(0, (a, b) => a + b) / pips.length;
+    return {
+      for (final r in Resource.values)
+        r: (mean / math.max(1, pips[r]!)).clamp(0.7, 1.5) * (r == Resource.stone || r == Resource.wheat ? 1.15 : 1),
+    };
+  }
+
   // ---- The totem ---------------------------------------------------------------------------
 
   /// Moves the totem where the next disaster (which also hits the totem's tile) hurts rivals
   /// most and helps the bot, and where it can take a resource from the leading rival.
   Action _totem(Game g) {
     final land = g.tiles.keys.toList()..sort();
+    if (_easy) {
+      // Easy bots put it on any tile with someone to rob, and rob whoever is there.
+      final robbable = [
+        for (final h in land)
+          if (g.totemVictims(h, seat).isNotEmpty) h,
+      ];
+      final at = robbable.isEmpty ? land[_roll(g, land.length)] : robbable[_roll(g, robbable.length)];
+      return PlaceTotem(seat, at, from: g.totemVictims(at, seat).firstOrNull);
+    }
     // The kinds the next disaster may be, and how sure the bot is of it.
     final kind = g.next?.kind;
     final kinds = switch (kind) {
@@ -279,7 +386,7 @@ class Bot {
         }
       }
       final victims = g.totemVictims(h, seat);
-      if (victims.isNotEmpty) s += 3 + victims.map(g.publicPoints).reduce((a, b) => a > b ? a : b) * 0.5;
+      if (victims.isNotEmpty) s += 3 + victims.map(g.publicPoints).reduce((a, b) => a > b ? a : b) * (_hard ? 1.5 : 0.5);
       return s;
     }
 
@@ -362,7 +469,7 @@ class Bot {
   /// Once a turn, when one card short of its next build, the bot offers 1 spare card
   /// for 1 card it misses to every rival who is not about to win.
   OfferTrade? _offer(Game g) {
-    if (_offeredThisTurn(g)) return null;
+    if (_easy || _offeredThisTurn(g)) return null;
     final t = _target(g);
     if (t == null) return null;
     final hand = g.players[seat].hand;
@@ -395,6 +502,10 @@ class Bot {
   /// Accept a trade if it brings the next build closer, and the other side is not about to win.
   bool _wants(Game g, Offer o) {
     if (g.publicPoints(o.from) >= _nearWin) return false;
+    // Hard bots never help someone clearly ahead of them.
+    if (_hard && g.publicPoints(o.from) >= g.publicPoints(seat) + 2) return false;
+    // Easy bots take any fair swap (as many cards back as they give) they can pay for.
+    if (_easy && g.players[seat].hand.covers(o.get) && o.give.total >= o.get.total) return true;
     final t = _target(g);
     if (t == null) return false;
     final hand = g.players[seat].hand;

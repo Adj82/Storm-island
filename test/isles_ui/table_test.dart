@@ -14,27 +14,28 @@ void main() {
   testWidgets('pass & play hides hands until the right person takes the device', (tester) async {
     final t = TableCubit(
       config: config(4),
-      seats: [Seat.human, Seat.human, Seat.bot, Seat.bot],
+      seats: [Seat.bot, Seat.bot, Seat.human, Seat.human],
       botDelay: Duration.zero,
     );
+    // the last seat places first
     expect(t.mustPass, isTrue);
     expect(t.me, isNull);
     t.takeDevice();
-    expect(t.me, 0);
+    expect(t.me, 3);
     humanMove(t); // Bunker
     expect(t.mustPass, isFalse, reason: 'the same player places the Tunnel');
     humanMove(t); // Tunnel
-    expect(t.game.actor, 1);
+    expect(t.game.actor, 2);
     expect(t.mustPass, isTrue);
     expect(t.me, isNull);
     t.takeDevice();
     humanMove(t);
     humanMove(t);
-    // Bots place their Bunkers on their own, then it is P1's turn again, who still holds the device.
-    for (var i = 0; i < 8 && t.game.actor != 1; i++) {
+    // Bots place their Bunkers on their own, then it is P3's turn again, who still holds the device.
+    for (var i = 0; i < 8 && t.game.actor != 2; i++) {
       await tester.pump(const Duration(milliseconds: 10));
     }
-    expect(t.game.actor, 1);
+    expect(t.game.actor, 2);
     expect(t.mustPass, isFalse);
     await t.close();
   });

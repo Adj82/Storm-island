@@ -64,7 +64,7 @@ class Building {
   final bool home;
   bool stronghold = false;
 
-  /// Guarded by a Storm Ward: the next Apocalypse leaves it as it is.
+  /// Guarded by a Storm Ward or sheltered by food stores: the next Apocalypse leaves it as it is.
   bool warded = false;
 }
 
@@ -185,6 +185,9 @@ class Game {
   /// The current player has played a lore card this turn.
   bool cardPlayed = false;
 
+  /// The current player has held a Feast this turn (one a turn).
+  bool feasted = false;
+
   /// Tunnels the current player may still dig for free this turn (from Sappers).
   int freeTunnels = 0;
 
@@ -232,6 +235,14 @@ class Game {
   Offer? offer;
   int? winner;
 
+  /// Players who have reached [Rules.targetPoints], in the order they got there. Once anyone
+  /// has, this is the last round: it is played out so everyone has had the same number of
+  /// turns, and the game ends when it does.
+  final List<int> reached = [];
+
+  /// Someone has reached the target: this round is the last one.
+  bool get finalRound => phase == Phase.play && reached.isNotEmpty;
+
   int get playerCount => players.length;
   bool get isOver => phase == Phase.over;
 
@@ -250,7 +261,7 @@ class Game {
   /// How many Floods and Volcanoes have been announced: the next is the rarer one so far.
   int floods = 0, volcanoes = 0;
 
-  List<int> get setupOrder => [for (var i = 0; i < playerCount; i++) i, for (var i = playerCount - 1; i >= 0; i--) i];
+  List<int> get setupOrder => [for (var i = playerCount - 1; i >= 0; i--) i, for (var i = 0; i < playerCount; i++) i];
 
   // ---- Queries ------------------------------------------------------------------------------
 
@@ -456,6 +467,23 @@ class Game {
           return 'Pick a resource tile next to the Stronghold.';
         }
         return null;
+      case Feast(:final at, :final tile):
+        if (feasted) return 'Only one Feast a turn.';
+        final b = buildings[at];
+        if (b == null || b.owner != p || b.stronghold) {
+          return 'A Feast sends an Expedition from one of your Bunkers.';
+        }
+        if (!at.hexes.contains(tile) || tiles[tile]?.terrain.resource == null) {
+          return 'Pick a resource tile next to the Bunker.';
+        }
+        return hand.covers(Rules.feastCost) ? null : 'You need ${hand.shortfall(Rules.feastCost)} more.';
+      case StoreFood(:final at):
+        if (next?.kind != EventKind.apocalypse) return 'Food stores are laid in once an Apocalypse is announced.';
+        final b = buildings[at];
+        if (b == null || b.owner != p) return 'Pick one of your buildings to shelter.';
+        if (b.home && !b.stronghold) return 'Your Home Bunker already stands through any Apocalypse.';
+        if (b.warded) return 'That building is already safe.';
+        return hand.covers(Rules.storesCost) ? null : 'You need ${hand.shortfall(Rules.storesCost)} more.';
       case BuildTunnel(:final at):
         if (tunnelCount(p) >= Rules.maxTunnels) return 'You have no Tunnels left.';
         if (!edgeOnIsland(at) || tunnels.containsKey(at)) return 'That side is taken.';
@@ -617,6 +645,21 @@ class Game {
               ? '${me.name}\'s Expedition to the ${tiles[tile]!.terrain.label} comes back empty-handed.'
               : '${me.name}\'s Expedition brings back $n ${r.label}.',
         );
+      case Feast(:final tile):
+        me.hand.subtract(Rules.feastCost);
+        feasted = true;
+        final r = tiles[tile]!.terrain.resource!;
+        final n = expeditionYield(tile);
+        me.hand[r] = me.hand[r] + n;
+        log.add(
+          n == 0
+              ? '${me.name} holds a Feast, but the Expedition to the ${tiles[tile]!.terrain.label} comes back empty-handed.'
+              : '${me.name} holds a Feast: a Bunker\'s Expedition brings back $n ${r.label}.',
+        );
+      case StoreFood(:final at):
+        me.hand.subtract(Rules.storesCost);
+        buildings[at]!.warded = true;
+        log.add('${me.name} lays in food stores to shelter a ${buildings[at]!.stronghold ? 'Stronghold' : 'Bunker'}.');
       case BuildTunnel(:final at):
         if (freeTunnels > 0) {
           freeTunnels--;
@@ -685,7 +728,7 @@ class Game {
     }
     if (phase == Phase.play) {
       _updateAwards();
-      _checkWin(current);
+      _noteReached();
     }
   }
 
@@ -812,23 +855,59 @@ class Game {
   void _endTurn() {
     players[current].fresh.clear();
     cardPlayed = false;
+    feasted = false;
     freeTunnels = 0;
     rolled = false;
     dice = null;
     expeditionsUsed.clear();
     current = (current + 1) % playerCount;
     if (current == 0) {
+      if (_endIfDecided()) return;
       round++;
       _startRound();
     }
   }
 
-  void _checkWin(int p) {
-    if (phase == Phase.play && points(p) >= Rules.targetPoints) {
-      winner = p;
-      phase = Phase.over;
-      log.add('${players[p].name} reaches ${points(p)} points and wins!');
+  /// Notes anyone who has just reached the target. The first one starts the final round.
+  void _noteReached() {
+    for (var k = 0; k < playerCount; k++) {
+      final p = (current + k) % playerCount;
+      if (reached.contains(p) || points(p) < Rules.targetPoints) continue;
+      reached.add(p);
+      log.add(
+        reached.length == 1
+            ? '${players[p].name} reaches ${points(p)} points! FINAL ROUND: '
+                  '${current == playerCount - 1 ? 'the round is complete.' : 'the round is played out so everyone gets the same number of turns.'}'
+            : '${players[p].name} reaches ${points(p)} points too!',
+      );
     }
+  }
+
+  /// At the end of a round: if anyone stands at the target, the game ends and the highest score
+  /// wins (on a tie, whoever got there first).
+  bool _endIfDecided() {
+    final best = [for (var p = 0; p < playerCount; p++) points(p)].reduce(math.max);
+    if (best < Rules.targetPoints) {
+      if (reached.isNotEmpty) log.add('Nobody holds ${Rules.targetPoints} points any more: the game goes on.');
+      reached.clear();
+      return false;
+    }
+    final top = [
+      for (var p = 0; p < playerCount; p++)
+        if (points(p) == best) p,
+    ]..sort((a, b) => _reachedOrder(a).compareTo(_reachedOrder(b)));
+    winner = top.first;
+    phase = Phase.over;
+    log.add(
+      '${players[winner!].name} wins with $best points!'
+      '${top.length > 1 ? ' (Tied, but got there first.)' : ''}',
+    );
+    return true;
+  }
+
+  int _reachedOrder(int p) {
+    final i = reached.indexOf(p);
+    return i < 0 ? 1 << 20 : i;
   }
 
   // ---- Events -------------------------------------------------------------------------------
