@@ -79,6 +79,9 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
   SavedTable? saved;
   Game? savedGame;
 
+  /// How far the page has scrolled: the sea dims behind the sections below the hero.
+  final scroll = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -94,6 +97,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
   @override
   void dispose() {
     storm.dispose();
+    scroll.dispose();
     for (final n in names) {
       n.dispose();
     }
@@ -331,10 +335,24 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
                           colors: [Color(0x9904070A), Color(0x6604070A), Color(0xCC04070A)],
                         )
                       : const LinearGradient(
-                          colors: [Color(0xDD04070A), Color(0x8804070A), Color(0x2204070A)],
-                          stops: [0.15, 0.45, 0.75],
+                          colors: [Color(0xBB04070A), Color(0x5504070A), Color(0x0004070A)],
+                          stops: [0.1, 0.42, 0.6],
                         ),
                 ),
+              ),
+            ),
+          ),
+          // the scene dims as the page scrolls on to the sections below the hero
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ListenableBuilder(
+                listenable: scroll,
+                builder: (context, _) {
+                  final h = MediaQuery.sizeOf(context).height;
+                  final off = scroll.hasClients ? scroll.offset : 0.0;
+                  final k = (off / (h * 0.6)).clamp(0.0, 1.0);
+                  return ColoredBox(color: const Color(0xFF04070A).withValues(alpha: 0.8 * k));
+                },
               ),
             ),
           ),
@@ -343,6 +361,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
               builder: (context, box) {
                 final wide = box.maxWidth >= 900;
                 return SingleChildScrollView(
+                  controller: scroll,
                   padding: EdgeInsets.symmetric(horizontal: wide ? 56 : 20, vertical: 18),
                   child: Center(
                     child: ConstrainedBox(

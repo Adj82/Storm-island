@@ -239,34 +239,26 @@ class _StormBackdropState extends State<StormBackdrop> with SingleTickerProvider
               );
               final size = box.biggest;
               if (!widget.islandRight || size.width < 900) return art;
-              // the island sits at about (0.49, 0.70) of the picture and spans 0.7 of its width
-              final w = math.min(size.width * 0.6, size.height * 1.4);
-              final h = w * 1080 / 1920;
-              final at = Offset(size.width * 0.7 - w * 0.49, size.height * 0.56 - h * 0.70);
-              Widget fade(Widget child, Alignment from, Alignment to, List<double> stops) => ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (r) => LinearGradient(
-                  begin: from,
-                  end: to,
-                  colors: const [Colors.transparent, Colors.white, Colors.white, Colors.transparent],
-                  stops: stops,
-                ).createShader(r),
-                child: child,
-              );
+              // the title art with its sea and sky carried on round it (tools/art/widen_title.py),
+              // covering the screen, with the island moved over into the right half
+              const pic = Size(4020, 2080);
+              const island = Offset(0.682, 0.555); // where the island stands on it
+              final k = math.max(size.width / pic.width, size.height / pic.height);
+              final w = pic.width * k, h = pic.height * k;
+              final dx = (size.width * 0.72 - island.dx * w).clamp(size.width - w, 0.0);
+              final dy = (size.height * 0.56 - island.dy * h).clamp(size.height - h, 0.0);
               return Stack(
                 children: [
-                  Positioned.fromRect(
-                    rect: Rect.fromLTWH(
-                      at.dx.roundToDouble(),
-                      at.dy.roundToDouble(),
-                      w.roundToDouble(),
-                      h.roundToDouble(),
-                    ),
-                    child: fade(
-                      fade(art, Alignment.centerLeft, Alignment.centerRight, const [0, 0.2, 0.64, 0.9]),
-                      Alignment.topCenter,
-                      Alignment.bottomCenter,
-                      const [0, 0.4, 0.74, 0.93],
+                  Positioned(
+                    left: dx.roundToDouble(),
+                    top: dy.roundToDouble(),
+                    width: w.ceilToDouble() + 1,
+                    height: h.ceilToDouble() + 1,
+                    child: Image.asset(
+                      'assets/isles/board/title_wide.webp',
+                      fit: BoxFit.fill,
+                      filterQuality: FilterQuality.medium,
+                      errorBuilder: (_, _, _) => art,
                     ),
                   ),
                 ],
@@ -280,7 +272,7 @@ class _StormBackdropState extends State<StormBackdrop> with SingleTickerProvider
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: widget.islandRight
-                    ? const [Color(0x9904070A), Color(0x3304070A), Color(0x4404070A), Color(0xE604070A)]
+                    ? const [Color(0x8804070A), Color(0x1A04070A), Color(0x1A04070A), Color(0xAA04070A)]
                     : const [Color(0xD904070A), Color(0xA604070A), Color(0xB804070A), Color(0xF204070A)],
                 stops: const [0, 0.35, 0.65, 1],
               ),
