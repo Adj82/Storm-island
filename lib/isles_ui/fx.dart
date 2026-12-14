@@ -358,7 +358,7 @@ class MatchBackdrop extends StatefulWidget {
   const MatchBackdrop({super.key});
 
   /// Where the crater is on the picture, 0..1 across and down (printed by scenery.py).
-  static const crater = Offset(0.1257, 0.2604);
+  static const crater = Offset(0.1235, 0.2327);
   static const picture = Size(1920, 1080);
 
   /// How the picture is laid over a [box]: covering it, the volcano kept in view on tall screens.

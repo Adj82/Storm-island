@@ -183,6 +183,18 @@ def build(top, sea_level):
             a = 2 * math.pi * i / 8 + rnd.uniform(-0.05, 0.05)
             p = base + Vector((math.cos(a) * 0.115, math.sin(a) * 0.115, top + 0.225))
             towers.box(p, (0.045, 0.04, 0.05), rot=a)
+    # warm lanterns along the wall walk and on every tower, as the evening comes on
+    lamps = Mesh()
+    for land, sea in sides:
+        m, n, s = side_geometry(land, sea)
+        lamps.sphere(m - n * 0.025 + Vector((0, 0, top + 0.13)), (0.016, 0.016, 0.02))
+        posts_at = m - n * 0.025 + Vector((0, 0, top + 0.09))
+        towers.box(posts_at, (0.012, 0.012, 0.06))
+    for v in out_corners:
+        key = (round(v.x, 3), round(v.y, 3))
+        if key not in lights:
+            lamps.sphere(v + v.normalized() * 0.15 + Vector((0, 0, top + 0.12)), (0.016, 0.016, 0.02))
+    above.append(lamps.object('wall lanterns', lamp, smooth=True))
     above.append(towers.object('towers', stone, smooth=True, bevel=0.008))
     above.append(whites.object('lighthouses', white, smooth=True))
     above.append(roofs.object('lighthouse roofs', roof, smooth=True))

@@ -13,7 +13,7 @@ import math
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 
 def args():
@@ -43,7 +43,7 @@ sc.render.resolution_y = H
 sc.render.film_transparent = False
 sc.view_settings.view_transform = 'AgX'
 sc.view_settings.look = 'AgX - Medium High Contrast'
-sc.view_settings.exposure = 0.15
+sc.view_settings.exposure = -0.35
 
 
 def node(nt, kind, **inputs):
@@ -62,16 +62,16 @@ nt.nodes.clear()
 sky = nt.nodes.new('ShaderNodeTexSky')
 sky.sky_type = 'NISHITA' if 'NISHITA' in [i.identifier for i in sky.bl_rna.properties['sky_type'].enum_items] else sky.sky_type
 try:
-    sky.sun_elevation = math.radians(0.0)
-    sky.sun_rotation = math.radians(100)
+    sky.sun_elevation = math.radians(1.8)
+    sky.sun_rotation = math.radians(118)
     sky.altitude = 50
     sky.air_density = 1.6
-    sky.dust_density = 2.0
+    sky.dust_density = 4.0
     sky.ozone_density = 1.2
     sky.sun_disc = False
 except AttributeError:
     pass
-bg = node(nt, 'ShaderNodeBackground', Strength=0.42)
+bg = node(nt, 'ShaderNodeBackground', Strength=0.5)
 out = nt.nodes.new('ShaderNodeOutputWorld')
 nt.links.new(sky.outputs['Color'], bg.inputs['Color'])
 nt.links.new(bg.outputs['Background'], out.inputs['Surface'])
@@ -79,7 +79,7 @@ nt.links.new(bg.outputs['Background'], out.inputs['Surface'])
 # a low cold moon from the right, for the glints on the water
 bpy.ops.object.light_add(type='SUN', rotation=(math.radians(80), 0, math.radians(-120)))
 moon = bpy.context.object
-moon.data.energy = 0.9
+moon.data.energy = 0.5
 moon.data.color = (0.62, 0.74, 1.0)
 moon.data.angle = math.radians(1.5)
 
@@ -109,7 +109,7 @@ wn.nodes.clear()
 bsdf = node(
     wn,
     'ShaderNodeBsdfPrincipled',
-    **{'Base Color': (0.05, 0.17, 0.24, 1), 'Roughness': 0.12, 'IOR': 1.33, 'Specular IOR Level': 0.16},
+    **{'Base Color': (0.02, 0.075, 0.13, 1), 'Roughness': 0.14, 'IOR': 1.33, 'Specular IOR Level': 0.3},
 )
 wo = wn.nodes.new('ShaderNodeOutputMaterial')
 wn.links.new(bsdf.outputs['BSDF'], wo.inputs['Surface'])
@@ -204,9 +204,9 @@ noise = node(rn, 'ShaderNodeTexNoise', Scale=0.25, Detail=14.0, Roughness=0.7)
 rn.links.new(coords.outputs['Object'], noise.inputs['Vector'])
 ramp = rn.nodes.new('ShaderNodeValToRGB')
 ramp.color_ramp.elements[0].position = 0.35
-ramp.color_ramp.elements[0].color = (0.04, 0.034, 0.03, 1)
+ramp.color_ramp.elements[0].color = (0.045, 0.03, 0.025, 1)
 ramp.color_ramp.elements[1].position = 0.7
-ramp.color_ramp.elements[1].color = (0.16, 0.13, 0.11, 1)
+ramp.color_ramp.elements[1].color = (0.17, 0.1, 0.075, 1)
 rn.links.new(noise.outputs['Fac'], ramp.inputs['Fac'])
 rn.links.new(ramp.outputs['Color'], rb.inputs['Base Color'])
 bump = node(rn, 'ShaderNodeBump', Strength=0.6, Distance=1.0)
@@ -362,6 +362,67 @@ sn.links.new(dens2.outputs[0], scale.inputs[0])
 sn.links.new(scale.outputs[0], vol.inputs['Density'])
 sn.links.new(vol.outputs['Volume'], so.inputs['Volume'])
 plume.data.materials.append(smoke)
+
+# the volcano, its fire and plume, all VOLCANO_SCALE times as big, grown from its foot on the sea
+VOLCANO_SCALE = 1.6
+foot = bpy.data.objects.new('volcano foot', None)
+sc.collection.objects.link(foot)
+foot.location = (CRATER.x, CRATER.y, 0)
+foot.scale = (VOLCANO_SCALE,) * 3
+for o in (volcano, plume, fire):
+    o.parent = foot
+    o.matrix_parent_inverse = Matrix.Translation(-foot.location)
+fire.data.energy *= VOLCANO_SCALE ** 2
+CRATER = Vector((CRATER.x, CRATER.y, CRATER.z * VOLCANO_SCALE))
+
+# ---- clouds: long streaks high over the sea, lit pink and gold from below by the low sun ----------
+bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 4000, 1400))
+clouds = bpy.context.object
+clouds.scale = (16000, 9000, 1)
+cm = bpy.data.materials.new('clouds')
+cm.use_nodes = True
+cn = cm.node_tree
+cn.nodes.clear()
+co = cn.nodes.new('ShaderNodeOutputMaterial')
+cgeo = cn.nodes.new('ShaderNodeNewGeometry')
+cmap = cn.nodes.new('ShaderNodeMapping')
+cmap.inputs['Scale'].default_value = (0.00045, 0.0016, 0.001)  # stretched across the view
+cn.links.new(cgeo.outputs['Position'], cmap.inputs['Vector'])
+cnoise = node(cn, 'ShaderNodeTexNoise', Scale=1.0, Detail=12.0, Roughness=0.62, Distortion=0.3)
+cn.links.new(cmap.outputs['Vector'], cnoise.inputs['Vector'])
+cover = cn.nodes.new('ShaderNodeMapRange')
+cover.inputs['From Min'].default_value = 0.4
+cover.inputs['From Max'].default_value = 0.72
+cn.links.new(cnoise.outputs['Fac'], cover.inputs['Value'])
+cdens = cn.nodes.new('ShaderNodeMath')
+cdens.operation = 'MULTIPLY'
+cdens.inputs[1].default_value = 0.85
+cn.links.new(cover.outputs['Result'], cdens.inputs[0])
+lit = node(cn, 'ShaderNodeEmission', Strength=1.0)
+glowc = cn.nodes.new('ShaderNodeValToRGB')  # darker greyish tops, pink and gold where thick
+glowc.color_ramp.elements[0].position = 0.0
+glowc.color_ramp.elements[0].color = (0.32, 0.22, 0.28, 1)
+glowc.color_ramp.elements[1].position = 1.0
+glowc.color_ramp.elements[1].color = (1.4, 0.62, 0.4, 1)
+cn.links.new(cnoise.outputs['Fac'], glowc.inputs['Fac'])
+cn.links.new(glowc.outputs['Color'], lit.inputs['Color'])
+clear = cn.nodes.new('ShaderNodeBsdfTransparent')
+cmix = cn.nodes.new('ShaderNodeMixShader')
+cn.links.new(cdens.outputs[0], cmix.inputs['Fac'])
+cn.links.new(clear.outputs['BSDF'], cmix.inputs[1])
+cn.links.new(lit.outputs['Emission'], cmix.inputs[2])
+cn.links.new(cmix.outputs['Shader'], co.inputs['Surface'])
+clouds.data.materials.append(cm)
+clouds.visible_shadow = False
+
+# the low sun itself, gold, behind and left: it lights the volcano's flank and paints a path on the sea
+bpy.ops.object.light_add(type='SUN')
+sun = bpy.context.object
+sun.data.energy = 1.2
+sun.data.color = (1.0, 0.42, 0.18)
+sun.data.angle = math.radians(2)
+sun_dir = Vector((-0.4, 1.0, 0.05)).normalized()  # towards the sun
+sun.rotation_euler = sun_dir.to_track_quat('Z', 'Y').to_euler()
 
 # ---- the camera: high over the water and looking down into it, so the sea fills the screen
 # below a high horizon (the board's island stands in it) and the volcano smoulders far off

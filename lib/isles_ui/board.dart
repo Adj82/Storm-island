@@ -812,11 +812,10 @@ class _ArtBoardPainter extends _BoardPainter {
 
   /// Where a tile's number plaque lies: south of its middle, clear of the tile's landmark.
   static const _plaqueAt = 0.3;
-  static const _plaqueScale = 1.0;
 
   /// The rendered art is lit for a stormy night; on screen it is lifted towards daylight so the
   /// land, numbers and pieces read clearly: brighter, a touch more contrast and colour.
-  static final _daylight = ColorFilter.matrix(_lift(gain: brightness, add: 14, saturation: 1.2));
+  static final _daylight = ColorFilter.matrix(_lift(gain: brightness, add: 14, saturation: 1.3));
 
   /// How much brighter the art is drawn (1 = as rendered).
   static const brightness = 1.6;
@@ -1089,36 +1088,85 @@ class _ArtBoardPainter extends _BoardPainter {
   /// disaster pattern beneath.
   void _plaque(Canvas c, Tile t) {
     final at = l.onHex(t.hex, 0, _plaqueAt);
-    if (t.number case final n?) {
-      final hot = n == 6 || n == 8;
-      _sprite(c, hot ? 'plaque_hot' : 'plaque', at, scale: _plaqueScale);
-      final top = at + l.lift(0.04 * _plaqueScale);
-      final ink = hot ? const Color(0xFFFFB35C) : const Color(0xFFEDE3CB);
-      // the number lies on the plaque, so it is squashed like the ground
-      c
-        ..save()
-        ..translate(top.dx, top.dy)
-        ..scale(1, l.squash);
-      final tp = _carved('$n', u * 0.28, ink, glow: hot);
-      tp.paint(c, Offset(-tp.width / 2, -tp.height * 0.62));
-      // odds as tally notches: one per way to roll the number
-      final notches = Rules.pips(n);
-      final notch = Paint()
-        ..color = ink.withValues(alpha: 0.85)
-        ..strokeWidth = u * 0.016
-        ..strokeCap = StrokeCap.round;
-      for (var i = 0; i < notches; i++) {
-        final x = (i - (notches - 1) / 2) * u * 0.045;
-        c.drawLine(Offset(x, u * 0.115), Offset(x, u * 0.165), notch);
-      }
-      c.restore();
-    }
+    if (t.number case final n?) _token(c, at, n);
     final effect = t.activeEffect(g.round);
     if (effect != null && t.terrain.resource != null) {
       final m = t.multiplier(g.round);
       if (m != 1) _tag(c, at + Offset(u * 0.36, -u * 0.1), m);
       _patternBar(c, at + Offset(0, u * 0.3), effect);
     }
+  }
+
+  /// A number token lying on the tile: a cream disc with a raised rim, its number in dark
+  /// ink and the odds as dots beneath; the busiest numbers (6, 8) on a red octagon.
+  void _token(Canvas c, Offset at, int n) {
+    final hot = n == 6 || n == 8;
+    final r = u * 0.24;
+    final depth = u * 0.045 * l.squash;
+    Path shape(Offset centre) {
+      if (!hot) return Path()..addOval(Rect.fromCenter(center: centre, width: r * 2, height: r * 2 * l.squash));
+      return _path([
+        for (var i = 0; i < 8; i++)
+          centre +
+              Offset(
+                math.cos(math.pi / 8 + i * math.pi / 4) * r * 1.04,
+                math.sin(math.pi / 8 + i * math.pi / 4) * r * 1.04 * l.squash,
+              ),
+      ]);
+    }
+
+    final face = hot ? const Color(0xFFB3261E) : const Color(0xFFEFE3C4);
+    final side = hot ? const Color(0xFF6A120D) : const Color(0xFF9C8458);
+    final rim = hot ? const Color(0xFFE9C46A) : const Color(0xFF7A5A2E);
+    final ink = hot ? const Color(0xFFFFE7A8) : const Color(0xFF2B1D10);
+    c
+      ..drawPath(
+        shape(at + Offset(u * 0.02, depth + u * 0.03)),
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.45)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.03),
+      )
+      ..drawPath(shape(at + Offset(0, depth)), Paint()..color = side)
+      ..drawPath(
+        shape(at),
+        Paint()
+          ..shader = ui.Gradient.linear(at - Offset(0, r * l.squash), at + Offset(0, r * l.squash), [
+            Color.lerp(face, Colors.white, 0.18)!,
+            face,
+          ]),
+      )
+      ..drawPath(
+        shape(at),
+        Paint()
+          ..color = rim
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.018,
+      );
+    // the number and the dots lie on the token, so they are squashed like the ground
+    c
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..scale(1, l.squash);
+    final tp = TextPainter(
+      text: TextSpan(
+        text: '$n',
+        style: TextStyle(
+          fontFamily: 'Cinzel',
+          fontSize: u * 0.27,
+          height: 1,
+          fontWeight: FontWeight.w700,
+          color: ink,
+          shadows: hot ? [Shadow(color: Colors.black.withValues(alpha: 0.6), offset: Offset(0, u * 0.01))] : null,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(c, Offset(-tp.width / 2, -tp.height * 0.66));
+    final dots = Rules.pips(n);
+    for (var i = 0; i < dots; i++) {
+      c.drawCircle(Offset((i - (dots - 1) / 2) * u * 0.05, u * 0.13), u * 0.017, Paint()..color = ink);
+    }
+    c.restore();
   }
 
   /// This round's yield beside the plaque, cut in a small iron tag: ×2 in gold, ×0 in ash.
