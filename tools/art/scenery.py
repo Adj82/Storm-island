@@ -26,7 +26,7 @@ def args():
 
 
 OUT, W, H, SAMPLES = args()
-CRATER = Vector((-270.0, 1170.0, 95.0))  # far off across the water
+CRATER = Vector((-820.0, 2400.0, 95.0))  # far off across the water
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -43,7 +43,7 @@ sc.render.resolution_y = H
 sc.render.film_transparent = False
 sc.view_settings.view_transform = 'AgX'
 sc.view_settings.look = 'AgX - Medium High Contrast'
-sc.view_settings.exposure = 0.3
+sc.view_settings.exposure = 0.15
 
 
 def node(nt, kind, **inputs):
@@ -62,7 +62,7 @@ nt.nodes.clear()
 sky = nt.nodes.new('ShaderNodeTexSky')
 sky.sky_type = 'NISHITA' if 'NISHITA' in [i.identifier for i in sky.bl_rna.properties['sky_type'].enum_items] else sky.sky_type
 try:
-    sky.sun_elevation = math.radians(-0.5)
+    sky.sun_elevation = math.radians(0.0)
     sky.sun_rotation = math.radians(100)
     sky.altitude = 50
     sky.air_density = 1.6
@@ -90,16 +90,16 @@ sea.name = 'sea'
 ocean = sea.modifiers.new('ocean', 'OCEAN')
 ocean.geometry_mode = 'GENERATE'
 ocean.size = 1.0
-ocean.repeat_x = 36
-ocean.repeat_y = 28
-ocean.spatial_size = 110
-ocean.resolution = 14
-ocean.wave_scale = 1.1
-ocean.choppiness = 1.2
+ocean.repeat_x = 16
+ocean.repeat_y = 13
+ocean.spatial_size = 250
+ocean.resolution = 18
+ocean.wave_scale = 2.6
+ocean.choppiness = 1.5
 ocean.wind_velocity = 14
 ocean.wave_alignment = 0.4
 ocean.random_seed = 7
-sea.location = (-1800, -260, 0)
+sea.location = (-2000, -300, 0)
 bpy.ops.object.shade_smooth()
 
 water = bpy.data.materials.new('water')
@@ -109,16 +109,26 @@ wn.nodes.clear()
 bsdf = node(
     wn,
     'ShaderNodeBsdfPrincipled',
-    **{'Base Color': (0.02, 0.1, 0.11, 1), 'Roughness': 0.06, 'IOR': 1.33, 'Specular IOR Level': 0.45},
+    **{'Base Color': (0.05, 0.17, 0.24, 1), 'Roughness': 0.12, 'IOR': 1.33, 'Specular IOR Level': 0.16},
 )
 wo = wn.nodes.new('ShaderNodeOutputMaterial')
 wn.links.new(bsdf.outputs['BSDF'], wo.inputs['Surface'])
+# broad swells laid over the ocean's repeating waves, so no grid of tiles shows far out
+wgeo = wn.nodes.new('ShaderNodeNewGeometry')
+wmap = wn.nodes.new('ShaderNodeMapping')
+wmap.inputs['Scale'].default_value = (0.012, 0.03, 0.02)
+wn.links.new(wgeo.outputs['Position'], wmap.inputs['Vector'])
+wnoise = node(wn, 'ShaderNodeTexNoise', Scale=1.0, Detail=8.0, Roughness=0.6)
+wn.links.new(wmap.outputs['Vector'], wnoise.inputs['Vector'])
+wbump = node(wn, 'ShaderNodeBump', Strength=0.35, Distance=2.0)
+wn.links.new(wnoise.outputs['Fac'], wbump.inputs['Height'])
+wn.links.new(wbump.outputs['Normal'], bsdf.inputs['Normal'])
 sea.data.materials.append(water)
 # past the swell, still water out to the horizon
-bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 5900, -0.4))
+bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 6000, -1.0))
 far = bpy.context.object
-far.scale = (12000, 6000, 1)
-far.location.z = -0.2
+far.scale = (16000, 12000, 1)
+far.location.z = -1.0
 calm = water.copy()
 cn = calm.node_tree
 cb = [n for n in cn.nodes if n.bl_idname == 'ShaderNodeBsdfPrincipled'][0]
@@ -357,7 +367,7 @@ plume.data.materials.append(smoke)
 # below a high horizon (the board's island stands in it) and the volcano smoulders far off
 bpy.ops.object.camera_add(location=(0, -60, 60))
 cam = bpy.context.object
-cam.data.lens = 24
+cam.data.lens = 20
 cam.data.clip_end = 6000
 direction = Vector((95, 360, -84))
 cam.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()

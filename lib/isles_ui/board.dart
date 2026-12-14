@@ -816,10 +816,10 @@ class _ArtBoardPainter extends _BoardPainter {
 
   /// The rendered art is lit for a stormy night; on screen it is lifted towards daylight so the
   /// land, numbers and pieces read clearly: brighter, a touch more contrast and colour.
-  static final _daylight = ColorFilter.matrix(_lift(gain: brightness, add: 14, saturation: 1.15));
+  static final _daylight = ColorFilter.matrix(_lift(gain: brightness, add: 14, saturation: 1.2));
 
   /// How much brighter the art is drawn (1 = as rendered).
-  static const brightness = 1.55;
+  static const brightness = 1.6;
 
   static List<double> _lift({required double gain, required double add, required double saturation}) {
     // saturation around the luminance, then gain, then a small lift of the shadows
@@ -903,29 +903,8 @@ class _ArtBoardPainter extends _BoardPainter {
     const deep = Color(0xFF070B16); // the rendered open sea at its edges
     final s = art.sprites['sea'];
     if (inScene) {
-      if (s == null) return;
-      // the water fades out into the scene's sea, in a ring round the island
-      final box = Offset.zero & size;
-      c.saveLayer(box, Paint());
-      _sprite(c, 'sea', l.center);
-      final rx = u * 6.2, ry = u * 4.6;
-      c
-        ..save()
-        ..translate(l.center.dx, l.center.dy)
-        ..scale(1, ry / rx)
-        ..drawRect(
-          Rect.fromCircle(center: Offset.zero, radius: rx * 4),
-          Paint()
-            ..blendMode = BlendMode.dstIn
-            ..shader = ui.Gradient.radial(
-              Offset.zero,
-              rx,
-              [Colors.white, Colors.white, Colors.white.withValues(alpha: 0.4), Colors.white.withValues(alpha: 0)],
-              [0, 0.68, 0.84, 1],
-            ),
-        )
-        ..restore()
-        ..restore();
+      // the fortress and its surf on a clear picture: the scene's own sea shows round it
+      if (s != null) _sprite(c, 'sea', l.center);
       return;
     }
     if (floating) {

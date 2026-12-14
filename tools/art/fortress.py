@@ -112,16 +112,16 @@ def build(top, sea_level):
     """Builds the fortress. Returns (objects below the tiles' face, objects standing above it,
     the island's top as a holdout plane for the ramparts pass)."""
     rnd = random.Random(11)
-    stone = A.tex_material('fortress stone', 'medieval_blocks_02', 3.2, rough=0.8, bump=0.5, brightness=0.6, sat=0.75)
-    cap = A.tex_material('coping', 'castle_wall_slates', 5.0, rough=0.8, bump=0.3, brightness=0.7, sat=0.6)
+    stone = A.tex_material('fortress stone', 'medieval_blocks_02', 3.2, rough=0.8, bump=0.6, brightness=0.2, sat=0.25)
+    cap = A.tex_material('coping', 'castle_wall_slates', 5.0, rough=0.8, bump=0.4, brightness=0.26, sat=0.25)
     wood = A.tex_material('jetty wood', 'old_planks_02', 6.0, rough=0.75, bump=0.4, brightness=1.05)
     dark_wood = A.tex_material('boat wood', 'medieval_wood', 6.0, rough=0.6, bump=0.3, brightness=0.8)
-    roof = A.tex_material('lighthouse roof', 'roof_slates_02', 8.0, rough=0.6, bump=0.3, tint=(0.75, 0.3, 0.22))
-    white = A.tex_material('lighthouse stone', 'castle_wall_slates', 4.0, rough=0.7, bump=0.3, brightness=1.0, sat=0.25)
+    roof = A.tex_material('lighthouse roof', 'roof_slates_02', 8.0, rough=0.6, bump=0.3, tint=(0.45, 0.17, 0.1))
+    white = A.tex_material('lighthouse stone', 'castle_wall_slates', 4.0, rough=0.7, bump=0.3, brightness=0.8, sat=0.25)
     rock = A.tex_material('shore rock', 'dark_rock', 4.0, rough=0.4, bump=0.7, brightness=0.75)
     door = A.flat_material('gate', (0.05, 0.03, 0.018), rough=0.7)
     lamp = A.emissive('lamp', (1.0, 0.72, 0.35), 18.0)
-    sail = A.flat_material('sail', (0.75, 0.68, 0.55), rough=0.9)
+    sail = A.flat_material('sail', (0.5, 0.43, 0.33), rough=0.9)
 
     below, above = [], []
     sides = coast()
@@ -188,60 +188,121 @@ def build(top, sea_level):
     above.append(roofs.object('lighthouse roofs', roof, smooth=True))
     above.append(lanterns.object('lanterns', lamp, smooth=True))
 
-    # ---- harbours: a gate, a jetty on posts, boats alongside, a lantern at the jetty's end -------
+    # ---- harbours: a gate and stairs, a timber quay along the wall, a pier out to sea, a shed
+    # with a lit window, barrels and crates, a crane on some, boats moored, lanterns, and a small
+    # gatehouse with a tiled roof on the wall above ------------------------------------------------
     gates, decks, posts, hulls, masts, sails = Mesh(), Mesh(), Mesh(), Mesh(), Mesh(), Mesh()
+    sheds, roofs2, windows, cargo, houses, house_roofs = Mesh(), Mesh(), Mesh(), Mesh(), Mesh(), Mesh()
     deck_z = sea_level + 0.1
-    for land, sea in harbours:
+
+    def lantern(at, energy=0.5):
+        windows.sphere(at, (0.014, 0.014, 0.018))
+        light = bpy.data.lights.new('lantern', 'POINT')
+        light.energy = energy
+        light.color = (1.0, 0.68, 0.32)
+        light.shadow_soft_size = 0.02
+        A.link(bpy.data.objects.new('lantern', light)).location = at
+
+    def gable(mesh, centre, rot, w, d, h):
+        """A pitched roof on [centre]: two slabs sloping down towards and away from the sea,
+        meeting on a ridge [h] up that runs along the wall ([w] long, [d] deep)."""
+        pitch = math.atan2(h, d / 2)
+        half = math.hypot(h, d / 2)
+        for side in (-1, 1):
+            vs = bmesh.ops.create_cube(mesh.bm, size=1.0)['verts']
+            mtx = (Matrix.Translation(centre + Vector((0, 0, h / 2)))
+                   @ Matrix.Rotation(rot, 4, 'Z')
+                   @ Matrix.Translation(Vector((side * d / 4, 0, 0)))
+                   @ Matrix.Rotation(side * pitch, 4, 'Y'))
+            for v in vs:
+                v.co = mtx @ Vector((v.co.x * (half + 0.02), v.co.y * (w + 0.03), v.co.z * 0.014))
+
+    for k, (land, sea) in enumerate(sorted(harbours)):
         m, n, s = side_geometry(land, sea)
         rot = math.atan2(n.y, n.x)
-        gates.box(m + n * 0.005 + Vector((0, 0, deck_z + 0.13)), (0.02, 0.2, 0.24), rot=rot)
-        # steps from the gate down to the deck are hidden by the deck: a plain landing
-        length = 0.78
-        for i in range(int(length / 0.034)):
-            d = 0.02 + i * 0.034
-            decks.box(m + n * (d + 0.015) + Vector((0, 0, deck_z + rnd.uniform(-0.003, 0.003))),
-                      (0.03, 0.2 + rnd.uniform(-0.01, 0.01), 0.02), rot=rot)
-        end = m + n * (length + 0.05)
-        for i in range(-5, 6):  # the T-head across the jetty's end
-            decks.box(end + s * (i * 0.034) + Vector((0, 0, deck_z)), (0.14, 0.03, 0.02), rot=rot)
-        for d in (0.2, 0.45, length):
-            for side in (-1, 1):
-                posts.cylinder(m + n * d + s * (0.105 * side) + Vector((0, 0, deck_z - 0.12)), 0.016, 0.3, 8)
-        for side in (-1, 1):
-            posts.cylinder(end + s * (0.2 * side) + Vector((0, 0, deck_z - 0.12)), 0.016, 0.3, 8)
-        # boats: a rowing boat on one side, a small sailing boat on the other
-        for side, big in ((-1, False), (1, True)):
-            at = m + n * rnd.uniform(0.42, 0.6) + s * (0.24 * side) + Vector((0, 0, sea_level + 0.01))
-            L, W = (0.36, 0.1) if big else (0.24, 0.075)
+        flip = 1 if k % 2 else -1  # mirror every other harbour, so no two look the same
+
+        def at(dn, ds, z=0.0):
+            return m + n * dn + s * (ds * flip) + Vector((0, 0, z))
+
+        # the gate in the wall and stairs down to the quay
+        gates.box(at(0.006, 0.0, deck_z + 0.16), (0.02, 0.16, 0.2), rot=rot)
+        for i in range(4):
+            cargo.box(at(0.16 + i * 0.03, 0.0, deck_z + 0.08 - i * 0.02), (0.03, 0.14, 0.02), rot=rot)
+        # the quay along the wall's foot
+        q0, q1 = 0.15, 0.38
+        for i in range(30):
+            t = -0.48 + i * 0.033
+            decks.box(at((q0 + q1) / 2, t, deck_z + rnd.uniform(-0.003, 0.003)), (q1 - q0, 0.03, 0.02), rot=rot)
+        for t in (-0.46, -0.23, 0.0, 0.23, 0.46):
+            posts.cylinder(at(q1, t, deck_z - 0.12), 0.016, 0.3, 8)
+        # the pier out to sea, off-centre so the harbour's sign leaves it in view
+        p_s, p_end = 0.22, 0.95
+        for i in range(int((p_end - q1) / 0.033)):
+            decks.box(at(q1 + 0.015 + i * 0.033, p_s, deck_z + rnd.uniform(-0.003, 0.003)), (0.03, 0.15, 0.02), rot=rot)
+        for i in range(-4, 5):
+            decks.box(at(p_end + 0.06, p_s + i * 0.033, deck_z), (0.12, 0.03, 0.02), rot=rot)
+        for d in (0.6, 0.8, p_end + 0.1):
+            for side in (-0.08, 0.08):
+                posts.cylinder(at(d, p_s + side, deck_z - 0.12), 0.015, 0.3, 8)
+        lantern(at(p_end + 0.1, p_s + 0.12, deck_z + 0.14))
+        posts.cylinder(at(p_end + 0.1, p_s + 0.12, deck_z + 0.06), 0.007, 0.13, 6)
+        # a shed with a lit window, barrels and crates by it
+        sh = at(0.27, -0.3, deck_z + 0.085)
+        sheds.box(sh, (0.2, 0.26, 0.15), rot=rot)
+        gable(roofs2, sh + Vector((0, 0, 0.075)), rot, 0.26, 0.22, 0.08)
+        windows.box(at(0.372, -0.3, deck_z + 0.08), (0.006, 0.06, 0.05), rot=rot)
+        lantern(at(0.37, -0.18, deck_z + 0.1), 0.35)
+        for b in range(4):
+            cargo.cylinder(at(0.2 + rnd.uniform(0, 0.12), -0.1 + rnd.uniform(-0.04, 0.06), deck_z + 0.04),
+                           0.026, 0.06, 10)
+        for b in range(3):
+            cargo.box(at(0.22 + rnd.uniform(0, 0.1), 0.06 + rnd.uniform(0, 0.08), deck_z + 0.025),
+                      (0.04, 0.04, 0.04), rot=rot + rnd.uniform(-0.3, 0.3))
+        if k % 3 == 0:  # a timber crane over the water
+            base = at(0.33, 0.42, deck_z)
+            posts.cylinder(base + Vector((0, 0, 0.16)), 0.014, 0.32, 8)
+            boom_mid = at(0.5, 0.42, deck_z + 0.28)
+            posts.box(boom_mid, (0.36, 0.018, 0.018), rot=rot, tilt=0)
+            cargo.box(at(0.66, 0.42, deck_z + 0.12), (0.05, 0.05, 0.04), rot=rot)
+            posts.cylinder(at(0.66, 0.42, deck_z + 0.2), 0.002, 0.16, 4)
+        # boats: a sailing boat along the pier, a rowing boat by the quay
+        for where, big in ((at(0.72, p_s + 0.2 * (1 if k % 2 else -1) * flip, sea_level + 0.01), True),
+                           (at(0.5, -0.1, sea_level + 0.01), False)):
+            L, W = (0.5, 0.14) if big else (0.26, 0.08)
             hull = bmesh.ops.create_icosphere(hulls.bm, subdivisions=3, radius=1.0)['verts']
-            mtx = Matrix.Translation(at) @ Matrix.Rotation(rot, 4, 'Z')  # bow out to sea
+            mtx = Matrix.Translation(where) @ Matrix.Rotation(rot + (0 if big else 1.2), 4, 'Z')
             dead = []
             for v in hull:
                 if v.co.z > 0.35:
                     dead.append(v)
                     continue
-                x, y, z = v.co.x * L / 2, v.co.y * W / 2, v.co.z * 0.07
-                v.co = mtx @ Vector((x, y, z + 0.02))
+                v.co = mtx @ Vector((v.co.x * L / 2, v.co.y * W / 2, v.co.z * 0.075 + 0.02))
             bmesh.ops.delete(hulls.bm, geom=dead, context='VERTS')
             if big:
-                masts.cylinder(at + Vector((0, 0, 0.22)), 0.008, 0.42, 8)
-                sails.box(at + Vector((0, 0, 0.27)) + s * 0.003, (0.16, 0.005, 0.24), rot=rot)
-        light = bpy.data.lights.new('jetty lamp', 'POINT')
-        light.energy = 0.6
-        light.color = (1.0, 0.7, 0.35)
-        lo = A.link(bpy.data.objects.new('jetty lamp', light))
-        lo.location = end + Vector((0, 0, deck_z + 0.12))
-        posts.cylinder(end + s * 0.15 + Vector((0, 0, deck_z + 0.06)), 0.008, 0.12, 8)
-        gates.box(end + s * 0.15 + Vector((0, 0, deck_z + 0.13)), (0.025, 0.025, 0.03))
+                masts.cylinder(where + Vector((0, 0, 0.3)), 0.01, 0.6, 8)
+                sails.box(where + Vector((0, 0, 0.34)) + n * 0.01, (0.24, 0.006, 0.34), rot=rot)
+        # the gatehouse on the wall above the gate
+        gh = m - n * 0.08 + Vector((0, 0, top + 0.07))
+        houses.box(gh, (0.16, 0.24, 0.16), rot=rot)
+        gable(house_roofs, gh + Vector((0, 0, 0.08)), rot, 0.24, 0.18, 0.08)
+        windows.box(m - n * 0.0 + Vector((0, 0, top + 0.08)) + n * 0.002, (0.006, 0.05, 0.05), rot=rot)
+    tile_roof = A.tex_material('tile roof', 'roof_slates_02', 9.0, rough=0.6, bump=0.3, tint=(0.45, 0.17, 0.1), brightness=0.6)
     below.append(gates.object('gates', door))
-    below.append(decks.object('jetties', wood, bevel=0.003))
+    below.append(decks.object('quays', wood, bevel=0.003))
     below.append(posts.object('posts', dark_wood))
+    below.append(sheds.object('sheds', wood))
+    below.append(roofs2.object('shed roofs', tile_roof))
+    below.append(cargo.object('cargo', dark_wood, bevel=0.002))
+    below.append(windows.object('lit windows', lamp))
     hull_obj = hulls.object('boats', dark_wood, smooth=True)
     sol = hull_obj.modifiers.new('solid', 'SOLIDIFY')
     sol.thickness = 0.008
     below.append(hull_obj)
     below.append(masts.object('masts', dark_wood))
     below.append(sails.object('sails', sail))
+    above.append(houses.object('gatehouses', stone, bevel=0.004))
+    above.append(house_roofs.object('gatehouse roofs', tile_roof))
 
     # ---- rocks tumbled at the foot of the wall ---------------------------------------------------
     rocks = Mesh()
@@ -251,7 +312,7 @@ def build(top, sea_level):
         for _ in range(10):
             t = rnd.uniform(-0.5, 0.5)
             p = m + s * t + n * rnd.uniform(0.14, 0.5)
-            if any((p - h).length < 0.55 for h in harbour_mids):
+            if any((p - h).length < 0.75 for h in harbour_mids):
                 continue  # keep the harbour water clear for the boats
             r = rnd.uniform(0.04, 0.13)
             rocks.sphere(p + Vector((0, 0, sea_level + rnd.uniform(-0.05, 0.02))),

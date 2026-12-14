@@ -325,7 +325,8 @@ def foam_map(path, x0, x1, y0, y1, step=0.04):
 
 
 def add_surf(sea):
-    """Mixes white broken water into the sea where the waves meet the rock."""
+    """Makes the sea itself a hole in the picture (the game's scene behind the table is the sea
+    the fortress stands in) except for the white broken water where the waves meet the rock."""
     m = sea.data.materials[0]
     nt = m.node_tree
     out = [x for x in nt.nodes if x.bl_idname == 'ShaderNodeOutputMaterial'][0]
@@ -362,8 +363,12 @@ def add_surf(sea):
     white.inputs['Roughness'].default_value = 0.6
     mix = nt.nodes.new('ShaderNodeMixShader')
     nt.links.new(boost.outputs[0], mix.inputs['Fac'])
-    nt.links.new(bsdf.outputs['BSDF'], mix.inputs[1])
+    hole = nt.nodes.new('ShaderNodeHoldout')
+    nt.links.new(hole.outputs['Holdout'], mix.inputs[1])
     nt.links.new(white.outputs['BSDF'], mix.inputs[2])
+    for link in list(nt.links):
+        if link.to_socket.name == 'Volume':
+            nt.links.remove(link)
     nt.links.new(mix.outputs['Shader'], out.inputs['Surface'])
 
 
@@ -373,13 +378,13 @@ def main():
     sea = ocean()
     below, above, _ = fortress.build(TOP, SEA)
     add_surf(sea)
-    # frame: the island and the water round it, faded out by the game well inside the edges
+    # frame: the island and its surf, on a clear picture laid over the scene's sea
     width_u, top_u, bottom_u = 20.0, 7.0, 6.0
     el = A.ELEVATION
     up = Vector((0, math.sin(el), math.cos(el)))
     A.camera(target=tuple(up * ((top_u - bottom_u) / 2)), width_units=width_u)
     w, h = round(width_u * PPU), round((top_u + bottom_u) * PPU)
-    A.setup_render(w, h, SAMPLES, transparent=False, exposure=0.2)
+    A.setup_render(w, h, SAMPLES, transparent=True, exposure=0.2)
     sc = A.scene()
     sc.cycles.volume_bounces = 1
     ax, ay = A.project((0, 0, 0))
