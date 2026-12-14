@@ -128,6 +128,9 @@ class _TableState extends State<_Table> {
   /// The last disaster already announced, to tell when a new one strikes.
   Announcement? _event;
 
+  /// The coming disaster last warned of, to tell when a new warning is given.
+  Announcement? _warned;
+
   @override
   void initState() {
     super.initState();
@@ -135,6 +138,7 @@ class _TableState extends State<_Table> {
     _seed = g.config.seed;
     _seen = g.history.length;
     _event = g.lastEvent;
+    _warned = g.next;
   }
 
   void _onChange(TableCubit t) {
@@ -255,9 +259,35 @@ class _TableState extends State<_Table> {
       );
     }
     _event = g.lastEvent;
+    // a new warning: told plainly, after anything that just struck
+    if (!identical(g.next, _warned) && g.next != null) {
+      final next = g.next!;
+      call(
+        switch (next.kind) {
+          EventKind.flood => 'FLOOD COMING',
+          EventKind.volcano => 'VOLCANO COMING',
+          EventKind.apocalypse => 'APOCALYPSE COMING',
+        },
+        switch (next.kind) {
+          EventKind.flood => 'Next round the sea rises over the whole coast and the totem\'s tile',
+          EventKind.volcano => 'Next round the crater blows: the marked tiles are hit',
+          EventKind.apocalypse => 'Next round the storm strikes the buildings',
+        },
+        Look.event(next.kind),
+        delay: calls.isEmpty ? 0.3 : 2.6,
+        duration: 3.4,
+        edges: true,
+      );
+    }
+    _warned = g.next;
     final turned = actions.any((a) => a is EndTurn) && g.phase == Phase.play && !g.rolled;
     if (turned && t.myMove && !t.mustPass) {
-      call('YOUR TURN', 'Round ${g.round}', Look.bronze, delay: g.lastEvent != null && calls.isNotEmpty ? 2.4 : 0.15);
+      call(
+        'YOUR TURN',
+        'Round ${g.round}',
+        Look.bronze,
+        delay: calls.isNotEmpty ? 2.4 + (calls.length - 1) * 3.0 : 0.15,
+      );
     }
     if (out.isEmpty && calls.isEmpty) return;
     setState(() {
@@ -560,16 +590,20 @@ class _FlightPainter extends CustomPainter {
       );
     }
     // a soft dark ribbon behind the words
-    final band = Rect.fromCenter(center: centre, width: size.width, height: math.min(170.0, size.height * 0.26));
+    final band = Rect.fromCenter(center: centre, width: size.width, height: math.min(210.0, size.height * 0.32));
     c.drawRect(
       band,
       Paint()
         ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
           colors: [
             Colors.transparent,
-            Colors.black.withValues(alpha: 0.55 * fade),
+            Colors.black.withValues(alpha: 0.78 * fade),
+            Colors.black.withValues(alpha: 0.78 * fade),
             Colors.transparent,
           ],
+          stops: const [0, 0.25, 0.75, 1],
         ).createShader(band),
     );
     // the title punches in, then settles and drifts up as it fades
@@ -583,8 +617,9 @@ class _FlightPainter extends CustomPainter {
           fontWeight: FontWeight.w900,
           fontSize: big,
           letterSpacing: k.title.length <= 2 ? 0 : big * 0.08,
-          color: k.colour.withValues(alpha: fade),
+          color: Color.lerp(k.colour, Colors.white, 0.25)!.withValues(alpha: fade),
           shadows: [
+            Shadow(color: Colors.black.withValues(alpha: fade), blurRadius: 10),
             Shadow(color: k.colour.withValues(alpha: 0.8 * fade), blurRadius: 24),
             Shadow(
               color: Colors.black.withValues(alpha: fade),
@@ -2082,9 +2117,12 @@ class _TradeDialogState extends State<_TradeDialog> {
   Resource? give;
   Resource? get;
 
-  /// Who the offer goes to: one player, a few, or everyone. They are asked in turn, and the
-  /// first to accept takes it.
-  late final Set<int> to = {(widget.me + 1) % widget.t.game.playerCount};
+  /// Who the offer goes to: everyone at first; tap a player to leave them out. They are asked
+  /// in turn, and the first to accept takes it.
+  late final Set<int> to = {
+    for (var i = 0; i < widget.t.game.playerCount; i++)
+      if (i != widget.me) i,
+  };
   Bag offer = Bag();
   Bag ask = Bag();
 

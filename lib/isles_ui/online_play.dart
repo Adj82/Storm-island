@@ -452,7 +452,10 @@ class _RoomScreenState extends State<RoomScreen> {
         room.code,
         won: room.winner == seat,
         players: [for (final s in room.seats) s.name],
-        others: [for (final s in room.seats) if (!s.bot && s.uid.isNotEmpty) s.uid],
+        others: [
+          for (final s in room.seats)
+            if (!s.bot && s.uid.isNotEmpty) s.uid,
+        ],
       ),
     );
   }

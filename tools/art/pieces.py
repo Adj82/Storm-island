@@ -305,35 +305,64 @@ def tunnel(colour_name, angle_deg):
 # ---- Tokens --------------------------------------------------------------------------------------
 
 def totem():
-    """The totem: a dark basalt idol on a cairn, its carved face lit by a cold spirit-light."""
+    """The totem: a carved storm-pole on a stone plinth. Three stacked heads of painted wood with
+    burning spirit eyes, a thunderbird with spread wings on top, rune bands, and a brazier on
+    each side of the plinth."""
     p = P()
     objs = []
-    for i in range(7):
-        a = i / 7 * math.tau
-        r = A.rock('cairn', 0.035, 90 + i, p['rock'], (0.06 * math.cos(a), 0.05 * math.sin(a), 0.01), squash=0.6)
-        objs.append(r)
-    blocks = [(0.085, 0.075, 0.1, 0.02), (0.075, 0.068, 0.11, 0.12), (0.09, 0.075, 0.12, 0.23)]
-    for i, (w, d, h, z) in enumerate(blocks):
-        b = A.box('idol', (w, d, h), (0, 0, z + h / 2), p['basalt'], bevel=0.006)
-        b.rotation_euler.z = (i - 1) * 0.06
-        objs.append(b)
-        # a glowing rune band cut round each block
-        objs.append(A.box('rune', (w + 0.002, 0.004, 0.006), (0, -d / 2 - 0.0005, z + h * 0.25), p['runes']))
-    top = 0.35
-    # the face: a heavy brow, two burning eyes, a slit mouth
-    objs.append(A.box('brow', (0.1, 0.03, 0.018), (0, -0.04, top - 0.03), p['basalt'], bevel=0.004))
+    wood = A.tex_material('totem wood', 'medieval_wood', 9.0, rough=0.6, bump=0.4, brightness=0.9)
+    red = A.flat_material('totem red', (0.42, 0.05, 0.03), rough=0.6)
+    teal = A.flat_material('totem teal', (0.03, 0.28, 0.26), rough=0.6)
+    cream = A.flat_material('totem cream', (0.6, 0.52, 0.38), rough=0.7)
+    stone = A.tex_material('totem stone', 'castle_wall_slates', 6.0, bump=0.4, brightness=0.55, sat=0.3)
+    fire = A.emissive('brazier fire', (1.0, 0.32, 0.04), 5.0)
+    eyes = A.emissive('totem eyes', (0.2, 1.0, 0.8), 6.0)
+    # the plinth: cairn stones round a squat octagonal step
+    for i in range(9):
+        a = i / 9 * math.tau
+        objs.append(A.rock('cairn', 0.03, 90 + i, p['rock'], (0.12 * math.cos(a), 0.1 * math.sin(a), 0.01), squash=0.6))
+    objs.append(A.cylinder('plinth', 0.1, 0.05, (0, 0, 0.025), stone, 8))
+    objs.append(A.cylinder('plinth top', 0.085, 0.025, (0, 0, 0.062), stone, 8))
+    # three carved heads, each a little narrower than the one below
+    z = 0.075
+    heads = [(0.068, 0.15, red), (0.062, 0.14, teal), (0.058, 0.13, red)]
+    for k, (r, h, paint) in enumerate(heads):
+        objs.append(A.cylinder('head', r, h, (0, 0, z + h / 2), wood, 20, radius2=r * 0.92))
+        objs.append(A.cylinder('band', r + 0.004, 0.016, (0, 0, z + 0.012), paint, 20))
+        objs.append(A.box('rune', (r * 1.4, 0.004, 0.006), (0, -r - 0.002, z + 0.03), p['runes']))
+        # the face: a heavy brow, two burning eyes, a beaked nose, a wide mouth
+        fz = z + h * 0.62
+        objs.append(A.box('brow', (r * 1.7, 0.028, 0.02), (0, -r * 0.86, fz + 0.022), paint, bevel=0.004))
+        for x in (-r * 0.42, r * 0.42):
+            objs.append(A.box('eye socket', (0.026, 0.01, 0.018), (x, -r * 0.93, fz), cream, bevel=0.003))
+            objs.append(A.box('eye', (0.014, 0.006, 0.01), (x, -r * 0.98, fz), eyes))
+        nose = A.cone('beak', 0.016, 0.0, 0.05, (0, -r - 0.012, fz - 0.028), paint, 8)
+        nose.rotation_euler = (math.radians(100), 0, 0)
+        objs.append(nose)
+        objs.append(A.box('mouth', (r * 1.1, 0.012, 0.014), (0, -r * 0.95, fz - 0.06), cream, bevel=0.003))
+        z += h
+    # the thunderbird: a head with a hooked beak and wings spread wide
+    objs.append(A.cylinder('bird', 0.05, 0.07, (0, 0, z + 0.035), wood, 16, radius2=0.035))
     for x in (-0.022, 0.022):
-        objs.append(A.box('eye', (0.016, 0.006, 0.01), (x, -0.039, top - 0.055), p['eyes']))
-    objs.append(A.box('mouth', (0.04, 0.006, 0.006), (0, -0.039, top - 0.095), p['runes']))
-    # curling horns of bone
+        objs.append(A.box('bird eye', (0.012, 0.006, 0.01), (x, -0.045, z + 0.05), eyes))
+    beak = A.cone('hooked beak', 0.02, 0.0, 0.07, (0, -0.075, z + 0.03), red, 8)
+    beak.rotation_euler = (math.radians(115), 0, 0)
+    objs.append(beak)
     for sx in (-1, 1):
-        for k in range(5):
-            f = k / 4
-            seg = A.cylinder('horn', 0.012 * (1 - f * 0.7), 0.035, (0, 0, 0), p['bone'], 8)
-            seg.location = (sx * (0.05 + 0.035 * math.sin(f * 2.2)), -0.005, top - 0.01 + 0.06 * math.sin(f * 1.6))
-            seg.rotation_euler = (0, sx * (0.6 + f * 1.4), 0)
-            objs.append(seg)
-    A.point_light((0, -0.09, top - 0.05), 0.04, (0.25, 1.0, 0.75), 0.01)
+        for i, (w, paint) in enumerate(((0.17, teal), (0.13, red), (0.09, cream))):
+            wing = A.box('wing', (w, 0.012, 0.045 - i * 0.008), (sx * (0.05 + w / 2), 0.0, z + 0.01 - i * 0.035), paint,
+                         bevel=0.003)
+            wing.rotation_euler = (0, sx * -0.35, 0)
+            objs.append(wing)
+    # braziers either side: iron bowls of fire on short legs
+    for sx in (-1, 1):
+        at = (sx * 0.17, -0.02, 0.0)
+        objs.append(A.cylinder('brazier leg', 0.008, 0.09, (at[0], at[1], 0.045), p['rock'], 6))
+        objs.append(A.cone('brazier', 0.025, 0.04, 0.03, (at[0], at[1], 0.1), p['rock'], 12))
+        flame = A.cone('flame', 0.03, 0.0, 0.07, (at[0], at[1], 0.145), fire, 10)
+        objs.append(flame)
+        A.point_light((at[0], at[1] - 0.03, 0.17), 0.05, (1.0, 0.5, 0.15), 0.01)
+    A.point_light((0, -0.15, z - 0.1), 0.05, (0.25, 1.0, 0.75), 0.02)
     return objs
 
 
@@ -424,7 +453,7 @@ def render_all(entries, shoot, wanted, ppu):
             tunnel(colour, ang)
             enlarge()
             shoot(name, 'pieces', 1.1, 0.75, 0.45, entries)
-    for name, build, frame in (('totem', totem, (1.4, 1.3, 0.3)), ('ruin', ruin, (1.0, 0.5, 0.3)),
+    for name, build, frame in (('totem', totem, (1.4, 1.25, 0.35)), ('ruin', ruin, (1.0, 0.5, 0.3)),
                                ('plaque', lambda: plaque(False), (0.6, 0.3, 0.26)),
                                ('plaque_hot', lambda: plaque(True), (0.6, 0.3, 0.26))):
         if not wanted(name):

@@ -1457,7 +1457,7 @@ class _ArtBoardPainter extends _BoardPainter {
   void _totemArt(Canvas c, Hex h) {
     final at = l.onHex(h, -0.42, -0.28);
     // a cold spirit-light pooled under the idol: the storm will find this tile
-    final glow = Rect.fromCenter(center: at, width: u * 0.7, height: u * 0.7 * l.squash);
+    final glow = Rect.fromCenter(center: at, width: u * 0.9, height: u * 0.9 * l.squash);
     c.drawOval(
       glow,
       Paint()
@@ -1465,7 +1465,7 @@ class _ArtBoardPainter extends _BoardPainter {
           colors: [const Color(0xFF4DFFD2).withValues(alpha: 0.45), const Color(0xFF4DFFD2).withValues(alpha: 0)],
         ).createShader(glow),
     );
-    if (!_sprite(c, 'totem', at)) _totem(c);
+    if (!_sprite(c, 'totem', at, scale: 1.35)) _totem(c);
   }
 
   @override
@@ -1491,11 +1491,28 @@ class _ArtBoardPainter extends _BoardPainter {
         ..drawPath(
           shape,
           Paint()
-            ..color = colour.withValues(alpha: 0.6)
+            ..color = Color.lerp(colour, Colors.white, 0.3)!
             ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.025,
+            ..strokeWidth = u * 0.045,
         )
         ..restore();
+      if (next.kind == EventKind.flood) {
+        // a wave mark on every tile the sea will take, plain against any art
+        final at = l.onHex(h, -0.42, -0.2);
+        final r = u * 0.15;
+        c
+          ..drawCircle(at + Offset(0, r * 0.15), r * 1.1, Paint()..color = Colors.black.withValues(alpha: 0.55))
+          ..drawCircle(at, r, Paint()..color = const Color(0xFF0B2A3C))
+          ..drawCircle(
+            at,
+            r,
+            Paint()
+              ..color = colour
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.022,
+          );
+        _icon(c, Icons.waves, at, r * 1.3, const Color(0xFF9BE3FF));
+      }
     }
     if (next.crater case final crater?) {
       final at = l.onHex(crater, 0.45, -0.45);

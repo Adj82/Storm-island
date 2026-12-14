@@ -151,6 +151,10 @@ abstract final class Rules {
   static const maxBunkers = 5;
   static const maxStrongholds = 4;
 
+  /// How often a thrown 7 is thrown again (once): a 7 comes about 1 roll in 7.5 instead of 1
+  /// in 6, a little rarer than fair dice.
+  static const sevenRethrowPercent = 25;
+
   /// On a 7, everyone holding more resource cards than this discards half of them (rounded down).
   static const handLimit = 7;
 

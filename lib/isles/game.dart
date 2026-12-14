@@ -757,7 +757,12 @@ class Game {
   }
 
   void _roll() {
-    final d1 = _rng.nextInt(6) + 1, d2 = _rng.nextInt(6) + 1;
+    var d1 = _rng.nextInt(6) + 1, d2 = _rng.nextInt(6) + 1;
+    // a 7 is a little rarer than fair dice make it: some 7s are thrown again, once
+    if (d1 + d2 == 7 && _rng.chance(Rules.sevenRethrowPercent)) {
+      d1 = _rng.nextInt(6) + 1;
+      d2 = _rng.nextInt(6) + 1;
+    }
     dice = (d1, d2);
     rolled = true;
     final sum = d1 + d2;

@@ -1024,4 +1024,3 @@ class _Seal extends StatelessWidget {
     child: Icon(icon, size: 19, color: Look.bronze),
   );
 }
-
