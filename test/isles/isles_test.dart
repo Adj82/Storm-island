@@ -982,58 +982,7 @@ void main() {
     });
   });
 
-  group('Dec 14: fair seats, Feast, food stores, bot levels', () {
-    (Game, int) rolledTurn() {
-      final g = afterSetup(players: 3);
-      final p = g.current;
-      g.apply(Roll(p));
-      discardAll(g);
-      if (g.placingTotem) g.apply(Bot(p).decide(g));
-      return (g, p);
-    }
-
-    test('a Feast: 1 Wheat + 1 Fish, a Bunker sends an Expedition, once a turn', () {
-      final (g, p) = rolledTurn();
-      final hand = g.players[p].hand..subtract(g.players[p].hand.copy());
-      final at = g.buildings.entries.firstWhere((e) => e.value.owner == p && !e.value.stronghold).key;
-      final tile = g.expeditionTiles(at).first;
-      g.tiles[tile]!.effect = null;
-      expect(g.validate(Feast(p, at, tile)), contains('need'));
-      hand.add(Bag({Resource.wheat: 2, Resource.fish: 2}));
-      final r = g.tiles[tile]!.terrain.resource!;
-      final before = hand[r];
-      g.apply(Feast(p, at, tile));
-      expect(hand[r], before + 1 - Rules.feastCost[r]);
-      expect(g.validate(Feast(p, at, tile)), contains('one Feast'));
-      g.buildings[at]!.stronghold = true;
-      g.feasted = false;
-      expect(g.validate(Feast(p, at, tile)), contains('Bunkers'));
-      expect(Action.fromJson(Feast(p, at, tile).toJson()).toJson(), Feast(p, at, tile).toJson());
-    });
-
-    test('food stores: only once an Apocalypse is announced; the building stands through it', () {
-      final g = afterSetup(players: 3);
-      playToRound(g, 4);
-      final p = g.current;
-      g.apply(Roll(p));
-      discardAll(g);
-      if (g.placingTotem) g.apply(Bot(p).decide(g));
-      final hand = g.players[p].hand..add(Bag({Resource.wheat: 4, Resource.fish: 4}));
-      final other = g.buildings.entries.firstWhere((e) => e.value.owner == p && !e.value.home).key;
-      final home = g.buildings.entries.firstWhere((e) => e.value.owner == p && e.value.home).key;
-      g.next = const Announcement(EventKind.flood, 5);
-      expect(g.validate(StoreFood(p, other)), contains('announced'));
-      g.next = const Announcement(EventKind.apocalypse, 5);
-      expect(g.validate(StoreFood(p, home)), contains('Home'));
-      g.apply(StoreFood(p, other));
-      expect(g.validate(StoreFood(p, other)), contains('already'));
-      expect(Action.fromJson(StoreFood(p, other).toJson()).toJson(), StoreFood(p, other).toJson());
-      g.apply(EndTurn(p));
-      playToRound(g, 5);
-      expect(g.buildings[other]?.owner, p, reason: 'sheltered by the food stores');
-      expect(hand.total, greaterThanOrEqualTo(0));
-    });
-
+  group('Dec 14: fair seats, bot levels', () {
     test('equal turns: the round is played out, and a tie goes to whoever got there first', () {
       final g = afterSetup(players: 3);
       final p = g.current; // seat 0

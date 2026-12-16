@@ -17,7 +17,7 @@ import 'tutorial.dart';
 enum Seat { human, bot, remote }
 
 /// What a tap on the board does.
-enum Tool { none, tunnel, bunker, stronghold, expedition, ward, feast, stores }
+enum Tool { none, tunnel, bunker, stronghold, expedition, ward }
 
 class TableState {
   const TableState({required this.version, this.tool = Tool.none, this.message});
