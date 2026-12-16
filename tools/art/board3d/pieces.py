@@ -26,6 +26,8 @@ def mats():
         'stone': C.material('piece_stone', 'mossy_stone_wall', rough=0.5, normal=1.0),
         'blocks': C.material('piece_blocks', 'medieval_blocks_02', rough=0.5, normal=0.9),
         'slate': C.material('shingles', 'roof_slates_02', rough=0.35, normal=0.9),
+        # building roofs in the owner's colour: the slates lifted and greyed, tinted per player in three.js
+        'roof': C.material('owner_roof', 'roof_slates_02', rough=0.4, normal=0.9, gain=0.5, grey=True),
         'timber': C.material('piece_timber', 'medieval_wood', rough=0.45, normal=0.8),
         'planks': C.material('planks', 'old_planks_02', rough=0.45, normal=0.8),
         'turf': C.material('piece_turf', 'aerial_grass_rock', rough=0.7, normal=0.6),
@@ -40,6 +42,9 @@ def mats():
         'puddle': C.material('puddle', colour=(0.03, 0.036, 0.042), rough=0.02, vcol=False),
         'rope': C.material('rope', colour=(0.30, 0.24, 0.16), rough=0.8, vcol=False),
         'gilt': C.material('gilt', colour=(0.75, 0.52, 0.16), rough=0.3, metallic=0.9, vcol=False),
+        # the Home Inn's mark: a gilded ridge and finials, faintly lit so it reads at night from above
+        'home_gilt': C.material('home_gilt', colour=(0.95, 0.68, 0.22), rough=0.3, metallic=0.6, vcol=False,
+                                emission=(1.0, 0.7, 0.28), strength=0.9),
         'copper': C.material('verdigris', colour=(0.16, 0.36, 0.30), rough=0.4, metallic=0.5, vcol=False),
         'driftwood': C.material('driftwood', 'medieval_wood', rough=0.6, normal=1.0, gain=0.62, grey=True),
         'wetrock': C.material('wet_rock', 'dark_rock', rough=0.18, normal=0.8),
@@ -243,8 +248,8 @@ def passage(m, coll, name='passage'):
             x = -L2 + 0.035 + (PASS_L - 0.07) * i / TN
             # how far down the shoulder the grass reaches here (0 = none: bare stone)
             reach = 0.5 + 0.9 * C.fbm(x * 9, side * 3.0, 1.0, 3, 0.7)
-            edge = 0.06 + max(0.0, min(reach, 1.0)) * 0.24
-            ts = [0.5 + side * (0.05 + (edge - 0.05) * k / 3) for k in range(4)]
+            edge = 0.19 + max(0.0, min(reach, 1.0)) * 0.17
+            ts = [0.5 + side * (0.17 + (edge - 0.17) * k / 3) for k in range(4)]
             row = []
             for k, t in enumerate(ts):
                 lump = 0.0014 + 0.0016 * (0.5 + 0.5 * noise.noise(Vector((x * 60, t * 40, side))))
@@ -253,25 +258,37 @@ def passage(m, coll, name='passage'):
                 row.append(bm.verts.new(vault_point(t, a + lump, b + lump, x)))
             rows.append((row, edge))
         for i in range(TN):
-            if rows[i][1] < 0.085 and rows[i + 1][1] < 0.085:
+            if rows[i][1] < 0.2 and rows[i + 1][1] < 0.2:
                 continue                                # a bare stretch
             for k in range(3):
                 q = (rows[i][0][k], rows[i + 1][0][k], rows[i + 1][0][k + 1], rows[i][0][k + 1])
                 f = bm.faces.new(q if side < 0 else tuple(reversed(q)))
                 f.material_index = P.mi('turf')
 
-    # the ridge in the owner's colour: a row of glazed ridge tiles, each a shallow inverted V
+    # the owner's colour: a wide band of glazed tiles over the top of the vault, two courses each side
+    # laid along its curve (readable from straight above, where the turf no longer covers it)
     n = 22
     step = (PASS_L - 0.016) / n
-    half, slope = 0.0125, math.radians(28)
+    courses = (0.0, 0.0125, 0.025)
+
+    def arch_z(y):
+        return WALL + b * math.sqrt(max(0.0, 1 - (y / a) ** 2))
+
     for i in range(n):
         x = -L2 + 0.008 + step * (i + 0.5)
-        wob = 0.05 * noise.noise(Vector((x * 20, 1.7, 0)))
+        wob = 0.04 * noise.noise(Vector((x * 20, 1.7, 0)))
         for sy in (-1, 1):
-            lift = 0.0006 * noise.noise(Vector((x * 31, 0.4, 0)))
-            P.box('player', (step - 0.0011, half / math.cos(slope), 0.0034),
-                  (x, sy * half / 2, PASS_H + 0.0028 - half / 2 * math.tan(slope) + lift),
-                  Matrix.Rotation(wob, 4, 'Z') @ Matrix.Rotation(-sy * slope, 4, 'X'))
+            for c in range(len(courses) - 1):
+                y0, y1 = courses[c], courses[c + 1] + 0.0012
+                p0, p1 = Vector((sy * y0, arch_z(y0))), Vector((sy * y1, arch_z(y1)))
+                d = p1 - p0
+                nrm = Vector((-d.y, d.x)).normalized()
+                if nrm.y < 0:
+                    nrm = -nrm
+                lift = 0.0005 * noise.noise(Vector((x * 31, c + 0.4, sy)))
+                mid = (p0 + p1) / 2 + nrm * (0.0019 + lift)
+                P.box('player', (step - 0.0011, d.length, 0.0032), (x, mid.x, mid.y),
+                      Matrix.Rotation(wob, 4, 'Z') @ Matrix.Rotation(math.atan2(d.y, d.x), 4, 'X'))
     # two small vents on the shoulders, glowing faintly when the lamp passes beneath
     for x, sy in ((-0.09, 1), (0.12, -1)):
         p = vault_point(0.5 + sy * 0.24, a, b, x)
@@ -385,10 +402,12 @@ class Frame:
         return faces
 
 
-def gable_roof(F, length, depth, z0, pitch, over_e=0.012, over_g=0.010, at=(0, 0), rot=0.0, thick=0.008):
+def gable_roof(F, length, depth, z0, pitch, over_e=0.012, over_g=0.010, at=(0, 0), rot=0.0, thick=0.008,
+               home=False):
     """A steep slate roof, ridge along local x, on walls [length] x [depth] whose tops are at z0:
     timber gable triangles, and in the owner's colour the ridge cap, barge boards and eaves trim.
-    Returns the ridge height."""
+    [home]: the Home Inn's mark instead of the ridge cap: a broad gilded ridge with a finial at
+    each end. Returns the ridge height."""
     G = Frame(F.P, (0, 0), 0.0)
     G.T = F.T @ F.R @ Matrix.Translation((at[0], at[1], 0))
     G.R = F.R @ Matrix.Rotation(rot, 4, 'Z')
@@ -400,13 +419,19 @@ def gable_roof(F, length, depth, z0, pitch, over_e=0.012, over_g=0.010, at=(0, 0
     slope = run / math.cos(pitch)
     for sgn in (-1, 1):
         rx = Matrix.Rotation(-sgn * pitch, 4, 'X')
-        G.box('slate', (length + 2 * over_g, slope, thick), (0, sgn * run / 2, ridge - run * tn / 2 + thick * 0.6), rx)
+        G.box('roof', (length + 2 * over_g, slope, thick), (0, sgn * run / 2, ridge - run * tn / 2 + thick * 0.6), rx)
         for gx in (-1, 1):                                                   # barge boards
             G.box('player', (0.0042, slope + 0.002, 0.011),
                   (gx * (length / 2 + over_g + 0.001), sgn * run / 2, ridge - run * tn / 2 + 0.0015), rx)
         G.box('player', (length + 2 * over_g + 0.006, 0.0042, 0.0095),       # eaves trim
               (0, sgn * (run + 0.001), z0 - over_e * tn + 0.0015))
-    G.box('player', (length + 2 * over_g + 0.008, 0.016, 0.0085), (0, 0, ridge + thick * 0.9))   # ridge cap
+    if home:
+        G.box('home_gilt', (length + 2 * over_g + 0.008, 0.026, 0.011), (0, 0, ridge + thick * 1.0))
+        for gx in (-1, 1):
+            G.box('home_gilt', (0.016, 0.016, 0.022), (gx * (length / 2 + over_g - 0.004), 0, ridge + 0.017),
+                  Matrix.Rotation(math.pi / 4, 4, 'Z'))
+    else:
+        G.box('player', (length + 2 * over_g + 0.008, 0.016, 0.0085), (0, 0, ridge + thick * 0.9))   # ridge cap
     for gx in (-1, 1):                                                       # gable triangles
         pts = [(-depth / 2, z0), (depth / 2, z0), (0, ridge)]
         H = Frame(F.P)
@@ -462,6 +487,8 @@ def building_col(key, co, nrm, f):
         return C.lerp((0.42, 0.41, 0.40), (0.62, 0.60, 0.57), 0.5 + 0.5 * noise.noise(co * 60))
     if key == 'slate':
         return C.lerp((0.36, 0.38, 0.42), (0.58, 0.60, 0.64), 0.5 + 0.5 * noise.noise(co * 45))
+    if key == 'roof':
+        return C.lerp((0.74, 0.74, 0.74), (1.0, 1.0, 1.0), 0.5 + 0.5 * noise.noise(co * 45))
     if key == 'timber':
         return C.lerp((0.16, 0.13, 0.11), (0.26, 0.21, 0.17), 0.5 + 0.5 * noise.noise(co * 50))
     if key == 'planks':
@@ -489,7 +516,7 @@ def inn(m, coll, name='inn', home=False):
     z2 = H1 + 0.004
     P.box('timber', (W2, D2, H2), (0, 0, z2 + H2 / 2))
     timber_frame(F, W2, D2, z2, z2 + H2)
-    ridge = gable_roof(F, W2, D2, z2 + H2, math.radians(52))
+    ridge = gable_roof(F, W2, D2, z2 + H2, math.radians(52), home=home)
     # chimney through the back slope
     cx, cy = W2 / 2 - 0.03, D2 / 4
     P.box('stone', (0.028, 0.028, ridge + 0.03 - 0.10), (cx, cy, 0.10 + (ridge + 0.03 - 0.10) / 2))

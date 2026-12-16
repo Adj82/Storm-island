@@ -3,7 +3,8 @@
 // Modelled in Blender (pieces.py, exported by export_pieces.py to ../out/board3d/pieces.glb).
 //
 // Every piece type is drawn as one InstancedMesh per material, the owner's colour per instance
-// on the 'player' material (roof ridges and edges, banners, rim stones). Life, all cheap:
+// on the 'player' material (roof ridges and edges, banners, rim stones, the Passages' tiled band) and
+// on 'owner_roof' (the Inns' and Guildhalls' whole slate roofs). Life, all cheap:
 // chimney smoke bent by the shared wind, windows and lanterns flickering (each building on its
 // own beat), now and then a lamp carried through a Passage (its glow moves from one doorway, past
 // the vents, to the other), the Guildhall's weathervane turning into the gusts and its banners
@@ -21,13 +22,16 @@ const OWNER_DIM = 0.72;
 // How much bigger than modelled each piece is drawn ([x along, y up, z across] for the Passage,
 // whose length is fixed by the edge). Modelled at true size beside the tiles' cottages, the
 // buildings read as dolls' houses next to the workers (drawn at twice true size) and the tiles' sheds.
-export const PIECE_SCALE = { passage: [1, 1.25, 1.25], junction: 1.3, inn: 1.5, home_inn: 1.5, guildhall: 1.5, totem: 1.5 };
+// Buildings at 2x (the user's choice, Dec 16: the 1.5x first try was still hard to find from the top view).
+export const PIECE_SCALE = { passage: [1, 1.25, 1.25], junction: 1.3, inn: 2, home_inn: 2, guildhall: 2, totem: 1.5 };
+// How bright the owner's colour is on a whole slate roof (the slate texture darkens it).
+const ROOF_GAIN = 1.4;
 // Piece windows are small: their halos are smaller and softer than the tiles' cottage windows.
 const HALO = { size: 0.6, gain: 0.8 };
 
 const baseName = (n) => n.replace(/_\d+$/, '');
 // Only the big parts throw shadows (the small iron, rope, gilt and bone bits would cost a draw each for a pixel).
-const CASTS = new Set(['piece_stone', 'piece_blocks', 'shingles', 'piece_timber', 'planks', 'piece_turf', 'player', 'driftwood', 'wet_rock', 'sailcloth']);
+const CASTS = new Set(['piece_stone', 'piece_blocks', 'shingles', 'owner_roof', 'piece_timber', 'planks', 'piece_turf', 'player', 'driftwood', 'wet_rock', 'sailcloth']);
 const uT = { value: 0 };
 
 // ---- shader patches ------------------------------------------------------------------------------
@@ -94,6 +98,58 @@ function hangPatch(mat, box, amp) {
   mat.customProgramCacheKey = () => 'piece-hang';
 }
 
+// The start of a turn: the player's own pieces glow in their colour for a moment, so they find
+// their network at once. Every owner-coloured part knows its owner (aOwner, per instance); uTurn =
+// (whose turn, how strong now). Chained onto whatever patch the material already has.
+const uTurn = { value: new THREE.Vector2(-1, 0) };
+const TURN_GLOW = 0.35, TURN_SECS = 1.8;
+function ownerPatch(mat) {
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey.bind(mat);
+  const key = prevKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r);
+    sh.uniforms.uTurn = uTurn;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aOwner;\nuniform vec2 uTurn;\nvarying float vTurn;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTurn = abs(aOwner - uTurn.x) < 0.5 ? uTurn.y : 0.0;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTurn;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ vec3 c = diffuseColor.rgb; totalEmissiveRadiance += c / max(max(c.r, c.g), max(c.b, 1e-3)) * vTurn; }');
+  };
+  mat.customProgramCacheKey = () => key + '-owner';
+}
+
+// ...and a soft pool of light in the player's colour on the ground round each of their pieces
+// (the tone mapping turns a bright owner colour on the piece itself pale; light on the dark
+// ground stays the colour). One flat additive quad per piece, an ellipse along each Passage.
+const AURA = { inn: 0.36, home_inn: 0.36, guildhall: 0.42, junction: 0.5 };
+function auraMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTurn },
+    // over the grass and props round the corner, not into them: light, not paint
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */`
+      attribute float aOwner;
+      uniform vec2 uTurn;
+      varying vec2 vUv;
+      varying vec3 vCol;
+      void main() {
+        vUv = uv;
+        vCol = instanceColor * (abs(aOwner - uTurn.x) < 0.5 ? uTurn.y : 0.0);
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec2 vUv;
+      varying vec3 vCol;
+      void main() {
+        float d = length((vUv - 0.5) * 2.0);
+        float a = pow(clamp(1.0 - d, 0.0, 1.0), 1.6);
+        gl_FragColor = vec4(vCol * a, 1.0);         // display colour, added as is (like the halos)
+      }`,
+  });
+}
+const AURA_GAIN = 0.9 / TURN_GLOW;
+
 // ---- the kit: every piece type's parts, from pieces.glb -----------------------------------------
 export async function loadPieceKit(loader, url) {
   const gltf = await loader.loadAsync(url);
@@ -113,7 +169,9 @@ export async function loadPieceKit(loader, url) {
       const name = o.material.name;
       const mat = o.material.clone();
       const cast = CASTS.has(name);
-      if (name === 'player') mat.color.set(0xffffff);              // the owner's colour comes per instance
+      const owner = name === 'player' || name === 'owner_roof';  // the owner's colour comes per instance
+      if (name === 'player') mat.color.set(0xffffff);
+      if (name === 'owner_roof') mat.color.setScalar(ROOF_GAIN);  // whole roofs: slates tinted, a little lifted
       if (name === 'lantern_glow') mat.emissiveIntensity = 3.0;
       if (name === 'window_glow') mat.emissiveIntensity = 2.0;
       if (name === 'totem_glow') { mat.emissiveIntensity = 2.2; kit.totemMats.push(mat); }
@@ -127,7 +185,8 @@ export async function loadPieceKit(loader, url) {
         hangPatch(mat, hangBox.get(mover), kind === 'totem' ? 0.012 : 0.008);
       }
       else if (GLOWS[name]) glowPatch(mat, name);
-      parts.push({ geo: o.geometry, mat, rel: inv.clone().multiply(o.matrixWorld), move, owner: name === 'player', cast });
+      if (owner) ownerPatch(mat);
+      parts.push({ geo: o.geometry, mat, rel: inv.clone().multiply(o.matrixWorld), move, owner, cast });
     });
     kit.kinds[kind] = { parts, smoke };
     kit.halos['piece:' + kind] = haloSources(root);
@@ -141,7 +200,8 @@ export function makePieces(scene, kit, playerHexes) {
   const group = new THREE.Group();
   group.name = 'pieces';
   scene.add(group);
-  let meshes = [], vanes = [], smoke = null, chimneys = [], list = [], anchors = [], flashAt = -10;
+  let meshes = [], vanes = [], smoke = null, chimneys = [], list = [], anchors = [], flashAt = -10, turnAt = -10, aura = null;
+  const auraGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), auraMat = auraMaterial();
   const owner = playerHexes.map((h) => new THREE.Color(h).multiplyScalar(OWNER_DIM));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
   const rotY = new THREE.Matrix4();
@@ -150,6 +210,7 @@ export function makePieces(scene, kit, playerHexes) {
   function clear() {
     for (const m of meshes) { group.remove(m); m.dispose(); }
     if (smoke) { group.remove(smoke.pts); smoke.pts.geometry.dispose(); smoke.pts.material.dispose(); smoke = null; }
+    if (aura) { group.remove(aura); aura.geometry.dispose(); aura.dispose(); aura = null; }
     meshes = []; vanes = []; chimneys = []; anchors = [];
   }
 
@@ -179,6 +240,8 @@ export function makePieces(scene, kit, playerHexes) {
             im.setMatrixAt(i, m4.multiplyMatrices(list[li].matrix, part.rel));
             if (part.owner) im.setColorAt(i, owner[list[li].player] || owner[0]);
           });
+          if (part.owner) im.geometry.setAttribute('aOwner',
+            new THREE.InstancedBufferAttribute(Float32Array.from(idx, (li) => list[li].player), 1));
           im.castShadow = part.cast;
           im.receiveShadow = true;
           im.userData.items = idx;
@@ -188,6 +251,24 @@ export function makePieces(scene, kit, playerHexes) {
           meshes.push(im);
         }
         for (const s of k.smoke) for (const li of idx) chimneys.push({ top: s.clone().applyMatrix4(list[li].matrix), p: rnd(li, 3) * 40 });
+      }
+      // the turn glow's light pools, one per owned piece
+      const owned = list.map((it, i) => i).filter((i) => list[i].player != null && list[i].kind !== 'totem');
+      if (owned.length) {
+        aura = new THREE.InstancedMesh(auraGeo, auraMat, owned.length);
+        const sc = new THREE.Matrix4(), lift = new THREE.Matrix4().makeTranslation(0, 0.006, 0);
+        owned.forEach((li, i) => {
+          const it = list[li];
+          if (it.kind === 'passage') sc.makeScale(0.78, 1, 0.24);
+          else sc.makeScale(AURA[it.kind] ?? 0.36, 1, AURA[it.kind] ?? 0.36);
+          aura.setMatrixAt(i, m4.multiplyMatrices(lift, it.matrix).multiply(sc));
+          aura.setColorAt(i, new THREE.Color(playerHexes[it.player] ?? playerHexes[0]).convertLinearToSRGB().multiplyScalar(AURA_GAIN));
+        });
+        aura.geometry = auraGeo.clone();
+        aura.geometry.setAttribute('aOwner', new THREE.InstancedBufferAttribute(Float32Array.from(owned, (li) => list[li].player), 1));
+        aura.frustumCulled = false;
+        aura.renderOrder = 2;
+        group.add(aura);
       }
       if (chimneys.length) {                                    // all the chimneys' smoke in one draw
         smoke = sprites(SMOKE_N * chimneys.length, { color: [0.075, 0.08, 0.095], soft: 1.0 });
@@ -200,6 +281,8 @@ export function makePieces(scene, kit, playerHexes) {
     haloSources: kit.halos,
     totemGlow: 2.2,
     flashTotem() { flashAt = uT.value; },
+    // a new turn: [player]'s pieces glow in their colour for a moment
+    turnGlow(player) { turnAt = uT.value; uTurn.value.x = player; },
     // which piece a ray hits: its index in the list, or -1
     pick(raycaster) {
       const hit = raycaster.intersectObjects(meshes, false)[0];
@@ -211,6 +294,9 @@ export function makePieces(scene, kit, playerHexes) {
       const flash = Math.max(0, 1 - (t - flashAt) / 0.9);
       api.totemGlow = 2.2 * (0.72 + 0.28 * Math.sin(t * 1.15)) + 9 * flash * flash;
       for (const m of kit.totemMats) m.emissiveIntensity = api.totemGlow;
+      // the turn glow: one soft swell
+      const tt = (t - turnAt) / TURN_SECS;
+      uTurn.value.y = tt >= 0 && tt < 1 ? TURN_GLOW * Math.pow(Math.sin(Math.PI * tt), 2) : 0;
       // the weathervanes point into the wind, swinging about as the gusts come and go
       const d = wind.dir.value;
       for (const { im, idx, part } of vanes) {

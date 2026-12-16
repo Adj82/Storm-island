@@ -1,7 +1,7 @@
 # Pieces plan: Passage, Inn, Guildhall, Totem
 
-Status: designed and approved (Dec 16); all built Dec 16 (see "As built" at the end), waiting
-for the user's review. Concept images: `design_refs/pieces/` (passage, inn,
+Status: designed and approved (Dec 16); all built Dec 16 (see "As built" at the end); reviewed
+by the user Dec 16 (looks and life approved; owner colour made stronger, see "After review"). Concept images: `design_refs/pieces/` (passage, inn,
 guildhall, totem). Names are locked: Passage (was Tunnel), Inn (Bunker), Guildhall (Stronghold),
 Home Inn (first Inn), Great Passage (award), Masons (card); Totem keeps its name.
 
@@ -100,3 +100,27 @@ Home Inn (first Inn), Great Passage (award), Masons (card); Totem keeps its name
   `?b=0r,3bG,5gH` / `?p=1r,2b` / `?t=1` (one tile), `?pscale=` / `?wscale=` (sizes),
   `?workers=0`, `?pshadow=0` (cost checks).
 - Not done yet: the bell swinging on an Expedition (game hookup), rain streaming down the Totem.
+
+## After review (Dec 16)
+
+The user found the owner hard to read from the top view. Changes:
+- **Whole roofs in the owner's colour** on the Inn, Home Inn and Guildhall: a new material
+  `owner_roof` (the slate texture lifted and greyed in Blender, tinted per player in three.js,
+  `ROOF_GAIN` 1.4 so Cream reads pale and Gold golden). Ridge caps, barge boards and eaves stay
+  solid owner colour. The Guildhall's bell-tower roof stays dark slate with owner-coloured hips,
+  so from above it shows as a dark square with a coloured cross beside an L of coloured roofs:
+  an Inn is a plain coloured rectangle.
+- **Passages:** the thin ridge became a wide band of glazed tiles in the owner's colour, two
+  courses each side following the vault (about half its width); the turf keeps clear of it.
+- **Buildings drawn at 2x** (`PIECE_SCALE` inn/home_inn/guildhall 2; shaft heads 1.3, Passages
+  [1, 1.25, 1.25] and the Totem 1.5 unchanged). Trade-off: they now crowd some tile landmarks
+  (an Inn beside a windmill, for example).
+- **Turn glow** (user's pick): at the start of a turn the player's pieces light up for 1.8 s, one
+  soft swell. Their owner-coloured parts brighten a little (`ownerPatch`, a per-instance `aOwner`
+  attribute and one shared uniform), and a pool of light in their colour spreads on the ground
+  round each piece, an ellipse along each Passage (one additive instanced quad per piece, drawn
+  over the ground; on the piece itself the tone mapping would turn a bright colour pale). The
+  viewer's "Next turn" button now moves to the next player, snaps to the top view and plays it.
+- **Home Inn mark** (user's pick): a broad gilded ridge with a finial at each gable instead of the
+  owner-coloured ridge cap (`home_gilt`, faintly lit), so the Home Inn shows from straight above;
+  the pennant stays.

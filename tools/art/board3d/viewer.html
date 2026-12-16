@@ -46,8 +46,8 @@
   <b>Two-finger swipe</b> rotate &amp; tilt &nbsp;·&nbsp; <b>Pinch</b> zoom<br>
   <b>Shift + two-finger swipe</b> move the board <span style="opacity:.7">(phone: three fingers)</span><br>
   <b>Mouse:</b> middle-drag rotate, Shift + middle-drag move, wheel zoom<br>
-  <b>Double-click / double-tap</b> back to the top view<br>
-  <b>Numbers</b> show while you use the board; leave the cursor off the island for 3 s and they fade (key <b>N</b>: auto / always / off)<br>
+  <b>Double-click / double-tap</b> back to the top view; <b>Next turn</b>: the next player, whose pieces glow for a moment (the camera stays put)<br>
+  <b>Numbers</b> follow your fingers: one finger (moving the cursor, a tap) shows them, and they stay while the cursor rests on the island; two fingers (swipe, pinch, wheel, middle-drag) fade them out in 1.5 s, and they stay hidden until one finger moves again. Always shown while building (key <b>N</b>: auto / always / off)<br>
   <b>Build on:</b> click a ring at a corner for an Inn (your first is your Home Inn), click an Inn to make it a Guildhall, click again to take it away; click a dash on an edge for a Passage; click inside a tile to move the Totem. Workers appear on the tiles round every Inn<br>
   <b>Quality</b> (full island): Auto keeps it at 30 fps or better; click to pick High / Balanced / Low. One tile always shows everything<br>
   <b>Colours</b> (key <b>C</b>): Low is the original night, Moderate lifts it a little, High is the brightest; your choice is remembered
@@ -199,7 +199,9 @@ sea.position.y = -0.30;
 sea.receiveShadow = true;
 scene.add(sea);
 
-// Rain.
+// Rain: off since Dec 16 (the user: a cleaner view of the board; the ripples on the water stay).
+// ?rain=1 brings the falling streaks back, for comparisons.
+const RAIN = params.get('rain') === '1';
 const DROPS = 2500, rainBox = 14;
 const rainPos = new Float32Array(DROPS * 6);
 for (let i = 0; i < DROPS; i++) {
@@ -209,7 +211,7 @@ for (let i = 0; i < DROPS; i++) {
 const rainGeo = new THREE.BufferGeometry();
 rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
 const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0x8fa3c0, transparent: true, opacity: 0.35 }));
-scene.add(rain);
+if (RAIN) scene.add(rain);
 
 // ---- the tile(s) ----------------------------------------------------------------------------
 // One tile: the ?tile= type. The full island: a mixed island laid out by the game's rules
@@ -385,21 +387,27 @@ qBtn.onclick = () => {
 };
 document.getElementById('shuffle').onclick = () => { islandSeed = (islandSeed * 48271 + 11) % 2147483647; buildings.clear(); passages.clear(); totem = null; layout(); };
 
-// ---- the numbers: a reading layer that fades when the board is left alone ------------------
-// Shown while the cursor is over the island, and for 3 s after any input anywhere; hidden once
-// the cursor is off the island and nothing has been touched for 3 s. Always shown while placing
-// pieces. N / the button cycles auto -> always -> off.
+// ---- the numbers: one finger plays, two fingers look -----------------------------------------
+// One-finger input (moving the cursor, a tap or drag with one finger) means playing: the numbers
+// show, and stay while the cursor rests on the island (or 1.5 s after it leaves). Two-finger input
+// (touchpad swipe or pinch, mouse wheel, middle-drag, two or three fingers on a touch screen) means
+// looking: they fade out over 1.5 s and stay hidden until one finger moves again; a resting cursor
+// does not bring them back. A new turn counts as playing. Always shown while building.
+// N / the button cycles auto -> always -> off.
 const numbers = makeNumbers(scene);
 let numMode = params.get('numbers') || 'auto', outMixed = params.get('out') === 'mixed', numFade = 1;
-let lastInput = performance.now(), cursor = null;
+let playing = true, lastPlay = performance.now(), lastLook = -1e9, cursor = null;
+const NUM_FADE_OUT = 1.5, NUM_LINGER = 1500;                    // seconds to fade; ms after the cursor leaves
+function play() { playing = true; lastPlay = performance.now(); }
+function look() { playing = false; lastLook = performance.now(); }
 const numsBtn = document.getElementById('nums'), outBtn = document.getElementById('outp');
 const showNumMode = () => { numsBtn.textContent = 'Numbers: ' + numMode; };
 showNumMode();
-function cycleNumMode() { numMode = { auto: 'always', always: 'off', off: 'auto' }[numMode]; showNumMode(); lastInput = performance.now(); }
+function cycleNumMode() { numMode = { auto: 'always', always: 'off', off: 'auto' }[numMode]; showNumMode(); play(); }
 numsBtn.onclick = cycleNumMode;
 outBtn.textContent = 'Output: ' + (outMixed ? 'mixed' : 'normal');
 outBtn.onclick = () => { outMixed = !outMixed; outBtn.textContent = 'Output: ' + (outMixed ? 'mixed' : 'normal'); if (copies.length) placeNumbers(); };
-addEventListener('keydown', (e) => { lastInput = performance.now(); if (e.key === 'n' || e.key === 'N') cycleNumMode(); if (e.key === 'c' || e.key === 'C') cycleScheme(); });
+addEventListener('keydown', (e) => { if (e.key === 'n' || e.key === 'N') cycleNumMode(); if (e.key === 'c' || e.key === 'C') cycleScheme(); });
 function placeNumbers() {
   const list = [];
   let i = 0;
@@ -674,12 +682,12 @@ document.getElementById('mode').onclick = () => { full = !full; totem = null; la
 // Touchpad: two-finger swipe rotates/tilts, pinch zooms, Shift + swipe moves the board.
 // Touch screen: two fingers rotate/tilt and pinch, three fingers move. One finger stays free for play.
 // Mouse: middle-button drag rotates/tilts, Shift + middle-drag moves, wheel zooms.
-// Opens straight down; double-click / double-tap or a new turn goes back there.
+// Opens straight down; double-click / double-tap goes back there (a new turn leaves the camera alone).
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200);
 // Shade where things meet + lantern halos (post.js). ?post=0 draws the plain scene, for comparisons.
 const post = params.get('post') === '0' ? null : makePost(renderer, scene, camera, params);
 if (post) { post.setSize(innerWidth, innerHeight); post.setLevel('Full'); renderer.info.autoReset = false; }
-if (params.has('debug')) Object.assign(window, { __post: post, __renderer: renderer, __scene: scene, __shown: () => shown, __camera: camera });
+if (params.has('debug')) Object.assign(window, { __post: post, __renderer: renderer, __scene: scene, __shown: () => shown, __camera: camera, __nums: () => ({ fade: numFade, playing }) });
 // The glow round every flame and lit window (halos.js). ?halos=0 leaves them out.
 const halos = params.get('halos') === '0' ? null : makeHalos(scene);
 // The living storm sky (sky.js): cloud shadows drifting over the moonlight, the moon breaking
@@ -701,7 +709,15 @@ const clamp = THREE.MathUtils.clamp;
 function home() {
   view.tAz = Math.round(view.az / 360) * 360; view.tEl = MAX_EL; view.tDist = view.homeDist; view.tAt.set(0, 0, 0);
 }
-document.getElementById('turn').onclick = home;
+// a new turn: the next player, whose pieces glow for a moment, and the numbers come up. The camera
+// stays where it is, so the screen does not jump.
+document.getElementById('turn').onclick = () => {
+  player = (player + 1) % PLAYERS.length;
+  whoBtn.textContent = 'Player: ' + PLAYERS[player].name;
+  markFree();
+  play();
+  if (pcs) pcs.turnGlow(player);
+};
 
 function orbit(dx, dy) {               // dx, dy in screen pixels: right turns the board right, up tilts lower
   view.tAz -= dx * 0.3;
@@ -742,15 +758,36 @@ function spread() {
   const ps = [...pointers.values()];
   return ps.length < 2 ? 1 : Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
 }
-renderer.domElement.addEventListener('pointermove', (e) => { cursor = { x: e.clientX, y: e.clientY }; lastInput = performance.now(); });
-renderer.domElement.addEventListener('pointerleave', () => { cursor = null; });
-renderer.domElement.addEventListener('wheel', () => { lastInput = performance.now(); }, { passive: true });
+// Which kind of input is this: one finger (playing) or two (looking)? A touchpad swipe can nudge
+// the cursor a pixel or two, so a move only counts as one-finger after 4 px, and not within
+// 0.25 s of a swipe.
+let moved = 0, multi = false;          // multi: this touch gesture has had two fingers or more
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const was = cursor;
+  cursor = { x: e.clientX, y: e.clientY };
+  if (pointers.size) {                                                    // a middle-drag or fingers down
+    const p = pointers.get(e.pointerId);
+    if (p && (p.mouse || pointers.size >= 2)) look();
+    else if (pointers.size === 1 && !multi) play();                       // one finger dragging
+    return;
+  }
+  if (performance.now() - lastLook < 250) { moved = 0; return; }
+  moved += was ? Math.hypot(cursor.x - was.x, cursor.y - was.y) : 0;
+  if (moved >= 4) { moved = 0; play(); }
+});
+// A touch screen has no resting cursor: the last touch stands in for it, so a tap on the island
+// keeps the numbers up. A mouse or touchpad cursor that leaves the canvas is gone.
+renderer.domElement.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') cursor = null; });
+renderer.domElement.addEventListener('wheel', look, { passive: true });
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 1) return;               // left / right clicks are for playing
   if (e.pointerType === 'mouse') e.preventDefault();                     // no autoscroll on middle click
   renderer.domElement.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' });
   touchGesture = { c: centroid(), spread: spread(), dist: view.tDist };
+  cursor = { x: e.clientX, y: e.clientY };
+  if (pointers.size >= 2) multi = true;
+  if (pointers.size === 1 && e.pointerType === 'touch') play(); else look();
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
   const p = pointers.get(e.pointerId);
@@ -774,6 +811,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 });
 const lift = (e) => {
   pointers.delete(e.pointerId);
+  if (!pointers.size) multi = false;
   touchGesture = pointers.size ? { c: centroid(), spread: spread(), dist: view.tDist } : null;
 };
 renderer.domElement.addEventListener('pointerup', lift);
@@ -870,9 +908,11 @@ renderer.setAnimationLoop(() => {
   if (sky) sky.update(animTime);
   perfAcc.anim += t1 - t0; perfAcc.work += performance.now() - t1;
   const nowMs = performance.now();
-  const wantNums = numMode === 'always' || (numMode === 'auto' && (buildMode || overIsland() || nowMs - lastInput < 3000));
-  numFade = THREE.MathUtils.clamp(numFade + (wantNums ? dt / 0.15 : -dt / 0.5), 0, 1);
+  const wantNums = numMode === 'always' || (numMode === 'auto' &&
+    (buildMode || playing && (overIsland() || nowMs - lastPlay < NUM_LINGER)));
+  numFade = THREE.MathUtils.clamp(numFade + (wantNums ? dt / 0.15 : -dt / NUM_FADE_OUT), 0, 1);
   numbers.update(camera, numFade * numFade * (3 - 2 * numFade), THREE.MathUtils.clamp(view.dist / 6, 1, 1.9), animTime);
+  if (RAIN) {
   const pos = rainGeo.attributes.position.array;
   for (let i = 0; i < DROPS; i++) {
     let y = pos[i * 6 + 1] - 0.16;
@@ -881,6 +921,7 @@ renderer.setAnimationLoop(() => {
   }
   rainGeo.attributes.position.needsUpdate = true;
   rain.material.opacity = 0.12 + 0.25 * (1 - THREE.MathUtils.smoothstep(view.el, 45, 85));
+  }
   const fr = frustumNow(), ppu = pxPerUnit();
   for (const st of statics) st.update(fr, camera.position, ppu, full);
   budget.update(view.at, dt);
