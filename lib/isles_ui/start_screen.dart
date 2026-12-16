@@ -596,7 +596,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
           constraints: const BoxConstraints(maxWidth: 470),
           child: Text(
             'Settle a hex island, trade with your rivals and race to ${Rules.targetPoints} points, '
-            'while Floods, Volcanoes and the Apocalypse tear the map apart.',
+            'while Floods, Volcanoes and the Reckoning tear the map apart.',
             textAlign: textAlign,
             style: _body.copyWith(fontSize: 17, shadows: const [Shadow(color: Colors.black, blurRadius: 10)]),
           ),
@@ -905,8 +905,8 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       (
         Icons.castle_rounded,
         'Build to ${Rules.targetPoints}',
-        'Tunnels link your corners. Bunkers score ${Rules.bunkerPoints}, Strongholds score '
-            '${Rules.strongholdPoints} and produce double.',
+        'Passages link your corners. Inns score ${Rules.innPoints}, Guildhalls score '
+            '${Rules.guildhallPoints} and produce double.',
       ),
       (
         Icons.volcano_rounded,
@@ -915,8 +915,8 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       ),
       (
         Icons.dangerous_rounded,
-        'The Apocalypse',
-        'Grows likelier with every disaster. When it hits, every Stronghold falls to a Bunker.',
+        'The Reckoning',
+        'Grows likelier with every disaster. When it hits, every Guildhall falls to an Inn.',
       ),
       (
         Icons.casino_rounded,
@@ -932,7 +932,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
       (
         Icons.explore_rounded,
         'Expeditions',
-        'Each Stronghold sends one Expedition a turn to a tile beside it and brings back loot.',
+        'Each Guildhall sends one Expedition a turn to a tile beside it and brings back loot.',
       ),
     ];
     final columns = wide ? 3 : 1;

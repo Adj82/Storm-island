@@ -17,7 +17,7 @@ void main() {
         g.apply(a);
         final cues = before.soundsTo(g).map((c) => c.$1).toList();
         if (a is Roll) expect(cues, contains('isles_dice'));
-        if (a is BuildBunker || a is BuildStronghold || a is BuildTunnel) expect(cues, contains('isles_build'));
+        if (a is BuildInn || a is BuildGuildhall || a is BuildPassage) expect(cues, contains('isles_build'));
         heard.addAll(cues);
       }
     }

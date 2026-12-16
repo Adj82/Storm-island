@@ -32,7 +32,7 @@ void main() {
     }
     expect(t.game.isOver, isTrue);
     expect(order.take(5), ['welcome', 'tiles', 'numbers', 'pieces', 'setup']);
-    for (final id in ['home', 'tunnel', 'second', 'table', 'roll', 'moves', 'warning', 'patterns', 'final', 'end']) {
+    for (final id in ['home', 'passage', 'second', 'table', 'roll', 'moves', 'warning', 'patterns', 'final', 'end']) {
       expect(order, contains(id));
     }
     expect(order.toSet().length, order.length, reason: 'each lesson once');

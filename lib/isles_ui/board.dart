@@ -280,11 +280,11 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     }
 
     final targets = widget.targets;
-    // a building stands up from its corner (a Stronghold's tower most of all): a tap on its
+    // a building stands up from its corner (a Guildhall's tower most of all): a tap on its
     // body counts as a tap on its corner
     Offset cornerAt(Vertex v) => switch (widget.game.buildings[v]) {
       null => l.corner(v),
-      final b => l.corner(v) + l.lift(b.stronghold ? 0.3 : 0.18),
+      final b => l.corner(v) + l.lift(b.guildhall ? 0.3 : 0.18),
     };
     if (nearest(targets.corners, cornerAt, l.unit * 0.55) case final v?) return widget.onCorner?.call(v);
     if (nearest(targets.sides, l.side, l.unit * 0.45) case final e?) return widget.onSide?.call(e);
@@ -396,8 +396,8 @@ class _BoardPainter extends CustomPainter {
     }
     _warning(canvas);
     _totem(canvas);
-    for (final MapEntry(key: e, value: p) in g.tunnels.entries) {
-      _tunnel(canvas, e, Look.player(p));
+    for (final MapEntry(key: e, value: p) in g.passages.entries) {
+      _passage(canvas, e, Look.player(p));
     }
     for (final MapEntry(key: v, value: b) in g.buildings.entries) {
       _building(canvas, l.corner(v), b);
@@ -526,7 +526,7 @@ class _BoardPainter extends CustomPainter {
   /// The tiles the announced event will hit next round.
   void _warning(Canvas c) {
     final next = g.next;
-    if (next == null || next.kind == EventKind.apocalypse) return;
+    if (next == null || next.kind == EventKind.reckoning) return;
     final colour = Look.event(next.kind);
     for (final h in g.nextTiles) {
       final centre = l.hex(h);
@@ -609,7 +609,7 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
-  void _tunnel(Canvas c, Edge e, Color colour) {
+  void _passage(Canvas c, Edge e, Color colour) {
     final ends = e.ends;
     final a = l.corner(ends[0]), b = l.corner(ends[1]);
     final from = a + (b - a) * 0.14, to = b + (a - b) * 0.14;
@@ -660,7 +660,7 @@ class _BoardPainter extends CustomPainter {
       ..color = Colors.white
       ..style = PaintingStyle.stroke
       ..strokeWidth = u * 0.05;
-    if (b.stronghold) {
+    if (b.guildhall) {
       c
         ..drawCircle(at, u * 0.27, Paint()..color = Colors.black54)
         ..drawCircle(at, u * 0.24, Paint()..color = colour)
@@ -879,7 +879,7 @@ class _ArtBoardPainter extends _BoardPainter {
     }
     // Pieces, nearest the camera last.
     final pieces = <(double, VoidCallback)>[
-      for (final MapEntry(key: e, value: p) in g.tunnels.entries) (l.side(e).dy, () => _tunnelArt(canvas, e, p)),
+      for (final MapEntry(key: e, value: p) in g.passages.entries) (l.side(e).dy, () => _passageArt(canvas, e, p)),
       for (final MapEntry(key: v, value: b) in g.buildings.entries) (l.corner(v).dy, () => _buildingArt(canvas, v, b)),
       for (final v in g.ruins) (l.corner(v).dy, () => _sprite(canvas, 'ruin', l.corner(v))),
       if (g.totem case final h?) (l.onHex(h, -0.42, -0.28).dy, () => _totemArt(canvas, h)),
@@ -1436,7 +1436,7 @@ class _ArtBoardPainter extends _BoardPainter {
     }
   }
 
-  void _tunnelArt(Canvas c, Edge e, int owner) {
+  void _passageArt(Canvas c, Edge e, int owner) {
     final ends = e.ends;
     // the side's direction on the ground, in the art's frame (y north): 30, 90 or 150 degrees
     final a = _world(ends[0]), b = _world(ends[1]);
@@ -1444,7 +1444,7 @@ class _ArtBoardPainter extends _BoardPainter {
     deg = (deg % 180 + 180) % 180;
     final turn = [30, 90, 150].reduce((x, y) => (deg - x).abs() <= (deg - y).abs() ? x : y);
     final colour = IslesArt.colours[owner % IslesArt.colours.length];
-    if (!_sprite(c, 'tunnel${turn}_$colour', l.side(e))) _tunnel(c, e, Look.player(owner));
+    if (!_sprite(c, 'passage${turn}_$colour', l.side(e))) _passage(c, e, Look.player(owner));
   }
 
   /// A corner's position in world units from the board's centre (y southward).
@@ -1455,7 +1455,7 @@ class _ArtBoardPainter extends _BoardPainter {
 
   void _buildingArt(Canvas c, Vertex v, Building b) {
     final colour = IslesArt.colours[b.owner % IslesArt.colours.length];
-    final name = '${b.stronghold ? 'stronghold' : 'bunker'}${b.home ? '_home' : ''}_$colour';
+    final name = '${b.guildhall ? 'guildhall' : 'inn'}${b.home ? '_home' : ''}_$colour';
     if (!_sprite(c, name, l.corner(v))) _building(c, l.corner(v), b);
     if (b.warded) _ward(c, l.corner(v));
   }
@@ -1477,7 +1477,7 @@ class _ArtBoardPainter extends _BoardPainter {
   @override
   void _warning(Canvas c) {
     final next = g.next;
-    if (next == null || next.kind == EventKind.apocalypse) return;
+    if (next == null || next.kind == EventKind.reckoning) return;
     final colour = Look.event(next.kind);
     for (final h in g.nextTiles) {
       // the coming disaster seeps in from the tile's edges

@@ -63,8 +63,8 @@ def main():
         x, y = centre(q, r)
         draws.append((0, -y, name, screen(x, y)))
     # a few pieces to judge scale and readability
-    pieces = [((0, 0, 1), 'stronghold_home_red'), ((1, -1, 4), 'bunker_blue'), ((-1, 1, 0), 'bunker_gold'),
-              ((0, 1, 2), 'stronghold_ivory'), ((-1, 0, 3), 'bunker_home_ivory')]
+    pieces = [((0, 0, 1), 'guildhall_home_red'), ((1, -1, 4), 'inn_blue'), ((-1, 1, 0), 'inn_gold'),
+              ((0, 1, 2), 'guildhall_ivory'), ((-1, 0, 3), 'inn_home_ivory')]
     for (q, r, i), name in pieces:
         x, y = corner(q, r, i)
         draws.append((2, -y, name, screen(x, y)))
@@ -74,10 +74,10 @@ def main():
         x, y = centre(q, r)
         hot = (q + r) % 4 == 0
         draws.append((1, -(y - 0.32), 'plaque_hot' if hot else 'plaque', screen(x, y - 0.32)))
-    # a tunnel along the side between corners 0 and 1 of (0, 0): 150 degrees
+    # a passage along the side between corners 0 and 1 of (0, 0): 150 degrees
     x0, y0 = corner(0, 0, 0)
     x1, y1 = corner(0, 0, 1)
-    draws.append((2, -(y0 + y1) / 2, 'tunnel150_red', screen((x0 + x1) / 2, (y0 + y1) / 2)))
+    draws.append((2, -(y0 + y1) / 2, 'passage150_red', screen((x0 + x1) / 2, (y0 + y1) / 2)))
     tx, ty = centre(1, 0)
     draws.append((2, -ty, 'totem', screen(tx + 0.3, ty + 0.1)))
     # tiles first in north-to-south order, then everything standing on them, north to south

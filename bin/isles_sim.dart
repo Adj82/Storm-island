@@ -33,10 +33,10 @@ void _run(int players, int games) {
   final rounds = <int>[];
   final wins = List.filled(players, 0);
   final events = {for (final k in EventKind.values) k: 0};
-  final apocalypsesPerGame = <int>[];
+  final reckoningsPerGame = <int>[];
   final craterRing = [0, 0, 0];
   var totemMoves = 0, steals = 0, totemExtra = 0, disasters = 0;
-  var stalled = 0, homeOnly = 0, lostToApocalypse = 0, apocalypseStrikes = 0;
+  var stalled = 0, homeOnly = 0, lostToReckoning = 0, reckoningStrikes = 0;
   var expeditions = 0, expeditionGain = 0, bankTrades = 0, harbourTrades = 0, offers = 0, accepted = 0;
   final built = {for (final k in BuildKind.values) k: 0};
   final playedCards = {for (final c in DevCard.values) c: 0};
@@ -47,7 +47,7 @@ void _run(int players, int games) {
   for (var seed = _first; seed < _first + games; seed++) {
     final g = Game(GameConfig(seed: 7919 * seed, names: [for (var i = 0; i < players; i++) 'P$i']));
     final bots = [for (var i = 0; i < players; i++) Bot(i, level: i < _levels.length ? _levels[i] : BotLevel.normal)];
-    var apocalypses = 0;
+    var reckonings = 0;
     Announcement? seen;
     while (!g.isOver && g.round < 150) {
       final pointsBefore = [for (var i = 0; i < players; i++) g.points(i)];
@@ -72,12 +72,12 @@ void _run(int players, int games) {
           offers++;
         case AnswerOffer(:final accept) when accept:
           accepted++;
-        case BuildTunnel():
-          built[BuildKind.tunnel] = built[BuildKind.tunnel]! + 1;
-        case BuildBunker():
-          built[BuildKind.bunker] = built[BuildKind.bunker]! + 1;
-        case BuildStronghold():
-          built[BuildKind.stronghold] = built[BuildKind.stronghold]! + 1;
+        case BuildPassage():
+          built[BuildKind.passage] = built[BuildKind.passage]! + 1;
+        case BuildInn():
+          built[BuildKind.inn] = built[BuildKind.inn]! + 1;
+        case BuildGuildhall():
+          built[BuildKind.guildhall] = built[BuildKind.guildhall]! + 1;
         case BuyCard():
           cardsBought++;
         case PlayCard(:final card):
@@ -89,15 +89,15 @@ void _run(int players, int games) {
         seen = e;
         events[e.kind] = events[e.kind]! + 1;
         if (e.crater != null) craterRing[e.crater!.ring]++;
-        if (e.kind != EventKind.apocalypse) {
+        if (e.kind != EventKind.reckoning) {
           disasters++;
           if (g.lastTotem case final t? when !e.tiles.contains(t)) totemExtra++;
         }
-        if (e.kind == EventKind.apocalypse) {
-          apocalypses++;
-          apocalypseStrikes++;
+        if (e.kind == EventKind.reckoning) {
+          reckonings++;
+          reckoningStrikes++;
           for (var i = 0; i < players; i++) {
-            lostToApocalypse += pointsBefore[i] - g.points(i);
+            lostToReckoning += pointsBefore[i] - g.points(i);
             if (g.points(i) == 1) homeOnly++;
           }
         }
@@ -114,14 +114,14 @@ void _run(int players, int games) {
       if (h == g.winner) winnerAwardPoints += Rules.awardPoints;
     }
     winnerRelics += g.players[g.winner!].has(DevCard.relic);
-    apocalypsesPerGame.add(apocalypses);
+    reckoningsPerGame.add(reckonings);
   }
 
   rounds.sort();
   String pct(num x, num of) => of == 0 ? '-' : '${(100 * x / of).toStringAsFixed(1)}%';
   final done = rounds.length;
   final totalEvents = events.values.fold(0, (a, b) => a + b);
-  final atLeastOne = apocalypsesPerGame.where((n) => n > 0).length;
+  final atLeastOne = reckoningsPerGame.where((n) => n > 0).length;
   print('==== $players players, $games games (bots) ====');
   print('Finished: $done   stalled past round 150: $stalled');
   if (done > 0) {
@@ -134,13 +134,13 @@ void _run(int players, int games) {
   print(
     'Events per game: ${(totalEvents / games).toStringAsFixed(2)}  '
     '(Flood ${pct(events[EventKind.flood]!, totalEvents)}, Volcano ${pct(events[EventKind.volcano]!, totalEvents)}, '
-    'Apocalypse ${pct(events[EventKind.apocalypse]!, totalEvents)})',
+    'Reckoning ${pct(events[EventKind.reckoning]!, totalEvents)})',
   );
-  print('Games with at least one Apocalypse: ${pct(atLeastOne, done)}');
-  if (apocalypseStrikes > 0) {
+  print('Games with at least one Reckoning: ${pct(atLeastOne, done)}');
+  if (reckoningStrikes > 0) {
     print(
-      'Points lost per Apocalypse (all players): ${(lostToApocalypse / apocalypseStrikes).toStringAsFixed(1)}; '
-      'players left with only their Home: ${(homeOnly / apocalypseStrikes).toStringAsFixed(2)} per Apocalypse',
+      'Points lost per Reckoning (all players): ${(lostToReckoning / reckoningStrikes).toStringAsFixed(1)}; '
+      'players left with only their Home Inn: ${(homeOnly / reckoningStrikes).toStringAsFixed(2)} per Reckoning',
     );
   }
   final craters = craterRing.fold(0, (a, b) => a + b);
@@ -153,9 +153,9 @@ void _run(int players, int games) {
     'Floods and Volcanoes with an extra tile from the totem: ${pct(totemExtra, disasters)}',
   );
   print(
-    'Per game: ${(built[BuildKind.tunnel]! / games).toStringAsFixed(1)} Tunnels, '
-    '${(built[BuildKind.bunker]! / games).toStringAsFixed(1)} Bunkers, '
-    '${(built[BuildKind.stronghold]! / games).toStringAsFixed(1)} Strongholds, '
+    'Per game: ${(built[BuildKind.passage]! / games).toStringAsFixed(1)} Passages, '
+    '${(built[BuildKind.inn]! / games).toStringAsFixed(1)} Inns, '
+    '${(built[BuildKind.guildhall]! / games).toStringAsFixed(1)} Guildhalls, '
     '${(expeditions / games).toStringAsFixed(1)} Expeditions '
     '(${expeditions == 0 ? 0 : (expeditionGain / expeditions).toStringAsFixed(2)} resources each), '
     '${(bankTrades / games).toStringAsFixed(1)} bank trades (${pct(harbourTrades, bankTrades)} at a harbour), '

@@ -1,5 +1,5 @@
-// Villagers: one worker in the owner's colour on every resource tile a Bunker (or Stronghold)
-// touches, standing on the side nearest that Bunker and working the tile: chopping (Forest),
+// Villagers: one worker in the owner's colour on every resource tile an Inn (or Guildhall)
+// touches, standing on the side nearest that Inn and working the tile: chopping (Forest),
 // scything (Fields), picking at the rock (Quarry), digging (Clay), fishing (Pond). Desert: nobody.
 //
 // The figure is a small jointed low-poly body (no skinning): pelvis, spine, head and wide hat,
@@ -684,7 +684,7 @@ export function makeVillager(hex, job, seed = 0, opts = {}) {
 }
 
 // ---- where a worker stands -----------------------------------------------------------------
-// For the corner a Bunker sits on, find a spot inside the tile near that corner where the job
+// For the corner an Inn sits on, find a spot inside the tile near that corner where the job
 // makes sense: beside a tree, at a field's edge facing the grain, at the foot of the rock, at a
 // pit's lip, on the pond bank facing the water. Spots are in the tile's own frame.
 const SKIP = /^(ripples|leaping_fish|shoal)$/;

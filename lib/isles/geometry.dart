@@ -1,5 +1,5 @@
-/// Board geometry: hex tiles, their corners (where Bunkers stand) and their sides
-/// (where Tunnels run).
+/// Board geometry: hex tiles, their corners (where Inns stand) and their sides
+/// (where Passages run).
 ///
 /// A corner is named by the 3 hexes that meet there and a side by the 2 hexes it
 /// separates. Some of those hexes may be sea, which keeps the island's coast simple:
@@ -100,7 +100,7 @@ class Vertex implements Comparable<Vertex> {
   String toString() => 'V$a$b$c';
 }
 
-/// A side between 2 hexes: a Tunnel spot.
+/// A side between 2 hexes: a Passage spot.
 class Edge implements Comparable<Edge> {
   factory Edge(Hex x, Hex y) => x.compareTo(y) <= 0 ? Edge._(x, y) : Edge._(y, x);
   const Edge._(this.a, this.b);

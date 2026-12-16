@@ -75,7 +75,7 @@ class _RulebookState extends State<_Rulebook> {
     _Chapter('IX', 'Expeditions', Icons.explore_outlined, _expeditions),
     _Chapter('X', 'Trading', Icons.swap_horiz, _trading),
     _Chapter('XI', 'Disasters', Icons.volcano_outlined, _disasters),
-    _Chapter('XII', 'The Apocalypse', Icons.whatshot_outlined, _apocalypse),
+    _Chapter('XII', 'The Reckoning', Icons.whatshot_outlined, _reckoning),
     _Chapter('XIII', 'Advice for a first game', Icons.lightbulb_outline, _advice),
   ];
   late final keys = [for (final _ in chapters) GlobalKey()];
@@ -128,7 +128,7 @@ class _RulebookState extends State<_Rulebook> {
           const SizedBox(height: 30),
           const _Rule(),
           const SizedBox(height: 12),
-          const Center(child: Text('May the storm spare your Home.', style: _small)),
+          const Center(child: Text('May the storm spare your Home Inn.', style: _small)),
         ],
       ),
     );
@@ -330,8 +330,8 @@ class _RulebookState extends State<_Rulebook> {
         spacing: 12,
         runSpacing: 12,
         children: [
-          _scoreTile('bunker_red', 'Bunker', Rules.bunkerPoints),
-          _scoreTile('stronghold_red', 'Stronghold', Rules.strongholdPoints),
+          _scoreTile('inn_red', 'Inn', Rules.innPoints),
+          _scoreTile('guildhall_red', 'Guildhall', Rules.guildhallPoints),
           _scoreIcon(Icons.workspace_premium, 'Each award', Rules.awardPoints),
           _scoreIcon(Icons.auto_stories, 'Ancient Relic card', 1),
         ],
@@ -366,14 +366,14 @@ class _RulebookState extends State<_Rulebook> {
   );
 
   Widget _setup() => _steps([
-    'Everyone places a Bunker on a free corner and a Tunnel touching it, starting with the LAST seat and going '
+    'Everyone places an Inn on a free corner and a Passage touching it, starting with the LAST seat and going '
         'back to the first.',
-    'Then everyone places a second Bunker and Tunnel the other way round: the first seat places twice in a row, '
+    'Then everyone places a second Inn and Passage the other way round: the first seat places twice in a row, '
         'the last seat places last. The first seat then starts the game, so nobody gets both the best spot and '
         'the first turn.',
-    'Your first Bunker is your Home. No Apocalypse can destroy it.',
-    'Your second Bunker gives you 1 of each resource from the tiles around it, so place it where you need a start.',
-    'No Bunker may stand on a corner next to another building, now or ever.',
+    'Your first Inn is your Home Inn. No Reckoning can destroy it.',
+    'Your second Inn gives you 1 of each resource from the tiles around it, so place it where you need a start.',
+    'No Inn may stand on a corner next to another building, now or ever.',
   ]);
 
   Widget _turn() => Column(
@@ -381,7 +381,7 @@ class _RulebookState extends State<_Rulebook> {
     children: [
       _steps([
         'Roll the two dice.',
-        'Every tile with the rolled number produces: 1 resource for each Bunker on its corners, 2 for each Stronghold. '
+        'Every tile with the rolled number produces: 1 resource for each Inn on its corners, 2 for each Guildhall. '
             'Everyone collects, not just you.',
         'Then, in any order: build, trade, play one lore card, send your Expeditions and hold a Feast.',
         'End your turn. The next player rolls.',
@@ -416,34 +416,34 @@ class _RulebookState extends State<_Rulebook> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       _costRow(
-        'tunnel90_blue',
-        BuildKind.tunnel,
-        'Along a side, joined to your own building or Tunnel.',
-        'Up to ${Rules.maxTunnels}',
+        'passage90_blue',
+        BuildKind.passage,
+        'Along a side, joined to your own building or Passage.',
+        'Up to ${Rules.maxPassages}',
       ),
       _costRow(
-        'bunker_blue',
-        BuildKind.bunker,
-        'On a free corner your Tunnel reaches, with no building on a neighbouring corner.',
-        'Up to ${Rules.maxBunkers}',
+        'inn_blue',
+        BuildKind.inn,
+        'On a free corner your Passage reaches, with no building on a neighbouring corner.',
+        'Up to ${Rules.maxInns}',
       ),
       _costRow(
-        'stronghold_blue',
-        BuildKind.stronghold,
-        'Upgrades one of your Bunkers: it produces double and can send Expeditions.',
-        'Up to ${Rules.maxStrongholds}',
+        'guildhall_blue',
+        BuildKind.guildhall,
+        'Upgrades one of your Inns: it produces double and can send Expeditions.',
+        'Up to ${Rules.maxGuildhalls}',
       ),
       _extraRow(
         Icons.restaurant,
         'Feast',
         Rules.feastCost,
-        'Once a turn: one of your Bunkers sends an Expedition, like a Stronghold (chapter IX).',
+        'Once a turn: one of your Inns sends an Expedition, like a Guildhall (chapter IX).',
       ),
       _extraRow(
         Icons.inventory_2,
         'Food stores',
         Rules.storesCost,
-        'Only once an Apocalypse is announced: shelter one building so it stands through it (chapter XII).',
+        'Only once the Reckoning is announced: shelter one building so it stands through it (chapter XII).',
       ),
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -514,7 +514,7 @@ class _RulebookState extends State<_Rulebook> {
         _callout(Icons.workspace_premium, '${a.label} · ${Rules.awardPoints} points', '${a.text}.'),
       const SizedBox(height: 6),
       _p(
-        'A rival\'s building on a corner cuts your line of Tunnels there. The holder keeps an award on a tie: '
+        'A rival\'s building on a corner cuts your line of Passages there. The holder keeps an award on a tie: '
         'someone must do strictly better to take it.',
       ),
     ],
@@ -523,14 +523,14 @@ class _RulebookState extends State<_Rulebook> {
   Widget _expeditions() => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const SizedBox(width: 110, child: _Sprite('stronghold_gold', height: 110, zoom: 2.0)),
+      const SizedBox(width: 110, child: _Sprite('guildhall_gold', height: 110, zoom: 2.0)),
       const SizedBox(width: 14),
       Expanded(
         child: _p(
-          'Once a turn, after rolling, each of your Strongholds may send an Expedition to one tile beside it and '
+          'Once a turn, after rolling, each of your Guildhalls may send an Expedition to one tile beside it and '
           'bring back what that tile makes right now: 1 normally, 2 while it is rich, nothing while a disaster has '
           'stopped it.\n\n'
-          'A Feast (${Rules.feastCost}) lets one of your Bunkers send an Expedition too, once a turn: '
+          'A Feast (${Rules.feastCost}) lets one of your Inns send an Expedition too, once a turn: '
           'Wheat and Fish turned into exactly the card you need.',
         ),
       ),
@@ -625,35 +625,35 @@ class _RulebookState extends State<_Rulebook> {
     ],
   );
 
-  Widget _apocalypse() => Column(
+  Widget _reckoning() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       _p(
-        'Instead of a disaster, the Apocalypse may come. It is never the first, grows likelier with every disaster '
-        'that passes without one (+${Rules.apocalypseStep}% each, up to ${Rules.apocalypseCap}%), and has only a '
-        '${Rules.apocalypseAgain}% chance to come twice in a row.',
+        'Instead of a disaster, the Reckoning may come. It is never the first, grows likelier with every disaster '
+        'that passes without one (+${Rules.reckoningStep}% each, up to ${Rules.reckoningCap}%), and has only a '
+        '${Rules.reckoningAgain}% chance to come twice in a row.',
       ),
       const SizedBox(height: 10),
       _callout(
         Icons.whatshot,
         'When it strikes',
-        'Every Stronghold falls to a Bunker and every other Bunker is destroyed, except Homes and buildings guarded '
-            'by a Storm Ward. Tunnels survive. The top bar always shows the chance of the next one.',
+        'Every Guildhall falls to an Inn and every other Inn is destroyed, except Home Inns and buildings guarded '
+            'by a Storm Ward. Passages survive. The top bar always shows the chance of the next one.',
       ),
       _callout(
         Icons.inventory_2,
         'Food stores',
-        'Once the Apocalypse is announced you have one round to prepare. Lay in food stores '
+        'Once the Reckoning is announced you have one round to prepare. Lay in food stores '
             '(${Rules.storesCost}) to shelter one building of your choice, as many times as you can pay.',
       ),
     ],
   );
 
   Widget _advice() => _steps([
-    'Spread your Bunkers over different numbers and resources: one roll should not decide your game.',
-    'Wheat and stone build Strongholds; wood and clay build Tunnels. Plan your first two Bunkers around what you want.',
-    'Keep an eye on the Apocalypse chance and buy Storm Wards before it climbs; save Wheat and Fish for food stores.',
-    'One card short? A Feast turns a Wheat and a Fish into the card a Bunker\'s tile makes.',
+    'Spread your Inns over different numbers and resources: one roll should not decide your game.',
+    'Wheat and stone build Guildhalls; wood and clay build Passages. Plan your first two Inns around what you want.',
+    'Keep an eye on the Reckoning chance and buy Storm Wards before it climbs; save Wheat and Fish for food stores.',
+    'One card short? A Feast turns a Wheat and a Fish into the card an Inn\'s tile makes.',
     'Don\'t sit on more than ${Rules.handLimit} cards: a 7 will cost you half.',
     'A harbour turns a pile of one resource into anything: build towards one that suits your tiles.',
   ]);

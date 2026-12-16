@@ -554,7 +554,7 @@ def mesh_object(name, bm, materials=(), smooth=True, coll=None):
 def hex_tile(name, height_fn, top_mat, side_mat, cuts=72, skirt=SKIRT, wobble=0.012, seed=0, coll=None,
              extra_mats=(), classify=None):
     """A hex tile: a subdivided top shaped by height_fn(x, y) and cliff sides down to [skirt].
-    The rim (hexdist > ~0.85) should stay near z = 0 so buildings and tunnels sit level."""
+    The rim (hexdist > ~0.85) should stay near z = 0 so buildings and passages sit level."""
     bm = bmesh.new()
     centre = bm.verts.new((0, 0, 0))
     rim = [bm.verts.new(c) for c in hex_corners()]

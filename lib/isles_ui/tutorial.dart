@@ -121,47 +121,47 @@ abstract final class Lessons {
           'There is no 7 on the island: a 7 is special.',
     ], (g, me) => true),
     Lesson('pieces', Icons.castle_rounded, 'What you build', [
-      'Tunnels go on the sides of tiles and connect your buildings, like roads. Cost: 1 Wood + 1 Clay.',
-      'Bunkers go on corners, where up to 3 tiles meet, and are worth 1 point. Cost: 1 Wood + 1 Clay + 1 Wheat + 1 Fish.',
-      'Strongholds upgrade a Bunker: 2 points, and they produce double. Cost: 3 Stone + 2 Wheat.',
+      'Passages go on the sides of tiles and connect your buildings, like roads. Cost: 1 Wood + 1 Clay.',
+      'Inns go on corners, where up to 3 tiles meet, and are worth 1 point. Cost: 1 Wood + 1 Clay + 1 Wheat + 1 Fish.',
+      'Guildhalls upgrade an Inn: 2 points, and they produce double. Cost: 3 Stone + 2 Wheat.',
     ], (g, me) => true),
     Lesson('setup', Icons.flag_rounded, 'Choosing where to start', [
-      'Everyone starts with 2 Bunkers, each with a free Tunnel. The order snakes: the last seat places first, '
+      'Everyone starts with 2 Inns, each with a free Passage. The order snakes: the last seat places first, '
           'the first seat places last, and then the first seat starts the game. That keeps it fair.',
       'Your rivals choose first. Watch where they go.',
     ], (g, me) => g.phase == Phase.setup),
     Lesson(
       'home',
       Icons.home_rounded,
-      'Your Home Bunker',
+      'Your Home Inn',
       [
-        'Your first Bunker is your Home, marked H. Nothing, not even the Apocalypse, can destroy it.',
-        'A good spot touches 3 tiles with busy numbers (6, 8, 5, 9) and different resources. A Bunker can never '
+        'Your first Inn is your Home Inn, marked H. Nothing, not even the Reckoning, can destroy it.',
+        'A good spot touches 3 tiles with busy numbers (6, 8, 5, 9) and different resources. An Inn can never '
             'stand right next to another building: there must be at least one empty corner between them.',
       ],
-      (g, me) => g.phase == Phase.setup && g.actor == me && g.setupBunker == null && g.setupStep < g.playerCount,
+      (g, me) => g.phase == Phase.setup && g.actor == me && g.setupInn == null && g.setupStep < g.playerCount,
       tryIt: 'Tap a glowing corner to place it.',
     ),
     Lesson(
-      'tunnel',
+      'passage',
       Icons.linear_scale_rounded,
-      'Its free Tunnel',
+      'Its free Passage',
       [
-        'Each starting Bunker comes with one free Tunnel on a side touching it. Point it towards where you want '
-            'to grow: new Bunkers must touch your Tunnels.',
+        'Each starting Inn comes with one free Passage on a side touching it. Point it towards where you want '
+            'to grow: new Inns must touch your Passages.',
       ],
-      (g, me) => g.phase == Phase.setup && g.actor == me && g.setupBunker != null,
-      tryIt: 'Tap a glowing side next to your Bunker.',
+      (g, me) => g.phase == Phase.setup && g.actor == me && g.setupInn != null,
+      tryIt: 'Tap a glowing side next to your Inn.',
     ),
     Lesson(
       'second',
       Icons.add_home_rounded,
-      'Your second Bunker',
+      'Your second Inn',
       [
-        'Your second Bunker gives you 1 card of each resource around it straight away, so you start with up to '
-            '3 cards. Try to cover resources your Home lacks.',
+        'Your second Inn gives you 1 card of each resource around it straight away, so you start with up to '
+            '3 cards. Try to cover resources your Home Inn lacks.',
       ],
-      (g, me) => g.phase == Phase.setup && g.actor == me && g.setupBunker == null && g.setupStep >= g.playerCount,
+      (g, me) => g.phase == Phase.setup && g.actor == me && g.setupInn == null && g.setupStep >= g.playerCount,
       tryIt: 'Tap a glowing corner.',
     ),
     Lesson(
@@ -182,8 +182,8 @@ abstract final class Lessons {
       Icons.casino_rounded,
       'Your turn: roll the dice',
       [
-        'Every turn starts with a roll. Watch the cards fly from the tiles to whoever gets them: a Bunker '
-            'collects 1, a Stronghold 2.',
+        'Every turn starts with a roll. Watch the cards fly from the tiles to whoever gets them: an Inn '
+            'collects 1, a Guildhall 2.',
       ],
       (g, me) => _myMove(g, me) && !g.rolled && !g.placingTotem,
       tryIt: 'Tap "Roll the dice".',
@@ -195,7 +195,7 @@ abstract final class Lessons {
       [
         'The buttons at the bottom right are your moves. Each one shows its cost, and is dim when you cannot use '
             'it: hold the pointer over it to see why.',
-        'Tunnel, Bunker and Stronghold: tap one, then tap a glowing spot on the island. Lore card: buy a card '
+        'Passage, Inn and Guildhall: tap one, then tap a glowing spot on the island. Lore card: buy a card '
             'with a special power. Trade: swap cards with the bank or your rivals. End turn: pass the dice on.',
         'You can do as many moves as you can pay for, in any order.',
       ],
@@ -234,8 +234,8 @@ abstract final class Lessons {
       'Lore cards',
       [
         'A lore card costs 1 Stone + 1 Fish + 1 Wheat and is drawn from a deck of 24:',
-        'Storm Ward: guard a building from the next Apocalypse.  Totem Call: move the totem and rob, like a 7.  '
-            'Ancient Relic: a hidden point.  Sappers: 2 free Tunnels.  Bounty: take any 2 resources.  '
+        'Storm Ward: guard a building from the next Reckoning.  Totem Call: move the totem and rob, like a 7.  '
+            'Ancient Relic: a hidden point.  Masons: 2 free Passages.  Bounty: take any 2 resources.  '
             'Tribute: every rival hands you all of one resource.',
         'Play at most one a turn, and not on the turn you bought it.',
       ],
@@ -247,7 +247,7 @@ abstract final class Lessons {
       Icons.restaurant_rounded,
       'Feast',
       [
-        'Wheat and Fish feed your people. Once a turn, a Feast (1 Wheat + 1 Fish) lets one of your Bunkers send an '
+        'Wheat and Fish feed your people. Once a turn, a Feast (1 Wheat + 1 Fish) lets one of your Inns send an '
             'Expedition: pick a tile next to it and bring back what it makes this round, whatever the dice said.',
         'Use it to get exactly the card you are missing.',
       ],
@@ -256,7 +256,7 @@ abstract final class Lessons {
           g.rolled &&
           !g.placingTotem &&
           g.players[me].hand.covers(Rules.feastCost) &&
-          _mine(g, me, (b) => !b.stronghold),
+          _mine(g, me, (b) => !b.guildhall),
       wait: 1.0,
     ),
     Lesson(
@@ -269,7 +269,7 @@ abstract final class Lessons {
         'A Flood covers the whole coast. A Volcano erupts on one tile (usually near the middle) and hits the tiles '
             'around it. The totem\'s tile is hit too.',
       ],
-      (g, me) => g.next != null && g.next!.kind != EventKind.apocalypse,
+      (g, me) => g.next != null && g.next!.kind != EventKind.reckoning,
       wait: 3.0,
     ),
     Lesson(
@@ -283,18 +283,18 @@ abstract final class Lessons {
         'Each resource has one disaster that helps it and one that hurts it: Floods are good for Wood and Fish, '
             'Volcanoes for Stone. Tap or hover a tile to see what is happening to it.',
       ],
-      (g, me) => g.lastEvent != null && g.lastEvent!.kind != EventKind.apocalypse,
+      (g, me) => g.lastEvent != null && g.lastEvent!.kind != EventKind.reckoning,
       wait: 3.0,
     ),
     Lesson(
-      'apocalypse',
+      'reckoning',
       Icons.thunderstorm_rounded,
-      'The Apocalypse',
+      'The Reckoning',
       [
-        'Some disasters are the Apocalypse instead. Its chance grows with every disaster (the top bar shows it). '
-            'It hits buildings, not tiles: every Stronghold drops to a Bunker, and every other Bunker is destroyed. '
-            'Homes and Tunnels always stay.',
-        'Points come from what you have now, so an Apocalypse can turn the game around.',
+        'Some disasters are the Reckoning instead. Its chance grows with every disaster (the top bar shows it). '
+            'It hits buildings, not tiles: every Guildhall drops to an Inn, and every other Inn is destroyed. '
+            'Home Inns and Passages always stay.',
+        'Points come from what you have now, so the Reckoning can turn the game around.',
       ],
       (g, me) => g.phase == Phase.play && g.lastEvent != null,
       wait: 6.0,
@@ -302,14 +302,14 @@ abstract final class Lessons {
     Lesson(
       'shelter',
       Icons.shield_rounded,
-      'The Apocalypse is coming!',
+      'The Reckoning is coming!',
       [
         'You have one round to protect what you built:',
         'Storm Ward (lore card): guards one building.  Food stores (2 Wheat + 2 Fish): shelter one building, '
-            'only now that the Apocalypse is announced.  Strongholds only crack back into Bunkers.',
-        'Don\'t build new Bunkers now: they would be gone next round.',
+            'only now that the Reckoning is announced.  Guildhalls only crack back into Inns.',
+        'Don\'t build new Inns now: they would be gone next round.',
       ],
-      (g, me) => g.next?.kind == EventKind.apocalypse,
+      (g, me) => g.next?.kind == EventKind.reckoning,
       wait: 3.0,
     ),
     Lesson(
@@ -317,10 +317,10 @@ abstract final class Lessons {
       Icons.explore_rounded,
       'Expeditions',
       [
-        'Each Stronghold can send one free Expedition every turn: tap Expedition, then a tile next to the '
-            'Stronghold. It brings back what that tile makes this round (+1, +2 when Rich, +0 when stopped).',
+        'Each Guildhall can send one free Expedition every turn: tap Expedition, then a tile next to the '
+            'Guildhall. It brings back what that tile makes this round (+1, +2 when Rich, +0 when stopped).',
       ],
-      (g, me) => _myMove(g, me) && g.rolled && _mine(g, me, (b) => b.stronghold),
+      (g, me) => _myMove(g, me) && g.rolled && _mine(g, me, (b) => b.guildhall),
       wait: 1.0,
     ),
     Lesson(
@@ -329,11 +329,11 @@ abstract final class Lessons {
       'Awards',
       [
         'Two awards are worth 2 points each and can change hands:',
-        'Great Tunnel: the longest unbroken line of Tunnels (at least ${Rules.greatTunnelMin}).  Island Warden: the most '
+        'Great Passage: the longest unbroken line of Passages (at least ${Rules.greatPassageMin}).  Island Warden: the most '
             'Totem Calls and Storm Wards played (at least ${Rules.wardenMin}).',
       ],
       (g, me) =>
-          g.phase == Phase.play && [for (var p = 0; p < g.playerCount; p++) g.longestTunnel(p)].any((n) => n >= 4),
+          g.phase == Phase.play && [for (var p = 0; p < g.playerCount; p++) g.longestPassage(p)].any((n) => n >= 4),
       wait: 1.5,
     ),
     Lesson(

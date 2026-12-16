@@ -16,7 +16,7 @@ Color loreHue(DevCard c) => switch (c) {
   DevCard.ward => const Color(0xFF8CC8F2),
   DevCard.totem => const Color(0xFF4DD9B5),
   DevCard.relic => const Color(0xFFF0C35A),
-  DevCard.sappers => const Color(0xFFD08A4E),
+  DevCard.masons => const Color(0xFFD08A4E),
   DevCard.bounty => const Color(0xFFE8B23A),
   DevCard.tribute => const Color(0xFFC98BE0),
 };
@@ -258,7 +258,7 @@ String _shortName(DevCard c) => switch (c) {
   DevCard.ward => 'Ward',
   DevCard.totem => 'Totem',
   DevCard.relic => 'Relic',
-  DevCard.sappers => 'Sappers',
+  DevCard.masons => 'Masons',
   DevCard.bounty => 'Bounty',
   DevCard.tribute => 'Tribute',
 };
@@ -442,8 +442,8 @@ void _loreEmblem(Canvas c, Offset at, double s, DevCard card, Color hue, double 
         c.drawCircle(tip, s * 0.045, Paint()..color = a(Color(colour)));
       }
       c.drawCircle(at + Offset(0, s * 0.24), s * 0.05, Paint()..color = a(const Color(0xFFE0405A)));
-    case DevCard.sappers:
-      // two crossed picks before a dark tunnel mouth
+    case DevCard.masons:
+      // two crossed picks before a dark passage mouth
       final mouth = Path()
         ..moveTo(at.dx - s * 0.3, at.dy + s * 0.36)
         ..lineTo(at.dx - s * 0.3, at.dy)

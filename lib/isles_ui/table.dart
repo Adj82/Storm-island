@@ -17,7 +17,7 @@ import 'tutorial.dart';
 enum Seat { human, bot, remote }
 
 /// What a tap on the board does.
-enum Tool { none, tunnel, bunker, stronghold, expedition, ward, feast, stores }
+enum Tool { none, passage, inn, guildhall, expedition, ward, feast, stores }
 
 class TableState {
   const TableState({required this.version, this.tool = Tool.none, this.message});
@@ -283,7 +283,7 @@ class TableCubit extends Cubit<TableState> {
     if (isClosed) return;
     if (error != null) {
       emit(TableState(version: state.version + 1, tool: state.tool, message: error));
-    } else if (a is BuildTunnel || a is BuildBunker || a is BuildStronghold || a is Expedition) {
+    } else if (a is BuildPassage || a is BuildInn || a is BuildGuildhall || a is Expedition) {
       // Keep the chosen tool after a build, so several can be placed in a row.
       emit(TableState(version: state.version + 1, tool: state.tool));
     } else if (a is! Roll && a is! EndTurn) {
@@ -360,8 +360,8 @@ class TableCubit extends Cubit<TableState> {
       switch (last) {
         Roll() => 4.2,
         PlaceTotem() || PlayCard() || BuyCard() => 2.6,
-        BuildTunnel() || BuildBunker() || BuildStronghold() || Expedition() || BankTrade() => 2.2,
-        EndTurn() || PlaceTunnel() => 1.8,
+        BuildPassage() || BuildInn() || BuildGuildhall() || Expedition() || BankTrade() => 2.2,
+        EndTurn() || PlacePassage() => 1.8,
         _ => 1.5,
       };
 

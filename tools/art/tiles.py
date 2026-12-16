@@ -3,7 +3,7 @@
 build_tile(kind, state, variant, origin) builds one tile with its props at [origin].
 kind: fields | forest | quarry | fishery | clay | desert
 state: normal | flood (under muddy water) | ash (buried in volcanic ash)
-Rule for every tile: keep the rim (hexdist > 0.85) flat at z = 0 so buildings and tunnels
+Rule for every tile: keep the rim (hexdist > 0.85) flat at z = 0 so buildings and passages
 sit level on corners and sides, keep tall things away from the rim, and leave the centre
 slightly south of the middle readable: the number plaque goes there.
 """

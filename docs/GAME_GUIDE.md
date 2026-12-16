@@ -1,6 +1,9 @@
 # Stormbound Isles: the complete game, where it stands, and what comes next
 
 > Written Dec 10, 2026 for everyone working on the game. Read this first.
+> **New names (Dec 16, 2026)**, in the game, the code and these docs: Tunnel → **Passage**, Bunker → **Inn**,
+> Stronghold → **Guildhall**, Home → **Home Inn**, Great Tunnel → **Great Passage**, Sappers → **Masons**,
+> Apocalypse → **the Reckoning**. Old saved matches still load.
 > The short rulebook is [GAME_DESIGN_DOCUMENT.md](GAME_DESIGN_DOCUMENT.md); this guide explains the same rules in
 > more depth, says **why** each decision was made, what is already built, and what is still to do.
 
@@ -39,8 +42,8 @@ What that means for the code:
 ## 2. The game in one minute
 
 3–4 players settle a small island of 19 hex tiles surrounded by sea. Each tile produces one of 5 resources when
-its number is rolled. Players connect corners with **Tunnels**, build **Bunkers** (1 point) on corners, and upgrade
-them to **Strongholds** (2 points). **First to 10 points wins.**
+its number is rolled. Players connect corners with **Passages**, build **Inns** (1 point) on corners, and upgrade
+them to **Guildhalls** (2 points). **First to 10 points wins.**
 
 Rolling a **7** lets you move the **totem** to any tile and take 1 resource from a rival with a building there.
 
@@ -48,11 +51,11 @@ Every 5 rounds a disaster strikes, always announced one round before:
 - a **Flood** swamps the whole coast;
 - a **Volcano** erupts on one tile and buries the tiles around it;
 - either one **also hits the tile the totem stands on**;
-- or, more and more likely as the game goes on, the **Apocalypse** flattens buildings.
+- or, more and more likely as the game goes on, the **Reckoning** flattens buildings.
 
 Floods and Volcanoes don't destroy anything. They change **what tiles produce** for the next 5 rounds: some tiles
-go silent, some produce double. The Apocalypse is the only thing that destroys buildings, and only your **Home**
-and your **Strongholds** (which drop back to Bunkers) survive it.
+go silent, some produce double. The Reckoning is the only thing that destroys buildings, and only your **Home Inn**
+and your **Guildhalls** (which drop back to Inns) survive it.
 
 ---
 
@@ -74,7 +77,7 @@ and your **Strongholds** (which drop back to Bunkers) survive it.
 - **Number tokens** on every tile except the Desert: 2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12. No 7.
   The dots under a number show how often it comes up (6 and 8 most often, shown in red). **A 6 or 8 is never
   next to another 6 or 8.**
-- **Corners** (54) hold buildings; **sides** (72) hold Tunnels.
+- **Corners** (54) hold buildings; **sides** (72) hold Passages.
 - **9 harbours** sit on coast sides (section 3.8).
 - **Each match has an island number (seed).** The same number always gives the same island, harbours and dice.
 
@@ -85,60 +88,60 @@ Stone ore.
 
 | Build | Cost | Points | Limit | Catan's |
 |---|---|---|---|---|
-| Tunnel | 1 Wood + 1 Clay | 0 | 15 per player | Road |
-| Bunker | 1 Wood + 1 Clay + 1 Wheat + 1 Fish | 1 | 5 per player | Settlement |
-| Stronghold (upgrades a Bunker) | 3 Stone + 2 Wheat | 2 | 4 per player | City |
+| Passage | 1 Wood + 1 Clay | 0 | 15 per player | Road |
+| Inn | 1 Wood + 1 Clay + 1 Wheat + 1 Fish | 1 | 5 per player | Settlement |
+| Guildhall (upgrades an Inn) | 3 Stone + 2 Wheat | 2 | 4 per player | City |
 | Lore card | 1 Stone + 1 Fish + 1 Wheat | – | 24 in the deck | Development card |
-| Feast | 1 Wheat + 1 Fish | – | once a turn | – (a Bunker sends an Expedition, section 3.7) |
-| Food stores | 2 Wheat + 2 Fish | – | only while an Apocalypse is announced | – (shelters one building, section 3.10) |
+| Feast | 1 Wheat + 1 Fish | – | once a turn | – (an Inn sends an Expedition, section 3.7) |
+| Food stores | 2 Wheat + 2 Fish | – | only while the Reckoning is announced | – (shelters one building, section 3.10) |
 
 ### 3.3 Setup
 1. Order is a **reversed snake** (Dec 14, 2026, for fairness): with 4 players, 4-3-2-1 then 1-2-3-4. The last seat
    places first, player 1 places twice in a row and then takes the first turn, so nobody gets both the best spot and
    the first turn. In bot games this took player 1's win rate from 38% to 33% with 3 players (25% with 4).
-2. Each placement is **one Bunker plus one free Tunnel touching it**.
-3. A starting Bunker needs a free corner with **no building on any neighbouring corner** (the corner rule).
-4. Your **first Bunker is your Home** (marked "H"). The Apocalypse can never destroy it.
-5. Your **second Bunker gives you 1 of each resource** on the tiles around it, so you start with up to 3 cards.
+2. Each placement is **one Inn plus one free Passage touching it**.
+3. A starting Inn needs a free corner with **no building on any neighbouring corner** (the corner rule).
+4. Your **first Inn is your Home Inn** (marked "H"). The Reckoning can never destroy it.
+5. Your **second Inn gives you 1 of each resource** on the tiles around it, so you start with up to 3 cards.
 6. When everyone has placed both, **round 1** starts with player 1.
 
 ### 3.4 A turn
 A **round** = every player takes one turn. On your turn:
 1. **Roll two dice.** Every tile showing that number produces for everyone (not just you):
-   - each **Bunker** on its corners gets **1** of its resource;
-   - each **Stronghold** gets **2**;
+   - each **Inn** on its corners gets **1** of its resource;
+   - each **Guildhall** gets **2**;
    - all multiplied by the tile's disaster multiplier that round (×0, ×1 or ×2, section 3.9).
    - **A 7 produces nothing.** Instead you must **move the totem** before doing anything else (section 3.12).
 2. Then do any of these, in any order, as often as you can afford:
-   - **build** a Tunnel, Bunker or Stronghold;
-   - send **Expeditions** from your Strongholds (section 3.7);
+   - **build** a Passage, Inn or Guildhall;
+   - send **Expeditions** from your Guildhalls (section 3.7);
    - **buy** a lore card, or **play** one (at most one a turn, section 3.13);
    - hold a **Feast** (section 3.7) or lay in **food stores** (section 3.10);
    - **trade** with the bank, a harbour or another player (section 3.8).
 3. **End your turn.**
 
 ### 3.5 Building rules
-- **Tunnel:** must continue your network: it touches one of your buildings, or one of your Tunnels **through a
-  corner that has no rival building on it** (a rival's building blocks your Tunnel from passing through).
-- **Bunker:** on a free corner that **touches one of your Tunnels**, with **no building on any neighbouring corner**.
-- **Stronghold:** upgrades one of **your own Bunkers** (including your Home, which then stays your Home).
+- **Passage:** must continue your network: it touches one of your buildings, or one of your Passages **through a
+  corner that has no rival building on it** (a rival's building blocks your Passage from passing through).
+- **Inn:** on a free corner that **touches one of your Passages**, with **no building on any neighbouring corner**.
+- **Guildhall:** upgrades one of **your own Inns** (including your Home Inn, which then stays your home: a Home Guildhall).
 
 ### 3.6 Production example
-Tile "Forest 8". Asha has a Bunker on one of its corners and Ben a Stronghold on another. An 8 is rolled:
+Tile "Forest 8". Asha has an Inn on one of its corners and Ben a Guildhall on another. An 8 is rolled:
 - normally Asha gets 1 Wood, Ben 2 Wood;
 - if a Flood made the forest **Rich** this round (×2), Asha gets 2 and Ben 4;
 - if a Volcano **stopped** it this round (×0), nobody gets anything.
 
 ### 3.7 Expeditions
-- After rolling, **each Stronghold you own can send one Expedition** that turn (2 Strongholds = 2 Expeditions).
-- Choose **any resource tile next to that Stronghold**. The Expedition brings back **what the tile makes this
+- After rolling, **each Guildhall you own can send one Expedition** that turn (2 Guildhalls = 2 Expeditions).
+- Choose **any resource tile next to that Guildhall**. The Expedition brings back **what the tile makes this
   round**: 1 normally, **2 if the tile is rich (×2), nothing if it is stopped (×0)**.
-- It does not need the tile's number to be rolled. It is a Stronghold's guaranteed extra income, and the
-  reason a Stronghold is worth more than 2 Bunkers.
+- It does not need the tile's number to be rolled. It is a Guildhall's guaranteed extra income, and the
+  reason a Guildhall is worth more than 2 Inns.
 - On screen every eligible tile shows "+0", "+1" or "+2" before you choose.
 - **Feast** (Dec 14, 2026, Adhiraj asked for more uses of Wheat and Fish): once a turn, pay 1 Wheat + 1 Fish and one
-  of your **Bunkers** sends an Expedition the same way. It turns Wheat and Fish into the exact card you need from a
-  tile next to that Bunker (bots hold about 5 Feasts a game).
+  of your **Inns** sends an Expedition the same way. It turns Wheat and Fish into the exact card you need from a
+  tile next to that Inn (bots hold about 5 Feasts a game).
 
 ### 3.8 Trading and harbours
 - **Bank:** 4 of one resource → 1 of any other.
@@ -161,13 +164,15 @@ Tile "Forest 8". Asha has a Bunker on one of its corners and Ben a Stronghold on
 the round before** (4, 9, 14, …). During the warning round the board outlines every tile that will be hit, so
 players can prepare (build elsewhere, trade, pick Expedition targets).
 
-**Which event.** The game first rolls for the Apocalypse (section 3.10). If it is not the Apocalypse, Flood and
+**Which event.** The game first rolls for the Reckoning (section 3.10). If it is not the Reckoning, Flood and
 Volcano are 50/50 at first; since Dec 13, 2026 (Adhiraj: "5–6 disasters were all Floods") whichever of the two
 has been announced less often in this match comes next, and a tie is a coin toss. So Floods and Volcanoes take
 turns, and every match with two or more of them sees both.
 
 **Where it hits:**
-- **Flood:** **all 12 coast tiles** at once, because the sea surrounds the island.
+- **Flood:** **all 12 coast tiles** at once, because the sea surrounds the island. Fishing grounds can lie anywhere,
+  so only the ones on the coast get the Flood's Rich bonus; inland ones are untouched unless the totem stands on
+  one (confirmed Dec 16, 2026).
 - **Volcano:** erupts on one tile, the **crater**, and hits the crater **plus every land tile touching it** (up to 7
   tiles). All of them are treated the same. Craters are **likelier towards the middle**, like a real volcanic
   island: weight 6 for the centre tile, 3 for each middle-ring tile, 1 for each coast tile. (In practice craters
@@ -203,34 +208,34 @@ Every resource has **one disaster that helps it and one that hurts it**.
 **On screen:** a stopped tile is darkened with "×0", a rich tile has a gold border and "×2", and a strip of 5 small
 boxes under the tile shows the pattern with the current round outlined.
 
-### 3.10 The Apocalypse
+### 3.10 The Reckoning
 
 **How likely.** At each announcement:
 
-| Situation | Chance it is the Apocalypse |
+| Situation | Chance it is the Reckoning |
 |---|---|
 | The first event of the match (round 5) | 0% |
-| For each Flood or Volcano since the last Apocalypse | +40% |
+| For each Flood or Volcano since the last Reckoning | +40% |
 | Maximum | 80% |
-| The event right after an Apocalypse | 5% (back-to-back is rare) |
+| The event right after the Reckoning | 5% (back-to-back is rare) |
 
-Without any Apocalypse yet: round 5 → 0%, round 10 → 40%, round 15 and later → 80%.
+Without any Reckoning yet: round 5 → 0%, round 10 → 40%, round 15 and later → 80%.
 The top bar always shows the current chance and when the next announcement comes.
 
 **What it does.** It hits **buildings, not tiles**:
-- every **Stronghold drops to a Bunker** and survives (its owner loses 1 point for each);
-- every **other Bunker is destroyed** and its corner becomes free again, **except Homes**;
-- **Tunnels are not touched**, so you can rebuild quickly on your old network.
+- every **Guildhall drops to an Inn** and survives (its owner loses 1 point for each);
+- every **other Inn is destroyed** and its corner becomes free again, **except Home Inns**;
+- **Passages are not touched**, so you can rebuild quickly on your old network.
 
-**Food stores** (Dec 14, 2026): once an Apocalypse is announced, any player on their turn may pay 2 Wheat + 2 Fish
-to shelter one of their buildings (not a Home Bunker, which never falls). It stands through the Apocalypse like a
+**Food stores** (Dec 14, 2026): once the Reckoning is announced, any player on their turn may pay 2 Wheat + 2 Fish
+to shelter one of their buildings (not a Home Inn, which never falls). It stands through the Reckoning like a
 Storm Ward, and as many buildings can be sheltered as you can pay for.
 
 Points always come from the buildings you have **now**, so destroyed buildings take their points with them.
-**The game continues** after an Apocalypse.
+**The game continues** after the Reckoning.
 
 ### 3.11 Winning
-- Points: Bunker 1, Stronghold 2, each award 2 (section 3.14) and each hidden Ancient Relic 1.
+- Points: Inn 1, Guildhall 2, each award 2 (section 3.14) and each hidden Ancient Relic 1.
 - **Equal turns** (Dec 14, 2026, "everything should be fair"): when anyone reaches 10 points, that round becomes the
   **final round** and is played to its end, so everyone has had the same number of turns. Then the highest score
   wins; on a tie, whoever reached 10 first. If nobody holds 10 any more when the round ends, the game goes on.
@@ -244,18 +249,18 @@ Decided Dec 10, 2026.
   (rounded down), in seat order from the roller, choosing which (Catan's rule, Dec 13, 2026).
 - You **must move the totem** before you build, trade or end your turn.
 - Put it on **any land tile** you like, the desert included. It may stay on the same tile.
-- Then **take 1 resource at random** from one rival who has a Bunker or Stronghold on a corner of that tile. If
+- Then **take 1 resource at random** from one rival who has an Inn or Guildhall on a corner of that tile. If
   several rivals are there, **you choose** whom to take from. Rivals with an empty hand can't be picked. If nobody
   can be robbed, the totem just moves.
 - The totem **never stops a tile producing.**
 - Disasters strike **as usual** (a Flood on the whole coast, a Volcano on its crater by the area-wise odds and the
   tiles around it, section 3.9). The totem **adds one tile**: the tile it stands on when the disaster strikes is
   hit too, with that disaster's pattern. Moving it during the warning round changes which tile is added.
-  The Apocalypse ignores the totem.
+  The Reckoning ignores the totem.
 - Before the first 7 there is no totem on the island, so nothing is added.
 
 **Bots** put the totem where adding that tile to the next disaster will hurt rivals' production most and their own least (rivals'
-Strongholds count double), prefer tiles where they can take a resource, and take from the rival with the most
+Guildhalls count double), prefer tiles where they can take a resource, and take from the rival with the most
 points.
 
 **On screen:** after your 7 every tile lights up ("Totem", or "Totem +1" where you can take a resource); tap one,
@@ -269,10 +274,10 @@ the Storm Ward in their place. One shuffled deck of 24; buy the top card for 1 S
 
 | Card | In the deck | What it does | Catan's |
 |---|---|---|---|
-| Storm Ward | 7 | Guard one of your buildings, Strongholds included (a Home Bunker needs none: it never falls; a Home raised to a Stronghold can be guarded, since it would crumble). The next Apocalypse leaves it as it is: a Stronghold stays a Stronghold, a Bunker stands. Play it **before** the Apocalypse strikes; it is spent when it strikes. One card guards one building, once. | – |
+| Storm Ward | 7 | Guard one of your buildings, Guildhalls included (a Home Inn needs none: it never falls; a Home Inn raised to a Guildhall can be guarded, since it would crumble). The next Reckoning leaves it as it is: a Guildhall stays a Guildhall, an Inn stands. Play it **before** the Reckoning strikes; it is spent when it strikes. One card guards one building, once. | – |
 | Totem Call | 6 | Move the totem as on a 7 and take 1 resource from a rival there. May be played before rolling. | Knight (14) |
 | Ancient Relic | 4 | 1 point, hidden from rivals until the end. Never played. | Victory Point (5) |
-| Sappers | 2 | Dig 2 Tunnels for free this turn. | Road Building |
+| Masons | 2 | Build 2 Passages for free this turn. | Road Building |
 | Bounty | 3 | Take any 2 resources from the bank. | Year of Plenty |
 | Tribute | 2 | Name a resource: every rival hands you all of it. | Monopoly |
 
@@ -283,7 +288,7 @@ the Storm Ward in their place. One shuffled deck of 24; buy the top card for 1 S
 
 | Award | Points | Who holds it |
 |---|---|---|
-| **Great Tunnel** | 2 | The longest unbroken line of your Tunnels, at least 5. A rival's building on a corner cuts the line. |
+| **Great Passage** | 2 | The longest unbroken line of your Passages, at least 5. A rival's building on a corner cuts the line. |
 | **Island Warden** | 2 | The most Totem Calls and Storm Wards played, at least 3 (13 such cards in the deck, about Catan's 14 Knights). |
 
 The holder keeps an award on a tie; someone must do strictly better to take it. If the holder drops below the
@@ -301,14 +306,14 @@ minimum, or ties with someone after losing the lead, nobody holds it. Awards sho
 | Patterns last at most 5 rounds | So one disaster's effects never overlap the next one |
 | One helping and one hurting disaster per resource | Every disaster is good news for someone; Wood was buffed so it isn't punished by both |
 | Announced one round early | Players can react, which makes disasters a planning puzzle rather than pure luck |
-| Apocalypse never first, rarely twice in a row, rising chance | Tension builds over the match. The steeper +40% curve was chosen so most games actually see it |
-| Home Bunker survives | In simulations each Apocalypse leaves about 2 players with nothing else; without a Home they would be out of the game |
-| Strongholds drop instead of dying | Rewards investing in Strongholds |
-| Expeditions use the tile's current output | Consistent with the patterns, and disasters matter for Strongholds too |
+| Reckoning never first, rarely twice in a row, rising chance | Tension builds over the match. The steeper +40% curve was chosen so most games actually see it |
+| Home Inn survives | In simulations each Reckoning leaves about 2 players with nothing else; without a Home Inn they would be out of the game |
+| Guildhalls drop instead of dying | Rewards investing in Guildhalls |
+| Expeditions use the tile's current output | Consistent with the patterns, and disasters matter for Guildhalls too |
 | Fish anywhere (changed Dec 13, 2026) | Adhiraj wanted fish placed at random like the other terrains |
 | Harbours unaffected by disasters | Keeps the rules simple |
 | 19 tiles for 3–4 players | The classic island size; a bigger map for 5–6 players will be an extension |
-| Victory points, game continues after Apocalypse | Simple scoring; an Apocalypse is a setback, not an ending |
+| Victory points, game continues after Reckoning | Simple scoring; the Reckoning is a setback, not an ending |
 
 The map uses the classic 19-hex island layout as a mechanic only. The name, art and look must be our own.
 
@@ -324,13 +329,13 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
   (`Game.replay`), and every move converts to and from JSON. This is what saved games use today, and what online
   play will use.
 - A **bot** that can fill any seat: picks good starting spots (dice odds, resource variety, harbours), builds
-  toward Strongholds, avoids building Bunkers when an Apocalypse is announced, uses Expeditions, moves the totem
+  toward Guildhalls, avoids building Inns when the Reckoning is announced, uses Expeditions, moves the totem
   on a 7, trades with the bank and harbours, and answers trade offers sensibly. Once a turn, when it is one card short of
   its next build, it offers 1 spare card for the missing one to every rival not about to win (Dec 13). It turns down
   offers from a player within 2 points of winning, and it only uses public information: rivals' hands stay hidden
   from it (a Tribute guesses from what their buildings produce).
 - A **balance simulator** (`bin/isles_sim.dart`) that plays thousands of bot games and reports game length, win
-  rates by seat, event mix, Apocalypse damage, builds, Expeditions and trades.
+  rates by seat, event mix, Reckoning damage, builds, Expeditions and trades.
 - **75 tests** across the game, screens, online rooms and accounts (`test/isles`, `test/isles_ui`), including 80 complete bot games that must finish
   and replay identically.
 
@@ -353,21 +358,21 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
 - **Hand-over screen:** when the device must go to another person, the screen is covered by "Pass the device to
   Ben" until Ben taps "I am Ben". Hands are hidden between players. Trade offers to another person go through the
   same hand-over, and back again.
-- **The board:** tiles with terrain colour, icon, number and odds dots; harbours with their rate; Tunnels and
-  buildings in player colours; Home marked "H" (also on a Home Stronghold); legal spots light up when you are
+- **The board:** tiles with terrain colour, icon, number and odds dots; harbours with their rate; Passages and
+  buildings in player colours; Home marked "H" (also on a Home Guildhall); legal spots light up when you are
   building; disaster effects (×0, ×2, 5-box pattern strip); the totem; warning outlines (coast or crater, plus
   the totem's tile) and a crater marker before an event.
 - **Corner cards (Dec 12):** the side panel is gone. Each player has a card in one corner of the board (player 1
-  top left, then clockwise): points, cards in hand, lore cards, Bunkers, Strongholds, longest Tunnel line and
+  top left, then clockwise): points, cards in hand, lore cards, Inns, Guildhalls, longest Passage line and
   awards; the player to move glows. Resources fly as cards from the producing tile to the receiving player's
   corner after a roll (also Expeditions, thefts, Bounty and Tribute).
 - **Dock (Dec 12):** along the bottom: your resource cards and lore cards, a hint or the latest event, and your
-  moves (Tunnel, Bunker, Stronghold, Lore card, Expedition, Trade, End turn) with costs. The full log is behind
+  moves (Passage, Inn, Guildhall, Lore card, Expedition, Trade, End turn) with costs. The full log is behind
   the scroll button in the top bar.
 - **Pacing (Dec 12):** dice tumble for 1.4 s, harvest marks rise more slowly, and bots wait longer between
   moves (about 3 s after a roll, 1.5 s after a build) so everyone can follow the play. Online bots wait 3 s
   after a roll.
-- **Top bar:** round, the announced event (or when the next announcement comes and the Apocalypse chance), rules.
+- **Top bar:** round, the announced event (or when the next announcement comes and the Reckoning chance), rules.
 - **Rules sheet:** built from the rule numbers, so it always matches the code.
 - **End screen:** winner, ranking, Play again (same players, new island) or Home.
 - **Saving:** the match is saved after every move, in the browser or phone storage, so a refresh doesn't lose it.
@@ -420,7 +425,7 @@ This order is a proposal, not a schedule. Steps 1–2 come first.
 
 1. ~~**What a roll of 7 does.**~~ Decided Dec 10: the totem (section 3.12).
 2. ~~**More uses for Wheat and Fish.**~~ Decided Dec 14: Feast and food stores.
-3. ~~**Should disasters affect Tunnels?**~~ Decided Dec 14 (Adhiraj): no.
+3. ~~**Should disasters affect Passages?**~~ Decided Dec 14 (Adhiraj): no.
 4. **The 5–6 player map extension.**
 5. **How the game is shown on screen**, for example hidden or open hands in pass & play.
 6. ~~**First-seat advantage with 3 players.**~~ Fixed Dec 14: reversed setup snake + equal turns (33/32/33%).
@@ -434,9 +439,9 @@ This order is a proposal, not a schedule. Steps 1–2 come first.
 
 | Path | What it is |
 |---|---|
-| `lib/isles/rules.dart` | **Every rule number**: costs, limits, terrain, numbers, patterns, event timing, Apocalypse chance, harbours |
+| `lib/isles/rules.dart` | **Every rule number**: costs, limits, terrain, numbers, patterns, event timing, Reckoning chance, harbours |
 | `lib/isles/game.dart` | The engine: island and harbour generation, queries (legal spots, trade rates), `validate`, `apply`, events |
-| `lib/isles/actions.dart` | Every move (PlaceBunker, PlaceTunnel, Roll, PlaceTotem, Expedition, BuildTunnel, BuildBunker, BuildStronghold, BuyCard, PlayCard, BankTrade, OfferTrade, AnswerOffer, CounterOffer, CancelOffer, EndTurn), with JSON |
+| `lib/isles/actions.dart` | Every move (PlaceInn, PlacePassage, Roll, PlaceTotem, Expedition, BuildPassage, BuildInn, BuildGuildhall, BuyCard, PlayCard, BankTrade, OfferTrade, AnswerOffer, CounterOffer, CancelOffer, EndTurn), with JSON |
 | `lib/isles/geometry.dart` | Hexes (axial coordinates), corners (`Vertex` = 3 hexes) and sides (`Edge` = 2 hexes) |
 | `lib/isles/bot.dart` | The bot |
 | `lib/isles/rng.dart` | The seeded random number generator |
@@ -490,11 +495,11 @@ people will probably be a little faster.
 |---|---|---|
 | Rounds to win (median) | 18 | 14 |
 | Middle half of games | 14–23 rounds | 12–17 rounds |
-| Games with at least one Apocalypse | 70% | 53% |
+| Games with at least one Reckoning | 70% | 53% |
 | Events per game | 3.4 | 2.5 |
-| Players left with only their Home, per Apocalypse | 1.6 | 1.8 |
+| Players left with only their Home Inn, per Reckoning | 1.6 | 1.8 |
 | Wins by seat | 38 / 31 / 32% | 28 / 25 / 24 / 23% |
-| Tunnels / Bunkers / Strongholds built per game | 16 / 11 / 11 | 22 / 12 / 13 |
+| Passages / Inns / Guildhalls built per game | 16 / 11 / 11 | 22 / 12 / 13 |
 | Resources per Expedition | 1.2 | 1.2 |
 | Bank trades made at a harbour | 31% | 44% |
 | Totem moves per game (with a steal) | 9.8 (99%) | 9.6 (99.7%) |
@@ -506,10 +511,10 @@ people will probably be a little faster.
 |---|---|---|
 | Rounds to win (median) | 20 | 14 |
 | Middle half of games | 14–27 rounds | 12–18 rounds |
-| Tunnels / Bunkers / Strongholds built per game | 15 / 11 / 6.5 | 20 / 11 / 7.6 |
+| Passages / Inns / Guildhalls built per game | 15 / 11 / 6.5 | 20 / 11 / 7.6 |
 | Lore cards bought per game | 7.3 | 8.5 |
-| Played per game: Ward / Totem Call / Sappers / Bounty / Tribute | 0.8 / 1.8 / 0.5 / 0.8 / 0.5 | 0.6 / 2.1 / 0.5 / 0.9 / 0.6 |
-| Great Tunnel held at the end | 73% | 90% |
+| Played per game: Ward / Totem Call / Masons / Bounty / Tribute | 0.8 / 1.8 / 0.5 / 0.8 / 0.5 | 0.6 / 2.1 / 0.5 / 0.9 / 0.6 |
+| Great Passage held at the end | 73% | 90% |
 | Island Warden held at the end | 28% | 22% |
 | Winner's points from awards / Relics | 1.4 / 0.5 | 1.5 / 0.6 |
 
@@ -522,9 +527,9 @@ people will probably be a little faster.
 | Wins by seat | 37 / 33 / 30% | 29 / 26 / 24 / 22% |
 | Offers between bots per game (accepted) | 42 (9%) | 40 (13%) |
 | Bank trades per game (at a harbour) | 17 (32%) | 20 (46%) |
-| Great Tunnel / Island Warden held at the end | 77% / 31% | 84% / 25% |
+| Great Passage / Island Warden held at the end | 77% / 31% | 84% / 25% |
 
-Bots play a Storm Ward only once the Apocalypse is announced.
+Bots play a Storm Ward only once the Reckoning is announced.
 
 ---
 
@@ -534,11 +539,11 @@ Bots play a Storm Ward only once the Apocalypse is announced.
 |---|---|
 | Round | Every player takes one turn |
 | Corner | Where 3 tiles meet; buildings stand here |
-| Side | Where 2 tiles meet; Tunnels run here |
-| Home | Your first starting Bunker; never destroyed by the Apocalypse |
-| Expedition | A Stronghold's once-per-turn trip to a neighbouring tile for its current output |
+| Side | Where 2 tiles meet; Passages run here |
+| Home Inn | Your first starting Inn; never destroyed by the Reckoning |
+| Expedition | A Guildhall's once-per-turn trip to a neighbouring tile for its current output |
 | Harbour | A coast side giving a 3:1 or 2:1 trade rate to buildings on its corners |
-| Event | A Flood, Volcano or the Apocalypse, every 5 rounds |
+| Event | A Flood, Volcano or the Reckoning, every 5 rounds |
 | Warning round | The round before an event, when it is announced |
 | Pattern | Rich, Reborn or Shaken: a tile's ×0/×1/×2 production over the 5 rounds after a disaster |
 | Crater | The tile a Volcano erupts on |

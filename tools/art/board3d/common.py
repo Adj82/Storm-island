@@ -8,7 +8,7 @@ Rules every tile follows so it exports cleanly and fits the board:
   multiplied by the vertex colour 'Col'. glTF exports exactly that (three.js multiplies
   COLOR_0 too), so what Blender shows is what the game shows. No procedural nodes.
 - Nothing tall stands within the outer strip (hexdist > RIM_CLEAR): corners and edges are
-  where Bunkers, Strongholds and Tunnels go, and they must stay visible.
+  where Inns, Guildhalls and Passages go, and they must stay visible.
 """
 import math
 import os

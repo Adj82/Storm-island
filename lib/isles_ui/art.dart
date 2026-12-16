@@ -88,7 +88,7 @@ class IslesArt extends ChangeNotifier {
   /// strikes, and for as long as it stops the tile making anything. Null when the land looks normal.
   static EventKind? scar(Game g, Tile t) {
     final e = t.activeEffect(g.round);
-    if (e == null || e.cause == EventKind.apocalypse) return null;
+    if (e == null || e.cause == EventKind.reckoning) return null;
     return g.round - e.start < 2 || t.multiplier(g.round) == 0 ? e.cause : null;
   }
 

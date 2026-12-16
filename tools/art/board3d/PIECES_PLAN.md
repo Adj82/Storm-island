@@ -22,7 +22,7 @@ Home Inn (first Inn), Great Passage (award), Masons (card); Totem keeps its name
 - Performance: every piece type is one InstancedMesh per material (like the tile statics in
   `island.js`), with the colour per instance; animated bits (smoke, weathervane, lamp glow) as
   cheap shared effects. Check with `?perf` on the full island with ~40 pieces.
-- Viewer test mode extends the Bunker mode: click an edge to place a Passage, a corner for an Inn,
+- Viewer test mode replaces the old Bunker test mode: click an edge to place a Passage, a corner for an Inn,
   click an Inn to upgrade to a Guildhall, a tile to move the Totem. Placeholder hut is replaced.
 
 ## 1. Passage (concept: passage.png, nearly final)

@@ -4,6 +4,19 @@ library;
 import 'geometry.dart';
 import 'rules.dart';
 
+/// The names saved matches and online rooms used before the Dec 16, 2026 renaming (Bunker -> Inn,
+/// Tunnel -> Passage, Stronghold -> Guildhall, Sappers -> Masons), so they still load.
+const _oldNames = {
+  'placeBunker': 'placeInn',
+  'placeTunnel': 'placePassage',
+  'buildTunnel': 'buildPassage',
+  'buildBunker': 'buildInn',
+  'buildStronghold': 'buildGuildhall',
+  'sappers': 'masons',
+};
+
+String _current(String name) => _oldNames[name] ?? name;
+
 sealed class Action {
   const Action(this.player);
   final int player;
@@ -16,17 +29,17 @@ sealed class Action {
     Vertex v() => Vertex.fromJson(j['at'] as List<dynamic>);
     Edge e() => Edge.fromJson(j['at'] as List<dynamic>);
     Bag bag(String k) => Bag.fromJson((j[k] as Map).cast<String, dynamic>());
-    return switch (j['type'] as String) {
-      'placeBunker' => PlaceBunker(p, v()),
-      'placeTunnel' => PlaceTunnel(p, e()),
+    return switch (_current(j['type'] as String)) {
+      'placeInn' => PlaceInn(p, v()),
+      'placePassage' => PlacePassage(p, e()),
       'roll' => Roll(p),
       'placeTotem' => PlaceTotem(p, Hex.fromJson(j['tile'] as List<dynamic>), from: (j['from'] as num?)?.toInt()),
       'expedition' => Expedition(p, v(), Hex.fromJson(j['tile'] as List<dynamic>)),
       'feast' => Feast(p, v(), Hex.fromJson(j['tile'] as List<dynamic>)),
       'storeFood' => StoreFood(p, v()),
-      'buildTunnel' => BuildTunnel(p, e()),
-      'buildBunker' => BuildBunker(p, v()),
-      'buildStronghold' => BuildStronghold(p, v()),
+      'buildPassage' => BuildPassage(p, e()),
+      'buildInn' => BuildInn(p, v()),
+      'buildGuildhall' => BuildGuildhall(p, v()),
       'bankTrade' => BankTrade(
         p,
         Resource.values.byName(j['give'] as String),
@@ -46,7 +59,7 @@ sealed class Action {
       'buyCard' => BuyCard(p),
       'playCard' => PlayCard(
         p,
-        DevCard.values.byName(j['card'] as String),
+        DevCard.values.byName(_current(j['card'] as String)),
         at: j['at'] == null ? null : v(),
         picks: [for (final r in (j['picks'] as List<dynamic>? ?? const [])) Resource.values.byName(r as String)],
       ),
@@ -56,24 +69,24 @@ sealed class Action {
   }
 }
 
-// ---- Setup: each player places 2 Bunkers, each with a Tunnel, in snake order ---------------
+// ---- Setup: each player places 2 Inns, each with a Passage, in snake order ---------------
 
-/// A starting Bunker. The first one a player places is their Home, which no Apocalypse destroys.
-class PlaceBunker extends Action {
-  const PlaceBunker(super.player, this.at);
+/// A starting Inn. The first one a player places is their Home Inn, which no Reckoning destroys.
+class PlaceInn extends Action {
+  const PlaceInn(super.player, this.at);
   final Vertex at;
   @override
-  String get type => 'placeBunker';
+  String get type => 'placeInn';
   @override
   Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
 }
 
-/// The free Tunnel that goes with a starting Bunker, touching it.
-class PlaceTunnel extends Action {
-  const PlaceTunnel(super.player, this.at);
+/// The free Passage that goes with a starting Inn, touching it.
+class PlacePassage extends Action {
+  const PlacePassage(super.player, this.at);
   final Edge at;
   @override
-  String get type => 'placeTunnel';
+  String get type => 'placePassage';
   @override
   Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
 }
@@ -106,7 +119,7 @@ class PlaceTotem extends Action {
   };
 }
 
-/// Once per turn per Stronghold: take 1 resource from a tile around it.
+/// Once per turn per Guildhall: take 1 resource from a tile around it.
 class Expedition extends Action {
   const Expedition(super.player, this.at, this.tile);
   final Vertex at;
@@ -117,8 +130,8 @@ class Expedition extends Action {
   Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson(), 'tile': tile.toJson()};
 }
 
-/// Once a turn, for [Rules.feastCost]: one of your Bunkers sends an Expedition to a tile
-/// around it, like a Stronghold's.
+/// Once a turn, for [Rules.feastCost]: one of your Inns sends an Expedition to a tile
+/// around it, like a Guildhall's.
 class Feast extends Action {
   const Feast(super.player, this.at, this.tile);
   final Vertex at;
@@ -129,7 +142,7 @@ class Feast extends Action {
   Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson(), 'tile': tile.toJson()};
 }
 
-/// Once an Apocalypse is announced, for [Rules.storesCost]: shelter one of your buildings so
+/// Once the Reckoning is announced, for [Rules.storesCost]: shelter one of your buildings so
 /// it stands through it, as a Storm Ward does.
 class StoreFood extends Action {
   const StoreFood(super.player, this.at);
@@ -140,30 +153,30 @@ class StoreFood extends Action {
   Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
 }
 
-class BuildTunnel extends Action {
-  const BuildTunnel(super.player, this.at);
+class BuildPassage extends Action {
+  const BuildPassage(super.player, this.at);
   final Edge at;
   @override
-  String get type => 'buildTunnel';
+  String get type => 'buildPassage';
   @override
   Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
 }
 
-class BuildBunker extends Action {
-  const BuildBunker(super.player, this.at);
+class BuildInn extends Action {
+  const BuildInn(super.player, this.at);
   final Vertex at;
   @override
-  String get type => 'buildBunker';
+  String get type => 'buildInn';
   @override
   Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
 }
 
-/// Upgrade one of your Bunkers.
-class BuildStronghold extends Action {
-  const BuildStronghold(super.player, this.at);
+/// Upgrade one of your Inns.
+class BuildGuildhall extends Action {
+  const BuildGuildhall(super.player, this.at);
   final Vertex at;
   @override
-  String get type => 'buildStronghold';
+  String get type => 'buildGuildhall';
   @override
   Map<String, Object?> toJson() => {'type': type, 'player': player, 'at': at.toJson()};
 }

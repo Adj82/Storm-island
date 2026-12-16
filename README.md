@@ -1,9 +1,9 @@
 # Stormbound Isles (working title)
 
-A build-and-trade game for 3–4 players on a small hex island, built with Flutter. Build Tunnels,
-Bunkers and Strongholds to reach 10 points, while Floods and Volcanoes change what the land
-produces and the Apocalypse threatens to flatten what you built. Lore cards (Storm Wards, Totem
-Calls, Relics…) and two awards (Great Tunnel, Island Warden) add Catan-style twists.
+A build-and-trade game for 3–4 players on a small hex island, built with Flutter. Build Passages,
+Inns and Guildhalls to reach 10 points, while Floods and Volcanoes change what the land
+produces and the Reckoning threatens to flatten what you built. Lore cards (Storm Wards, Totem
+Calls, Relics…) and two awards (Great Passage, Island Warden) add Catan-style twists.
 
 - **Start here:** [docs/GAME_GUIDE.md](docs/GAME_GUIDE.md): the complete gameplay, why each rule
   exists, what is built, what is next.

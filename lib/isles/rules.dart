@@ -43,13 +43,13 @@ enum Pattern {
 enum EventKind {
   flood('Flood'),
   volcano('Volcano'),
-  apocalypse('Apocalypse');
+  reckoning('The Reckoning');
 
   const EventKind(this.label);
   final String label;
 }
 
-enum BuildKind { tunnel, bunker, stronghold }
+enum BuildKind { passage, inn, guildhall }
 
 /// The island's lore cards, bought from one shuffled deck like Catan's development cards.
 /// Fewer Totem Calls than Catan has Knights; Storm Wards take their place.
@@ -57,11 +57,11 @@ enum DevCard {
   ward(
     'Storm Ward',
     7,
-    'Guard one of your buildings, Strongholds included: the next Apocalypse leaves it untouched. Play it before the Apocalypse strikes.',
+    'Guard one of your buildings, Guildhalls included: the next Reckoning leaves it untouched. Play it before the Reckoning strikes.',
   ),
   totem('Totem Call', 6, 'Move the totem, as on a 7, and take 1 resource from a rival there.'),
   relic('Ancient Relic', 4, 'Worth 1 point. Kept hidden until the end.'),
-  sappers('Sappers', 2, 'Dig 2 Tunnels for free.'),
+  masons('Masons', 2, 'Build 2 Passages for free.'),
   bounty('Bounty', 3, 'Take any 2 resources from the bank.'),
   tribute('Tribute', 2, 'Name a resource: every rival hands you all of theirs.');
 
@@ -75,7 +75,7 @@ enum DevCard {
 
 /// The two titles worth points that move between players, like Longest Road and Largest Army.
 enum Award {
-  tunnel('Great Tunnel', 'Longest unbroken line of Tunnels, at least 5'),
+  passage('Great Passage', 'Longest unbroken line of Passages, at least 5'),
   warden('Island Warden', 'Most Totem Calls and Storm Wards played, at least 3');
 
   const Award(this.label, this.text);
@@ -144,12 +144,12 @@ abstract final class Rules {
   static const maxPlayers = 4;
 
   static const targetPoints = 10;
-  static const bunkerPoints = 1;
-  static const strongholdPoints = 2;
+  static const innPoints = 1;
+  static const guildhallPoints = 2;
 
-  static const maxTunnels = 15;
-  static const maxBunkers = 5;
-  static const maxStrongholds = 4;
+  static const maxPassages = 15;
+  static const maxInns = 5;
+  static const maxGuildhalls = 4;
 
   /// How often a thrown 7 is thrown again (once): a 7 comes about 1 roll in 7.5 instead of 1
   /// in 6, a little rarer than fair dice.
@@ -177,31 +177,31 @@ abstract final class Rules {
   static const harbourGaps = [3, 3, 4, 3, 3, 4, 3, 3, 4];
 
   /// Costs follow Catan's: wood is lumber, clay brick, wheat grain, fish wool, stone ore.
-  /// Tunnel = road, Bunker = settlement, Stronghold = city, lore card = development card.
+  /// Passage = road, Inn = settlement, Guildhall = city, lore card = development card.
   static Bag cost(BuildKind k) => switch (k) {
-    BuildKind.tunnel => Bag({Resource.wood: 1, Resource.clay: 1}),
-    BuildKind.bunker => Bag({Resource.wood: 1, Resource.clay: 1, Resource.wheat: 1, Resource.fish: 1}),
-    BuildKind.stronghold => Bag({Resource.stone: 3, Resource.wheat: 2}),
+    BuildKind.passage => Bag({Resource.wood: 1, Resource.clay: 1}),
+    BuildKind.inn => Bag({Resource.wood: 1, Resource.clay: 1, Resource.wheat: 1, Resource.fish: 1}),
+    BuildKind.guildhall => Bag({Resource.stone: 3, Resource.wheat: 2}),
   };
 
   static final cardCost = Bag({Resource.stone: 1, Resource.fish: 1, Resource.wheat: 1});
 
-  /// A Feast: once a turn, one of your Bunkers sends an Expedition, as a Stronghold does.
+  /// A Feast: once a turn, one of your Inns sends an Expedition, as a Guildhall does.
   static final feastCost = Bag({Resource.wheat: 1, Resource.fish: 1});
 
-  /// Food stores: once an Apocalypse is announced, shelter one building so it stands through it.
+  /// Food stores: once the Reckoning is announced, shelter one building so it stands through it.
   static final storesCost = Bag({Resource.wheat: 2, Resource.fish: 2});
 
-  /// The Great Tunnel and the Island Warden are each worth this many points.
+  /// The Great Passage and the Island Warden are each worth this many points.
   static const awardPoints = 2;
-  static const greatTunnelMin = 5;
+  static const greatPassageMin = 5;
   static const wardenMin = 3;
 
   /// What a Bounty card takes from the bank.
   static const bountyTake = 2;
 
-  /// The free Tunnels a Sappers card digs.
-  static const sappersTunnels = 2;
+  /// The free Passages a Masons card builds.
+  static const masonsPassages = 2;
 
   // ---- The island ---------------------------------------------------------------------------
 
@@ -232,18 +232,18 @@ abstract final class Rules {
   static bool isWarningRound(int round) => round % eventEvery == eventEvery - 1;
   static bool isEventRound(int round) => round % eventEvery == 0;
 
-  /// How much likelier the Apocalypse gets with each disaster that is not one, in percent.
-  static const apocalypseStep = 40;
-  static const apocalypseCap = 80;
+  /// How much likelier the Reckoning gets with each disaster that is not one, in percent.
+  static const reckoningStep = 40;
+  static const reckoningCap = 80;
 
-  /// Right after an Apocalypse, the chance that the next event is another one.
-  static const apocalypseAgain = 5;
+  /// Right after the Reckoning, the chance that the next event is another one.
+  static const reckoningAgain = 5;
 
-  /// Chance in percent that the next event is the Apocalypse. Never the first event;
+  /// Chance in percent that the next event is the Reckoning. Never the first event;
   /// +40% for each disaster since the last one (at most 80%); only 5% right after one.
-  static int apocalypseChance({required int eventsSinceApocalypse, required bool hadApocalypse}) {
-    if (eventsSinceApocalypse == 0) return hadApocalypse ? apocalypseAgain : 0;
-    return (apocalypseStep * eventsSinceApocalypse).clamp(0, apocalypseCap);
+  static int reckoningChance({required int eventsSinceReckoning, required bool hadReckoning}) {
+    if (eventsSinceReckoning == 0) return hadReckoning ? reckoningAgain : 0;
+    return (reckoningStep * eventsSinceReckoning).clamp(0, reckoningCap);
   }
 
   /// The totem. Whoever rolls a 7 moves it to any land tile and takes this many resources

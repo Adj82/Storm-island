@@ -22,16 +22,16 @@ void main() {
     expect(t.me, isNull);
     t.takeDevice();
     expect(t.me, 3);
-    humanMove(t); // Bunker
-    expect(t.mustPass, isFalse, reason: 'the same player places the Tunnel');
-    humanMove(t); // Tunnel
+    humanMove(t); // Inn
+    expect(t.mustPass, isFalse, reason: 'the same player places the Passage');
+    humanMove(t); // Passage
     expect(t.game.actor, 2);
     expect(t.mustPass, isTrue);
     expect(t.me, isNull);
     t.takeDevice();
     humanMove(t);
     humanMove(t);
-    // Bots place their Bunkers on their own, then it is P3's turn again, who still holds the device.
+    // Bots place their Inns on their own, then it is P3's turn again, who still holds the device.
     for (var i = 0; i < 8 && t.game.actor != 2; i++) {
       await tester.pump(const Duration(milliseconds: 10));
     }
@@ -86,7 +86,7 @@ void main() {
     expect(t.myMove, isFalse);
     await tester.pump(const Duration(milliseconds: 10));
     await tester.pump(const Duration(milliseconds: 10));
-    expect(t.myMove, isTrue, reason: 'the bot placed its Bunker and Tunnel');
+    expect(t.myMove, isTrue, reason: 'the bot placed its Inn and Passage');
     await t.close();
   });
 

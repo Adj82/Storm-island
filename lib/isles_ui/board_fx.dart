@@ -15,8 +15,8 @@ import 'look.dart';
 /// What the board looked like, to tell what changed.
 class BoardSnapshot {
   BoardSnapshot.of(Game g)
-    : buildings = {for (final e in g.buildings.entries) e.key: (e.value.owner, e.value.stronghold)},
-      tunnels = Map.of(g.tunnels),
+    : buildings = {for (final e in g.buildings.entries) e.key: (e.value.owner, e.value.guildhall)},
+      passages = Map.of(g.passages),
       totem = g.totem,
       effects = {for (final t in g.tiles.values) t.hex: t.effect},
       turn = (g.round, g.current),
@@ -27,7 +27,7 @@ class BoardSnapshot {
       over = g.phase == Phase.over;
 
   final Map<Vertex, (int, bool)> buildings;
-  final Map<Edge, int> tunnels;
+  final Map<Edge, int> passages;
   final Hex? totem;
   final Map<Hex, TileEffect?> effects;
   final (int, int) turn;
@@ -38,10 +38,10 @@ class BoardSnapshot {
   /// The trade on the table, to tell when a new offer or counter-offer is made.
   final Offer? offer;
 
-  /// The last disaster to strike, to tell when a new one does (an Apocalypse changes no tile).
+  /// The last disaster to strike, to tell when a new one does (the Reckoning changes no tile).
   final Announcement? last;
 
-  bool _apocalypseIn(Game g) => !identical(g.lastEvent, last) && g.lastEvent?.kind == EventKind.apocalypse;
+  bool _reckoningIn(Game g) => !identical(g.lastEvent, last) && g.lastEvent?.kind == EventKind.reckoning;
 
   /// The sounds for going from [this] to [g]'s state: each a name in assets/sounds and a delay
   /// in seconds, timed with the animations [changesTo] makes.
@@ -49,9 +49,9 @@ class BoardSnapshot {
     final cues = <(String, double)>[];
     final built = g.buildings.entries.any((e) {
       final before = buildings[e.key];
-      return before == null || (e.value.stronghold && !before.$2);
+      return before == null || (e.value.guildhall && !before.$2);
     });
-    if (built || g.tunnels.keys.any((e) => !tunnels.containsKey(e))) cues.add(('isles_build', 0));
+    if (built || g.passages.keys.any((e) => !passages.containsKey(e))) cues.add(('isles_build', 0));
     if (buildings.keys.any((v) => !g.buildings.containsKey(v))) cues.add(('isles_ruin', 0.3));
     if (g.totem != totem && g.totem != null && totem != null) cues.add(('isles_build', 0.2));
     final newRoll = g.rolled && (!rolled || turn != (g.round, g.current));
@@ -73,11 +73,11 @@ class BoardSnapshot {
       for (final t in g.tiles.values)
         if (t.effect case final e? when !identical(e, effects[t.hex])) e.cause,
     };
-    if (struck.contains(EventKind.flood) || struck.contains(EventKind.apocalypse)) cues.add(('isles_flood', 0));
-    if (struck.contains(EventKind.volcano) || struck.contains(EventKind.apocalypse)) cues.add(('isles_volcano', 0));
+    if (struck.contains(EventKind.flood) || struck.contains(EventKind.reckoning)) cues.add(('isles_flood', 0));
+    if (struck.contains(EventKind.volcano) || struck.contains(EventKind.reckoning)) cues.add(('isles_volcano', 0));
     if (g.offer != null && !identical(g.offer, offer)) cues.add(('offer', 0));
     if (g.offer == null && offer != null && g.log.isNotEmpty && g.log.last.contains('accepts')) cues.add(('deal', 0));
-    if (_apocalypseIn(g)) {
+    if (_reckoningIn(g)) {
       cues
         ..add(('isles_thunder', 0))
         ..add(('isles_volcano', 0.4));
@@ -93,12 +93,12 @@ class BoardSnapshot {
     final fx = <Fx>[];
     for (final MapEntry(key: v, value: b) in g.buildings.entries) {
       final before = buildings[v];
-      if (before == null || (b.stronghold && !before.$2)) {
-        fx.add(BuildFx.corner(now, v, Look.player(b.owner), big: b.stronghold));
+      if (before == null || (b.guildhall && !before.$2)) {
+        fx.add(BuildFx.corner(now, v, Look.player(b.owner), big: b.guildhall));
       }
     }
-    for (final MapEntry(key: e, value: p) in g.tunnels.entries) {
-      if (!tunnels.containsKey(e)) fx.add(BuildFx.side(now, e, Look.player(p)));
+    for (final MapEntry(key: e, value: p) in g.passages.entries) {
+      if (!passages.containsKey(e)) fx.add(BuildFx.side(now, e, Look.player(p)));
     }
     for (final v in buildings.keys) {
       if (!g.buildings.containsKey(v)) fx.add(RuinFx(now + 0.3, v));
@@ -117,7 +117,7 @@ class BoardSnapshot {
           final gains = [
             for (final v in t.hex.corners)
               if (g.buildings[v] case final b?)
-                if ((b.stronghold ? 2 : 1) * m > 0) (v, b.owner, (b.stronghold ? 2 : 1) * m),
+                if ((b.guildhall ? 2 : 1) * m > 0) (v, b.owner, (b.guildhall ? 2 : 1) * m),
           ];
           fx.add(HarvestFx(now + 0.9 + i * 0.3, t.hex, r, gains, m));
           i++;
@@ -141,10 +141,10 @@ class BoardSnapshot {
       if (g.lastEvent?.kind == EventKind.flood) fx.add(SurgeFx(now));
       fx.add(FlashFx(now, const Color(0xFFD8E6FF), 0.22, 0.5));
     }
-    if (_apocalypseIn(g)) {
+    if (_reckoningIn(g)) {
       fx
         ..add(FlashFx(now, const Color(0xFF000000), 0.55, 3.0))
-        ..add(ApocalypseFx(now, g.tiles.keys.toList()));
+        ..add(ReckoningFx(now, g.tiles.keys.toList()));
     }
     if (g.next != null && next == null) fx.add(FlashFx(now, Look.event(g.next!.kind), 0.12, 0.9));
     return fx;
@@ -166,7 +166,7 @@ double _easeOut(double t) => 1 - math.pow(1 - t, 3).toDouble();
 double _bump(double t, double fadeIn, double fadeOut) =>
     (t < fadeIn ? t / fadeIn : 1.0) * (t > 1 - fadeOut ? (1 - t) / fadeOut : 1.0);
 
-/// A new building or tunnel: a ring of its owner's colour and a puff of dust.
+/// A new building or passage: a ring of its owner's colour and a puff of dust.
 class BuildFx extends Fx {
   BuildFx.corner(double start, Vertex this.vertex, this.colour, {this.big = false}) : edge = null, super(start, 1.7);
   BuildFx.side(double start, Edge this.edge, this.colour) : vertex = null, big = false, super(start, 1.4);
@@ -526,10 +526,10 @@ class SurgeFx extends Fx {
   }
 }
 
-/// The Apocalypse: a blood-red shockwave rolling out from the island's heart, the ground lit
+/// The Reckoning: a blood-red shockwave rolling out from the island's heart, the ground lit
 /// from below along every tile's seams, and the sky flaring.
-class ApocalypseFx extends Fx {
-  ApocalypseFx(double start, this.tiles) : super(start, 3.0);
+class ReckoningFx extends Fx {
+  ReckoningFx(double start, this.tiles) : super(start, 3.0);
   final List<Hex> tiles;
 
   @override
@@ -664,7 +664,7 @@ class EruptionFx extends Fx {
   }
 }
 
-/// What an Apocalypse does to a Bunker: a flash of fire and a column of smoke.
+/// What the Reckoning does to an Inn: a flash of fire and a column of smoke.
 class RuinFx extends Fx {
   RuinFx(double start, this.vertex) : super(start, 2.0);
   final Vertex vertex;
@@ -822,7 +822,7 @@ class FxPainter extends CustomPainter {
     for (final MapEntry(key: v, value: b) in game.buildings.entries) {
       final at = l.corner(v);
       final f = 0.75 + 0.25 * math.sin(now * 7.3 + v.hashCode % 17) * math.sin(now * 3.1 + v.hashCode % 5);
-      final r = u * (b.stronghold ? 0.5 : 0.38);
+      final r = u * (b.guildhall ? 0.5 : 0.38);
       final rect = Rect.fromCenter(center: at, width: r * 2, height: r * 2 * l.squash);
       c.drawOval(
         rect,
@@ -841,7 +841,7 @@ class FxPainter extends CustomPainter {
   /// The tiles the coming disaster will hit, breathing in its colour.
   void _warnings(Canvas c, double now) {
     final next = game.next;
-    if (next == null || next.kind == EventKind.apocalypse) return;
+    if (next == null || next.kind == EventKind.reckoning) return;
     final colour = Look.event(next.kind);
     final pulse = 0.5 + 0.5 * math.sin(now * math.pi * 2 / 1.8);
     for (final h in game.nextTiles) {

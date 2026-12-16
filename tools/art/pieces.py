@@ -1,7 +1,7 @@
 """Player pieces and board tokens, built in Blender from code and rendered as sprites.
 
 Each piece is modelled at its board anchor (a corner for buildings, a side's midpoint for
-tunnels, a tile's centre for the totem and plaque) standing on z = 0, and rendered over an
+passages, a tile's centre for the totem and plaque) standing on z = 0, and rendered over an
 invisible shadow catcher so its contact shadow comes with the sprite.
 Ownership must read at a glance on a small screen, so every player piece carries a large
 area of its owner's colour facing the camera (painted roof tiles, a hanging banner) and a
@@ -151,7 +151,7 @@ def brazier(objs, x, y, z, scale=1.0, light=0.35):
 
 # ---- Buildings ------------------------------------------------------------------------------------
 
-def bunker(colour_name, home=False):
+def inn(colour_name, home=False):
     """A squat stone blockhouse dug half into an earth bank, roofed in its owner's colour."""
     p = P()
     col = COLOURS[colour_name]
@@ -163,10 +163,10 @@ def bunker(colour_name, home=False):
     objs.append(berm)
     # the blockhouse
     w, d, h = 0.2, 0.15, 0.085
-    objs.append(A.box('bunker_body', (w, d, h), (0, 0, h / 2), p['blocks'], bevel=0.004))
+    objs.append(A.box('inn_body', (w, d, h), (0, 0, h / 2), p['blocks'], bevel=0.004))
     # a heavy lintel band of darker stone
-    objs.append(A.box('bunker_band', (w + 0.01, d + 0.01, 0.018), (0, 0, h - 0.004), p['stone'], bevel=0.002))
-    roof = pyramid_roof('bunker_roof', w, d, 0.075, painted(f'roof_{colour_name}', col))
+    objs.append(A.box('inn_band', (w + 0.01, d + 0.01, 0.018), (0, 0, h - 0.004), p['stone'], bevel=0.002))
+    roof = pyramid_roof('inn_roof', w, d, 0.075, painted(f'roof_{colour_name}', col))
     roof.location = (0, 0, h + 0.005)
     objs.append(roof)
     # firing slits and an iron-studded door on the south face (towards the camera)
@@ -192,7 +192,7 @@ def bunker(colour_name, home=False):
     return objs
 
 
-def stronghold(colour_name, home=False):
+def guildhall(colour_name, home=False):
     """A stone keep with a corner turret and a hall, its roofs and banner in its owner's colour."""
     p = P()
     col = COLOURS[colour_name]
@@ -237,7 +237,7 @@ def stronghold(colour_name, home=False):
 
 
 def ruin():
-    """What an Apocalypse leaves of a Bunker: broken walls and scorched rubble."""
+    """What the Reckoning leaves of an Inn: broken walls and scorched rubble."""
     p = P()
     objs = []
     rng = random.Random(4)
@@ -260,19 +260,19 @@ def ruin():
     return objs
 
 
-# ---- Tunnels -------------------------------------------------------------------------------------
+# ---- Passages -------------------------------------------------------------------------------------
 
-TUNNEL_LENGTH = 0.5
+PASSAGE_LENGTH = 0.5
 VAULT_SQUASH = 0.62
 
 
-def tunnel(colour_name, angle_deg):
+def passage(colour_name, angle_deg):
     """A covered passage dug along a tile side: a low vault of tiles in the owner's colour
     between stone ribs, with dark arched mouths at both ends. Modelled along X, then turned."""
     p = P()
     col = COLOURS[colour_name]
     objs = []
-    L = TUNNEL_LENGTH
+    L = PASSAGE_LENGTH
     r = 0.072
 
     def along_x(o, squash=True):
@@ -294,7 +294,7 @@ def tunnel(colour_name, angle_deg):
         lx = sx * (L / 2 - 0.014)
         objs.append(A.box('lantern', (0.012, 0.012, 0.016), (lx, -0.03, r * VAULT_SQUASH + 0.03), p['window']))
         objs.append(A.cylinder('lantern_post', 0.0025, 0.05, (lx, -0.03, r * VAULT_SQUASH + 0.0), p['iron'], 5))
-    pivot = bpy.data.objects.new('tunnel_pivot', None)
+    pivot = bpy.data.objects.new('passage_pivot', None)
     A.link(pivot)
     for o in objs:
         o.parent = pivot
@@ -407,7 +407,7 @@ def plaque(hot=False):
 # ---- Rendering ------------------------------------------------------------------------------------
 
 PIECE_SCALE = 1.3  # pieces are drawn a little larger than life so they read on a phone
-BUILDING_SCALE = 1.75  # bunkers and strongholds larger still: they are what a player looks for
+BUILDING_SCALE = 1.75  # inns and guildhalls larger still: they are what a player looks for
 
 
 def enlarge(k=PIECE_SCALE):
@@ -436,7 +436,7 @@ def fresh_scene():
 
 def render_all(entries, shoot, wanted, ppu):
     for colour in COLOURS:
-        for kind, fn in (('bunker', bunker), ('stronghold', stronghold)):
+        for kind, fn in (('inn', inn), ('guildhall', guildhall)):
             for home in (False, True):
                 name = f'{kind}{"_home" if home else ""}_{colour}'
                 if not wanted(kind, colour, name):
@@ -446,11 +446,11 @@ def render_all(entries, shoot, wanted, ppu):
                 enlarge(BUILDING_SCALE)
                 shoot(name, 'pieces', 2.16, 1.86, 0.5, entries)
         for ang in (30, 90, 150):
-            name = f'tunnel{ang}_{colour}'
-            if not wanted('tunnel', colour, name):
+            name = f'passage{ang}_{colour}'
+            if not wanted('passage', colour, name):
                 continue
             fresh_scene()
-            tunnel(colour, ang)
+            passage(colour, ang)
             enlarge()
             shoot(name, 'pieces', 1.1, 0.75, 0.45, entries)
     for name, build, frame in (('totem', totem, (1.4, 1.25, 0.35)), ('ruin', ruin, (1.0, 0.5, 0.3)),

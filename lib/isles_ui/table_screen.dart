@@ -216,7 +216,7 @@ class _TableState extends State<_Table> {
             for (final v in tile.hex.corners) {
               final b = g.buildings[v];
               if (b == null) continue;
-              for (var k = 0; k < (b.stronghold ? 2 : 1) * m; k++) {
+              for (var k = 0; k < (b.guildhall ? 2 : 1) * m; k++) {
                 fly(onTile(tile.hex), seat(b.owner), r: r, delay: 1.5 + i++ * 0.22, holdFor: b.owner);
               }
             }
@@ -264,15 +264,15 @@ class _TableState extends State<_Table> {
         switch (kind) {
           EventKind.flood => 'FLOOD',
           EventKind.volcano => 'VOLCANO',
-          EventKind.apocalypse => 'APOCALYPSE',
+          EventKind.reckoning => 'THE RECKONING',
         },
         switch (kind) {
           EventKind.flood => 'The sea rises over the coast',
           EventKind.volcano => 'The crater blows',
-          EventKind.apocalypse => 'The storm takes the island',
+          EventKind.reckoning => 'The storm takes the island',
         },
         Look.event(kind),
-        duration: kind == EventKind.apocalypse ? 3.0 : 2.4,
+        duration: kind == EventKind.reckoning ? 3.0 : 2.4,
         edges: true,
       );
     }
@@ -284,12 +284,12 @@ class _TableState extends State<_Table> {
         switch (next.kind) {
           EventKind.flood => 'FLOOD COMING',
           EventKind.volcano => 'VOLCANO COMING',
-          EventKind.apocalypse => 'APOCALYPSE COMING',
+          EventKind.reckoning => 'THE RECKONING COMES',
         },
         switch (next.kind) {
           EventKind.flood => 'Next round the sea rises over the whole coast and the totem\'s tile',
           EventKind.volcano => 'Next round the crater blows: the marked tiles are hit',
-          EventKind.apocalypse => 'Next round the storm strikes the buildings',
+          EventKind.reckoning => 'Next round the storm strikes the buildings',
         },
         Look.event(next.kind),
         delay: calls.isEmpty ? 0.3 : 2.6,
@@ -679,10 +679,12 @@ class _FlightPainter extends CustomPainter {
       textDirection: TextDirection.ltr,
     )..layout();
     final up = -t * 10;
+    // long titles (THE RECKONING COMES) shrink to fit narrow windows instead of running off the edges
+    final fit = math.min(1.0, size.width * 0.92 / title.width);
     c
       ..save()
       ..translate(centre.dx, centre.dy + up)
-      ..scale(punch);
+      ..scale(punch * fit);
     title.paint(c, Offset(-title.width / 2, -title.height * 0.62));
     c.restore();
     if (k.sub.isEmpty) return;
@@ -865,9 +867,9 @@ class _SeatCard extends StatelessWidget {
         _stat(Icons.style_outlined, player.hand.total - _Incoming.of(context, p).total, 'Resource cards in hand'),
         _stat(Icons.auto_stories_outlined, player.cards.length, 'Lore cards in hand'),
         if (!compact) ...[
-          _stat(Icons.cottage_outlined, g.bunkers(p), 'Bunkers'),
-          _stat(Icons.fort_outlined, g.strongholds(p), 'Strongholds'),
-          _stat(Icons.route_outlined, g.longestTunnel(p), 'Longest line of Tunnels'),
+          _stat(Icons.cottage_outlined, g.inns(p), 'Inns'),
+          _stat(Icons.fort_outlined, g.guildhalls(p), 'Guildhalls'),
+          _stat(Icons.route_outlined, g.longestPassage(p), 'Longest line of Passages'),
         ],
         for (final a in awards) _AwardBadge(a, compact: compact),
       ],
@@ -1032,7 +1034,7 @@ class _AwardBadge extends StatelessWidget {
 }
 
 IconData _awardIcon(Award a) => switch (a) {
-  Award.tunnel => Icons.route,
+  Award.passage => Icons.route,
   Award.warden => Icons.shield_moon,
 };
 
@@ -1087,10 +1089,10 @@ String? _hint(TableCubit t, TableState s) {
     return g.offer != null ? '$who is thinking about the offer…' : '$who is playing…';
   }
   if (g.phase == Phase.setup) {
-    if (g.setupBunker != null) return 'Tap a glowing side next to it for its free Tunnel.';
+    if (g.setupInn != null) return 'Tap a glowing side next to it for its free Passage.';
     return g.setupStep >= g.playerCount
-        ? 'Place your second Bunker on a glowing corner. You get 1 of each resource around it.'
-        : 'Place your Home Bunker on a glowing corner. No Apocalypse can destroy it.';
+        ? 'Place your second Inn on a glowing corner. You get 1 of each resource around it.'
+        : 'Place your Home Inn on a glowing corner. No Reckoning can destroy it.';
   }
   if (g.discarding.isNotEmpty) {
     return 'A 7 and you hold more than ${Rules.handLimit} cards: discard ${g.discardOwed[me]} of them.';
@@ -1110,20 +1112,20 @@ String? _hint(TableCubit t, TableState s) {
   }
   if (!g.rolled) return 'Your turn: roll the dice.';
   return switch (s.tool) {
-    Tool.tunnel =>
-      g.freeTunnels > 0 ? 'Tap a glowing side to dig a free Tunnel.' : 'Tap a glowing side to dig a Tunnel.',
-    Tool.bunker => 'Tap a glowing corner to build a Bunker.',
-    Tool.stronghold => 'Tap one of your Bunkers to raise it into a Stronghold.',
+    Tool.passage =>
+      g.freePassages > 0 ? 'Tap a glowing side to build a free Passage.' : 'Tap a glowing side to build a Passage.',
+    Tool.inn => 'Tap a glowing corner to build an Inn.',
+    Tool.guildhall => 'Tap one of your Inns to raise it into a Guildhall.',
     Tool.expedition => 'Tap a tile: the number shows what it gives this round.',
     Tool.ward => 'Tap one of your buildings to guard it with the Storm Ward.',
-    Tool.feast => 'Feast: tap a tile next to one of your Bunkers. The number shows what it gives this round.',
-    Tool.stores => 'Food stores: tap one of your buildings to shelter it from the Apocalypse.',
+    Tool.feast => 'Feast: tap a tile next to one of your Inns. The number shows what it gives this round.',
+    Tool.stores => 'Food stores: tap one of your buildings to shelter it from the Reckoning.',
     Tool.none when g.finalRound =>
       'FINAL ROUND: ${g.players[g.reached.first].name} has ${Rules.targetPoints} points. '
           'Highest score when the round ends wins.',
     Tool.none =>
-      g.freeTunnels > 0
-          ? 'Sappers: you have ${g.freeTunnels} free Tunnel${g.freeTunnels == 1 ? '' : 's'} to dig.'
+      g.freePassages > 0
+          ? 'Masons: you have ${g.freePassages} free Passage${g.freePassages == 1 ? '' : 's'} to build.'
           : null,
   };
 }
@@ -1256,7 +1258,7 @@ String? _loreBlock(Game g, int me, DevCard c) {
       c,
       at: [
         for (final e in g.buildings.entries)
-          if (e.value.owner == me && (!e.value.home || e.value.stronghold) && !e.value.warded) e.key,
+          if (e.value.owner == me && (!e.value.home || e.value.guildhall) && !e.value.warded) e.key,
       ].firstOrNull,
     ),
     DevCard.bounty => PlayCard(me, c, picks: const [Resource.wood, Resource.wood]),
@@ -1265,7 +1267,7 @@ String? _loreBlock(Game g, int me, DevCard c) {
   };
   final why = g.validate(probe);
   if (why == 'Pick one of your buildings to guard.') {
-    return 'You have no building to guard yet (your Home Bunker is safe already).';
+    return 'You have no building to guard yet (your Home Inn is safe already).';
   }
   return why;
 }
@@ -1314,9 +1316,9 @@ class _LoreDialogState extends State<_LoreDialog> {
           error = t.act(PlayCard(me, c, picks: chosen));
         case DevCard.tribute:
           error = t.act(PlayCard(me, c, picks: [named!]));
-        case DevCard.sappers:
+        case DevCard.masons:
           error = t.act(PlayCard(me, c));
-          if (error == null && t.state.tool != Tool.tunnel) t.setTool(Tool.tunnel);
+          if (error == null && t.state.tool != Tool.passage) t.setTool(Tool.passage);
         case DevCard.totem || DevCard.relic:
           error = t.act(PlayCard(me, c));
       }
@@ -1496,20 +1498,20 @@ class _Moves extends StatelessWidget {
     final hand = g.players[me].hand;
     final free = [
       for (final e in g.buildings.entries)
-        if (e.value.owner == me && e.value.stronghold && !g.expeditionsUsed.contains(e.key)) e.key,
+        if (e.value.owner == me && e.value.guildhall && !g.expeditionsUsed.contains(e.key)) e.key,
     ];
     String? blocked(BuildKind k) {
       final (left, spots) = switch (k) {
-        BuildKind.tunnel => (g.tunnelCount(me) < Rules.maxTunnels, g.tunnelSpots(me).isNotEmpty),
-        BuildKind.bunker => (g.bunkers(me) < Rules.maxBunkers, g.bunkerSpots(me).isNotEmpty),
-        BuildKind.stronghold => (
-          g.strongholds(me) < Rules.maxStrongholds,
-          g.buildings.values.any((b) => b.owner == me && !b.stronghold),
+        BuildKind.passage => (g.passageCount(me) < Rules.maxPassages, g.passageSpots(me).isNotEmpty),
+        BuildKind.inn => (g.inns(me) < Rules.maxInns, g.innSpots(me).isNotEmpty),
+        BuildKind.guildhall => (
+          g.guildhalls(me) < Rules.maxGuildhalls,
+          g.buildings.values.any((b) => b.owner == me && !b.guildhall),
         ),
       };
       if (!left) return 'None left';
-      if (!spots) return k == BuildKind.bunker ? 'No free corner on your Tunnels' : 'Nowhere to build';
-      if (k == BuildKind.tunnel && g.freeTunnels > 0) return null;
+      if (!spots) return k == BuildKind.inn ? 'No free corner on your Passages' : 'Nowhere to build';
+      if (k == BuildKind.passage && g.freePassages > 0) return null;
       if (!hand.covers(Rules.cost(k))) return 'Need ${hand.shortfall(Rules.cost(k))}';
       return null;
     }
@@ -1517,14 +1519,14 @@ class _Moves extends StatelessWidget {
     final buyBlock = g.validate(BuyCard(me));
     return wrap([
       for (final (k, tk) in [
-        (BuildKind.tunnel, Tool.tunnel),
-        (BuildKind.bunker, Tool.bunker),
-        (BuildKind.stronghold, Tool.stronghold),
+        (BuildKind.passage, Tool.passage),
+        (BuildKind.inn, Tool.inn),
+        (BuildKind.guildhall, Tool.guildhall),
       ])
         _MoveButton(
           icon: Look.buildIcon(k),
-          title: k == BuildKind.tunnel && g.freeTunnels > 0 ? 'Free Tunnel ×${g.freeTunnels}' : Look.buildName(k),
-          cost: k == BuildKind.tunnel && g.freeTunnels > 0 ? null : Rules.cost(k),
+          title: k == BuildKind.passage && g.freePassages > 0 ? 'Free Passage ×${g.freePassages}' : Look.buildName(k),
+          cost: k == BuildKind.passage && g.freePassages > 0 ? null : Rules.cost(k),
           why: blocked(k),
           selected: s.tool == tk,
           onTap: () => t.setTool(tk),
@@ -1545,7 +1547,7 @@ class _Moves extends StatelessWidget {
           selected: s.tool == Tool.expedition,
           onTap: () => t.setTool(Tool.expedition),
         ),
-      if (g.buildings.values.any((b) => b.owner == me && !b.stronghold))
+      if (g.buildings.values.any((b) => b.owner == me && !b.guildhall))
         _MoveButton(
           icon: Icons.restaurant,
           title: 'Feast',
@@ -1555,21 +1557,21 @@ class _Moves extends StatelessWidget {
               : hand.covers(Rules.feastCost)
               ? null
               : 'Need ${hand.shortfall(Rules.feastCost)}',
-          note: 'A Bunker sends an Expedition to a tile next to it',
+          note: 'An Inn sends an Expedition to a tile next to it',
           selected: s.tool == Tool.feast,
           onTap: () => t.setTool(Tool.feast),
         ),
-      if (g.next?.kind == EventKind.apocalypse)
+      if (g.next?.kind == EventKind.reckoning)
         _MoveButton(
           icon: Icons.inventory_2,
           title: 'Food stores',
           cost: Rules.storesCost,
-          why: !g.buildings.values.any((b) => b.owner == me && (!b.home || b.stronghold) && !b.warded)
+          why: !g.buildings.values.any((b) => b.owner == me && (!b.home || b.guildhall) && !b.warded)
               ? 'Nothing left to shelter'
               : hand.covers(Rules.storesCost)
               ? null
               : 'Need ${hand.shortfall(Rules.storesCost)}',
-          note: 'Shelter one building from the coming Apocalypse',
+          note: 'Shelter one building from the coming Reckoning',
           selected: s.tool == Tool.stores,
           onTap: () => t.setTool(Tool.stores),
         ),
@@ -1705,17 +1707,17 @@ class _Board extends StatelessWidget {
 
   Game get g => t.game;
 
-  /// Every Stronghold of [p] that has not sent its Expedition this turn.
-  List<Vertex> _freeStrongholds(int p) => [
+  /// Every Guildhall of [p] that has not sent its Expedition this turn.
+  List<Vertex> _freeGuildhalls(int p) => [
     for (final e in g.buildings.entries)
-      if (e.value.owner == p && e.value.stronghold && !g.expeditionsUsed.contains(e.key)) e.key,
+      if (e.value.owner == p && e.value.guildhall && !g.expeditionsUsed.contains(e.key)) e.key,
   ];
 
   BoardTargets _targets() {
     final p = t.me;
     if (p == null || !t.myMove) return BoardTargets.none;
     if (g.phase == Phase.setup) {
-      final placed = g.setupBunker;
+      final placed = g.setupInn;
       if (placed == null) {
         return BoardTargets(
           corners: {
@@ -1727,7 +1729,7 @@ class _Board extends StatelessWidget {
       return BoardTargets(
         sides: {
           for (final e in placed.edges)
-            if (g.edgeOnIsland(e) && !g.tunnels.containsKey(e)) e,
+            if (g.edgeOnIsland(e) && !g.passages.containsKey(e)) e,
         },
       );
     }
@@ -1743,37 +1745,37 @@ class _Board extends StatelessWidget {
     }
     if (!g.rolled) return BoardTargets.none;
     return switch (s.tool) {
-      Tool.tunnel => BoardTargets(sides: g.tunnelSpots(p).toSet()),
-      Tool.bunker => BoardTargets(corners: g.bunkerSpots(p).toSet()),
-      Tool.stronghold => BoardTargets(
+      Tool.passage => BoardTargets(sides: g.passageSpots(p).toSet()),
+      Tool.inn => BoardTargets(corners: g.innSpots(p).toSet()),
+      Tool.guildhall => BoardTargets(
         corners: {
           for (final e in g.buildings.entries)
-            if (e.value.owner == p && !e.value.stronghold) e.key,
+            if (e.value.owner == p && !e.value.guildhall) e.key,
         },
       ),
       Tool.expedition => BoardTargets(
         tiles: {
-          for (final v in _freeStrongholds(p))
+          for (final v in _freeGuildhalls(p))
             for (final h in g.expeditionTiles(v)) h: '+${g.expeditionYield(h)}',
         },
       ),
       Tool.ward => BoardTargets(
         corners: {
           for (final e in g.buildings.entries)
-            if (e.value.owner == p && (!e.value.home || e.value.stronghold) && !e.value.warded) e.key,
+            if (e.value.owner == p && (!e.value.home || e.value.guildhall) && !e.value.warded) e.key,
         },
       ),
       Tool.feast => BoardTargets(
         tiles: {
           for (final e in g.buildings.entries)
-            if (e.value.owner == p && !e.value.stronghold)
+            if (e.value.owner == p && !e.value.guildhall)
               for (final h in g.expeditionTiles(e.key)) h: '+${g.expeditionYield(h)}',
         },
       ),
       Tool.stores => BoardTargets(
         corners: {
           for (final e in g.buildings.entries)
-            if (e.value.owner == p && (!e.value.home || e.value.stronghold) && !e.value.warded) e.key,
+            if (e.value.owner == p && (!e.value.home || e.value.guildhall) && !e.value.warded) e.key,
         },
       ),
       Tool.none => BoardTargets.none,
@@ -1824,11 +1826,11 @@ class _Board extends StatelessWidget {
         targets: _targets(),
         onCorner: (v) {
           if (g.phase == Phase.setup) {
-            t.act(PlaceBunker(p, v));
-          } else if (s.tool == Tool.bunker) {
-            t.act(BuildBunker(p, v));
-          } else if (s.tool == Tool.stronghold) {
-            t.act(BuildStronghold(p, v));
+            t.act(PlaceInn(p, v));
+          } else if (s.tool == Tool.inn) {
+            t.act(BuildInn(p, v));
+          } else if (s.tool == Tool.guildhall) {
+            t.act(BuildGuildhall(p, v));
           } else if (s.tool == Tool.ward) {
             t.act(PlayCard(p, DevCard.ward, at: v));
           } else if (s.tool == Tool.stores) {
@@ -1837,9 +1839,9 @@ class _Board extends StatelessWidget {
         },
         onSide: (e) {
           if (g.phase == Phase.setup) {
-            t.act(PlaceTunnel(p, e));
-          } else if (s.tool == Tool.tunnel) {
-            t.act(BuildTunnel(p, e));
+            t.act(PlacePassage(p, e));
+          } else if (s.tool == Tool.passage) {
+            t.act(BuildPassage(p, e));
           }
         },
         onTile: (h) {
@@ -1850,12 +1852,12 @@ class _Board extends StatelessWidget {
           if (s.tool == Tool.feast) {
             final at = [
               for (final e in g.buildings.entries)
-                if (e.value.owner == p && !e.value.stronghold && e.key.hexes.contains(h)) e.key,
+                if (e.value.owner == p && !e.value.guildhall && e.key.hexes.contains(h)) e.key,
             ];
             if (at.isNotEmpty) t.act(Feast(p, at.first, h));
             return;
           }
-          final from = _freeStrongholds(p).where((v) => v.hexes.contains(h));
+          final from = _freeGuildhalls(p).where((v) => v.hexes.contains(h));
           if (from.isNotEmpty) t.act(Expedition(p, from.first, h));
         },
       ),
@@ -2108,7 +2110,7 @@ class _EventChip extends StatelessWidget {
       final where = switch (next.kind) {
         EventKind.flood => 'the whole coast$plusTotem',
         EventKind.volcano => 'the ${name(next.crater!)} and around it$plusTotem',
-        EventKind.apocalypse => 'every building',
+        EventKind.reckoning => 'every building',
       };
       return LayoutBuilder(
         builder: (context, box) => box.maxWidth < 72
@@ -2158,11 +2160,8 @@ class _EventChip extends StatelessWidget {
       while (!Rules.isWarningRound(warn)) {
         warn++;
       }
-      final chance = Rules.apocalypseChance(
-        eventsSinceApocalypse: g.eventsSinceApocalypse,
-        hadApocalypse: g.hadApocalypse,
-      );
-      text = 'Next disaster announced in round $warn · Apocalypse chance $chance%';
+      final chance = Rules.reckoningChance(eventsSinceReckoning: g.eventsSinceReckoning, hadReckoning: g.hadReckoning);
+      text = 'Next disaster announced in round $warn · Reckoning chance $chance%';
     }
     return Text(
       text,
@@ -2682,7 +2681,7 @@ class _PassCurtain extends StatelessWidget {
     final p = g.actor;
     final name = g.players[p].name;
     final why = switch (g.phase) {
-      Phase.setup => 'Time to place your Bunker.',
+      Phase.setup => 'Time to place your Inn.',
       _ when g.offer?.to == p && g.offer!.counters > 0 =>
         '${g.players[g.offer!.from].name} sends back a counter-offer.',
       _ when g.offer?.to == p => '${g.players[g.offer!.from].name} offers you a trade.',
@@ -2813,8 +2812,8 @@ class _GameOver extends StatelessWidget {
                       CircleAvatar(radius: 6, backgroundColor: Look.player(p)),
                       const SizedBox(width: 10),
                       Expanded(child: Text(g.players[p].name, overflow: TextOverflow.ellipsis)),
-                      _stat(Icons.cottage_outlined, g.bunkers(p)),
-                      _stat(Icons.fort_outlined, g.strongholds(p)),
+                      _stat(Icons.cottage_outlined, g.inns(p)),
+                      _stat(Icons.fort_outlined, g.guildhalls(p)),
                       const SizedBox(width: 12),
                       Text(
                         '${g.points(p)}',

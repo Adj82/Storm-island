@@ -47,15 +47,16 @@ class Bot {
     final hand = me.hand;
     final card = _card(g);
     if (card != null) return card;
-    // Free Tunnels from Sappers.
-    if (g.freeTunnels > 0) {
-      final e = _bestTunnel(g, g.tunnelSpots(seat)) ?? (g.tunnelSpots(seat).isEmpty ? null : g.tunnelSpots(seat).first);
-      if (e != null) return BuildTunnel(seat, e);
+    // Free Passages from Masons.
+    if (g.freePassages > 0) {
+      final e =
+          _bestPassage(g, g.passageSpots(seat)) ?? (g.passageSpots(seat).isEmpty ? null : g.passageSpots(seat).first);
+      if (e != null) return BuildPassage(seat, e);
     }
 
-    // Expeditions: one free resource from each Stronghold.
+    // Expeditions: one free resource from each Guildhall.
     for (final MapEntry(key: v, value: b) in g.buildings.entries) {
-      if (b.owner != seat || !b.stronghold || g.expeditionsUsed.contains(v)) continue;
+      if (b.owner != seat || !b.guildhall || g.expeditionsUsed.contains(v)) continue;
       final options = [
         for (final h in g.expeditionTiles(v))
           if (g.expeditionYield(h) > 0) h,
@@ -70,49 +71,49 @@ class Bot {
     final feast = _feast(g);
     if (feast != null) return feast;
 
-    final apocalypseNext = g.next?.kind == EventKind.apocalypse;
+    final reckoningNext = g.next?.kind == EventKind.reckoning;
 
-    // Strongholds first: they survive the Apocalypse.
-    if (g.strongholds(seat) < Rules.maxStrongholds && hand.covers(Rules.cost(BuildKind.stronghold))) {
+    // Guildhalls first: they survive the Reckoning.
+    if (g.guildhalls(seat) < Rules.maxGuildhalls && hand.covers(Rules.cost(BuildKind.guildhall))) {
       final mine = [
         for (final e in g.buildings.entries)
-          if (e.value.owner == seat && !e.value.stronghold) e.key,
+          if (e.value.owner == seat && !e.value.guildhall) e.key,
       ];
       if (mine.isNotEmpty) {
         mine.sort((x, y) => _value(g, y).compareTo(_value(g, x)));
-        return BuildStronghold(seat, mine.first);
+        return BuildGuildhall(seat, mine.first);
       }
     }
-    // Food stores shelter a building from the announced Apocalypse, the best one first.
-    if (apocalypseNext && hand.covers(Rules.storesCost)) {
+    // Food stores shelter a building from the announced Reckoning, the best one first.
+    if (reckoningNext && hand.covers(Rules.storesCost)) {
       final mine = [
         for (final e in g.buildings.entries)
-          if (e.value.owner == seat && (!e.value.home || e.value.stronghold) && !e.value.warded) e.key,
+          if (e.value.owner == seat && (!e.value.home || e.value.guildhall) && !e.value.warded) e.key,
       ];
       if (mine.isNotEmpty) {
-        double worth(Vertex v) => (g.buildings[v]!.stronghold ? 100 : 0) + _value(g, v);
+        double worth(Vertex v) => (g.buildings[v]!.guildhall ? 100 : 0) + _value(g, v);
         mine.sort((x, y) => worth(y).compareTo(worth(x)));
         return StoreFood(seat, mine.first);
       }
     }
-    // A new Bunker would only be destroyed by an announced Apocalypse.
-    if (!apocalypseNext && g.bunkers(seat) < Rules.maxBunkers && hand.covers(Rules.cost(BuildKind.bunker))) {
-      final spots = g.bunkerSpots(seat);
+    // A new Inn would only be destroyed by an announced Reckoning.
+    if (!reckoningNext && g.inns(seat) < Rules.maxInns && hand.covers(Rules.cost(BuildKind.inn))) {
+      final spots = g.innSpots(seat);
       if (spots.isNotEmpty) {
         spots.sort((x, y) => _value(g, y).compareTo(_value(g, x)));
-        return BuildBunker(seat, spots.first);
+        return BuildInn(seat, spots.first);
       }
     }
-    // Dig towards a building spot when there is none to build on.
-    if (!apocalypseNext &&
-        g.bunkerSpots(seat).isEmpty &&
-        g.tunnelCount(seat) < Rules.maxTunnels &&
-        hand.covers(Rules.cost(BuildKind.tunnel))) {
-      final e = _bestTunnel(g, g.tunnelSpots(seat));
-      if (e != null) return BuildTunnel(seat, e);
+    // Build Passages towards a building spot when there is none to build on.
+    if (!reckoningNext &&
+        g.innSpots(seat).isEmpty &&
+        g.passageCount(seat) < Rules.maxPassages &&
+        hand.covers(Rules.cost(BuildKind.passage))) {
+      final e = _bestPassage(g, g.passageSpots(seat));
+      if (e != null) return BuildPassage(seat, e);
     }
     // A lore card when there is nothing better to build.
-    if (g.deck.isNotEmpty && hand.covers(Rules.cardCost) && _target(g) != BuildKind.stronghold) {
+    if (g.deck.isNotEmpty && hand.covers(Rules.cardCost) && _target(g) != BuildKind.guildhall) {
       return BuyCard(seat);
     }
     // Ask the other players first: a 1-for-1 swap beats the bank's rate.
@@ -170,7 +171,7 @@ class Bot {
   /// Gives up what it needs least: the most plentiful cards beyond its next build.
   Discard _discard(Game g) {
     final hand = g.players[seat].hand.copy();
-    final need = Rules.cost(_target(g) ?? BuildKind.bunker);
+    final need = Rules.cost(_target(g) ?? BuildKind.inn);
     final out = Bag();
     for (var i = 0; i < g.discardOwed[seat]!; i++) {
       Resource? pick;
@@ -200,7 +201,7 @@ class Bot {
     Feast? best;
     var bestGain = 0;
     for (final MapEntry(key: v, value: b) in g.buildings.entries) {
-      if (b.owner != seat || b.stronghold) continue;
+      if (b.owner != seat || b.guildhall) continue;
       for (final h in g.expeditionTiles(v)) {
         final n = g.expeditionYield(h);
         if (n == 0) continue;
@@ -224,20 +225,20 @@ class Bot {
     if (g.cardPlayed) return null;
     final me = g.players[seat];
     bool can(DevCard c) => me.playable(c) > 0;
-    // Guard the best building when the Apocalypse is coming.
-    if (can(DevCard.ward) && g.next?.kind == EventKind.apocalypse) {
+    // Guard the best building when the Reckoning is coming.
+    if (can(DevCard.ward) && g.next?.kind == EventKind.reckoning) {
       final mine = [
         for (final e in g.buildings.entries)
-          if (e.value.owner == seat && (!e.value.home || e.value.stronghold) && !e.value.warded) e.key,
+          if (e.value.owner == seat && (!e.value.home || e.value.guildhall) && !e.value.warded) e.key,
       ];
       if (mine.isNotEmpty) {
-        double worth(Vertex v) => (g.buildings[v]!.stronghold ? 100 : 0) + _value(g, v);
+        double worth(Vertex v) => (g.buildings[v]!.guildhall ? 100 : 0) + _value(g, v);
         mine.sort((x, y) => worth(y).compareTo(worth(x)));
         return PlayCard(seat, DevCard.ward, at: mine.first);
       }
     }
-    if (can(DevCard.sappers) && g.bunkerSpots(seat).isEmpty && g.validate(PlayCard(seat, DevCard.sappers)) == null) {
-      return PlayCard(seat, DevCard.sappers);
+    if (can(DevCard.masons) && g.innSpots(seat).isEmpty && g.validate(PlayCard(seat, DevCard.masons)) == null) {
+      return PlayCard(seat, DevCard.masons);
     }
     final need = _need(g);
     if (can(DevCard.bounty) && need.total > 0) {
@@ -264,7 +265,7 @@ class Bot {
           if (t.terrain.resource != r || t.number == null) continue;
           for (final v in t.hex.corners) {
             final b = g.buildings[v];
-            if (b != null && b.owner != seat) guess += Rules.pips(t.number!) * (b.stronghold ? 2 : 1);
+            if (b != null && b.owner != seat) guess += Rules.pips(t.number!) * (b.guildhall ? 2 : 1);
           }
         }
         if (need[r] > 0) guess *= 1.5;
@@ -281,7 +282,7 @@ class Bot {
   // ---- Setup --------------------------------------------------------------------------------
 
   Action _setup(Game g) {
-    final placed = g.setupBunker;
+    final placed = g.setupInn;
     if (placed == null) {
       final spots = [
         for (final v in g.allVertices)
@@ -319,17 +320,17 @@ class Bot {
 
       spots.sort((x, y) => (_hard ? hardScore(y).compareTo(hardScore(x)) : score(y).compareTo(score(x))));
       // Easy bots pick one of the better spots, not the best.
-      return PlaceBunker(seat, spots[_easy ? _roll(g, math.min(8, spots.length)) : 0]);
+      return PlaceInn(seat, spots[_easy ? _roll(g, math.min(8, spots.length)) : 0]);
     }
     final edges = [
       for (final e in placed.edges)
-        if (g.edgeOnIsland(e) && !g.tunnels.containsKey(e)) e,
+        if (g.edgeOnIsland(e) && !g.passages.containsKey(e)) e,
     ];
-    return PlaceTunnel(seat, _bestTunnel(g, edges) ?? edges.first);
+    return PlacePassage(seat, _bestPassage(g, edges) ?? edges.first);
   }
 
   /// How valuable each resource is on this island: scarce ones (few dice pips) count more.
-  /// Stone and Wheat count a little extra, since Strongholds need them.
+  /// Stone and Wheat count a little extra, since Guildhalls need them.
   Map<Resource, double> _scarcity(Game g) {
     final pips = {for (final r in Resource.values) r: 0};
     for (final t in g.tiles.values) {
@@ -362,7 +363,7 @@ class Bot {
     final kind = g.next?.kind;
     final kinds = switch (kind) {
       EventKind.flood || EventKind.volcano => {kind!: 1.0},
-      // Unknown or an Apocalypse: the totem will probably still stand at the next disaster.
+      // Unknown or the Reckoning: the totem will probably still stand at the next disaster.
       _ => {EventKind.flood: 0.25, EventKind.volcano: 0.25},
     };
     double score(Hex h) {
@@ -376,7 +377,7 @@ class Bot {
         for (final v in h.corners) {
           final b = g.buildings[v];
           if (b == null) continue;
-          final w = Rules.pips(t.number!) * (b.stronghold ? 2.0 : 1.0);
+          final w = Rules.pips(t.number!) * (b.guildhall ? 2.0 : 1.0);
           stake += b.owner == seat ? w : -w;
         }
         for (final MapEntry(key: k, value: weight) in kinds.entries) {
@@ -421,8 +422,8 @@ class Bot {
     return sum;
   }
 
-  /// The Tunnel that leads closest to the best free building spot.
-  Edge? _bestTunnel(Game g, List<Edge> options) {
+  /// The Passage that leads closest to the best free building spot.
+  Edge? _bestPassage(Game g, List<Edge> options) {
     Edge? best;
     var bestScore = 0.0;
     for (final e in options) {
@@ -445,10 +446,10 @@ class Bot {
   BuildKind? _target(Game g) {
     final hand = g.players[seat].hand;
     final options = <BuildKind>[
-      if (g.bunkers(seat) > 0 && g.strongholds(seat) < Rules.maxStrongholds) BuildKind.stronghold,
-      if (g.next?.kind != EventKind.apocalypse) ...[
-        if (g.bunkers(seat) < Rules.maxBunkers && g.bunkerSpots(seat).isNotEmpty) BuildKind.bunker,
-        if (g.bunkerSpots(seat).isEmpty && g.tunnelCount(seat) < Rules.maxTunnels) BuildKind.tunnel,
+      if (g.inns(seat) > 0 && g.guildhalls(seat) < Rules.maxGuildhalls) BuildKind.guildhall,
+      if (g.next?.kind != EventKind.reckoning) ...[
+        if (g.inns(seat) < Rules.maxInns && g.innSpots(seat).isNotEmpty) BuildKind.inn,
+        if (g.innSpots(seat).isEmpty && g.passageCount(seat) < Rules.maxPassages) BuildKind.passage,
       ],
     ];
     if (options.isEmpty) return null;
@@ -494,7 +495,7 @@ class Bot {
   /// Whether this bot has already made an offer since its turn began.
   bool _offeredThisTurn(Game g) {
     for (final a in g.history.reversed) {
-      if (a is EndTurn || a is PlaceTunnel) return false;
+      if (a is EndTurn || a is PlacePassage) return false;
       if (a is OfferTrade && a.player == seat) return true;
     }
     return false;

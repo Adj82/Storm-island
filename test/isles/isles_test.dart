@@ -64,7 +64,7 @@ void rollUntilSeven(Game g) {
 
 void main() {
   group('the island', () {
-    test('19 land tiles, 54 building corners, 72 tunnel sides', () {
+    test('19 land tiles, 54 building corners, 72 passage sides', () {
       final g = newGame();
       expect(g.tiles, hasLength(19));
       expect(g.allVertices, hasLength(54));
@@ -146,7 +146,7 @@ void main() {
   });
 
   group('setup', () {
-    test('snake order, the first Bunker is Home, the second brings resources', () {
+    test('snake order, the first Inn is the Home Inn, the second brings resources', () {
       final g = newGame(players: 3);
       // the last seat places first, so the first to play does not also get the best spot
       expect(g.setupOrder, [2, 1, 0, 0, 1, 2]);
@@ -160,34 +160,34 @@ void main() {
         final mine = g.buildings.values.where((b) => b.owner == p).toList();
         expect(mine, hasLength(2));
         expect(mine.where((b) => b.home), hasLength(1));
-        expect(g.tunnelCount(p), 2);
+        expect(g.passageCount(p), 2);
         expect(g.players[p].hand.total, greaterThan(0));
         expect(g.points(p), 2);
       }
     });
 
-    test('Bunkers keep a corner apart, and the Tunnel must touch the new Bunker', () {
+    test('Inns keep a corner apart, and the Passage must touch the new Inn', () {
       final g = newGame();
       final [a, b, c, ...] = g.setupOrder;
       final v = g.allVertices[20];
-      g.apply(PlaceBunker(a, v));
+      g.apply(PlaceInn(a, v));
       final far = g.allEdges.firstWhere((e) => !v.edges.contains(e));
-      expect(g.validate(PlaceTunnel(a, far)), contains('touch'));
-      g.apply(PlaceTunnel(a, v.edges.firstWhere(g.edgeOnIsland)));
-      expect(g.validate(PlaceBunker(b, v.neighbors.first)), contains('free corner'));
-      expect(g.validate(PlaceBunker(c, v)), contains('not your move'));
+      expect(g.validate(PlacePassage(a, far)), contains('touch'));
+      g.apply(PlacePassage(a, v.edges.firstWhere(g.edgeOnIsland)));
+      expect(g.validate(PlaceInn(b, v.neighbors.first)), contains('free corner'));
+      expect(g.validate(PlaceInn(c, v)), contains('not your move'));
     });
   });
 
   group('production and disasters', () {
-    test('Bunkers get 1, Strongholds 2, times the tile pattern', () {
+    test('Inns get 1, Guildhalls 2, times the tile pattern', () {
       final g = afterSetup();
       final tile = g.tiles.values.firstWhere((t) => t.number == 6);
       final r = tile.terrain.resource!;
       g.buildings.clear();
       final corners = tile.hex.corners;
       g.buildings[corners[0]] = Building(0, home: true);
-      g.buildings[corners[3]] = Building(1, home: true)..stronghold = true;
+      g.buildings[corners[3]] = Building(1, home: true)..guildhall = true;
       final others = g.tiles.values.where((t) => t.number == 6 && t != tile);
       for (final t in others) {
         t.effect = null;
@@ -196,7 +196,7 @@ void main() {
       expect(g.production(6)[1][r], 2);
 
       tile.effect = TileEffect(EventKind.flood, Pattern.rich, g.round);
-      expect(g.production(6)[1][r], 4, reason: 'a Stronghold on a Rich tile');
+      expect(g.production(6)[1][r], 4, reason: 'a Guildhall on a Rich tile');
       tile.effect = TileEffect(EventKind.flood, Pattern.shaken, g.round);
       expect(g.production(6)[1][r], 0);
       expect(g.production(7).every((b) => b.isEmpty), isTrue);
@@ -209,14 +209,14 @@ void main() {
       expect(Pattern.shaken.boxes, [0, 0, 1, 1, 1]);
     });
 
-    test('warned in round 4, strikes in round 5, then every 5 rounds; the first is never the Apocalypse', () {
+    test('warned in round 4, strikes in round 5, then every 5 rounds; the first is never the Reckoning', () {
       for (var seed = 1; seed <= 30; seed++) {
         final g = afterSetup(seed: seed);
         playToRound(g, 3);
         expect(g.next, isNull);
         playToRound(g, 4);
         expect(g.next?.round, 5);
-        expect(g.next?.kind, isNot(EventKind.apocalypse));
+        expect(g.next?.kind, isNot(EventKind.reckoning));
         playToRound(g, 5);
         expect(g.next, isNull);
         expect(g.lastEvent?.round, 5);
@@ -282,31 +282,31 @@ void main() {
       });
     }
 
-    test('Apocalypse: Strongholds drop to Bunkers, other Bunkers fall, Homes and Tunnels stay', () {
+    test('Reckoning: Guildhalls drop to Inns, other Inns fall, Home Inns and Passages stay', () {
       final g = afterSetup();
       playToRound(g, 4);
-      final tunnels = Map.of(g.tunnels);
+      final passages = Map.of(g.passages);
       final p0 = [
         for (final e in g.buildings.entries)
           if (e.value.owner == 0) e,
       ];
       final home = p0.firstWhere((e) => e.value.home).key;
       final other = p0.firstWhere((e) => !e.value.home).key;
-      g.buildings[home]!.stronghold = true;
+      g.buildings[home]!.guildhall = true;
       final p1Second = g.buildings.entries.firstWhere((e) => e.value.owner == 1 && !e.value.home).key;
-      g.buildings[p1Second]!.stronghold = true;
-      g.next = const Announcement(EventKind.apocalypse, 5);
+      g.buildings[p1Second]!.guildhall = true;
+      g.next = const Announcement(EventKind.reckoning, 5);
       playToRound(g, 5);
-      expect(g.buildings[home]?.stronghold, isFalse, reason: 'a Home Stronghold drops to a Bunker');
-      expect(g.buildings[other], isNull, reason: 'a plain Bunker is destroyed');
-      expect(g.buildings[p1Second]?.stronghold, isFalse, reason: 'a Stronghold survives as a Bunker');
-      expect(g.points(2), 1, reason: 'only the Home is left');
-      expect(g.tunnels, tunnels);
-      expect(g.hadApocalypse, isTrue);
+      expect(g.buildings[home]?.guildhall, isFalse, reason: 'a Home Guildhall drops to an Inn');
+      expect(g.buildings[other], isNull, reason: 'a plain Inn is destroyed');
+      expect(g.buildings[p1Second]?.guildhall, isFalse, reason: 'a Guildhall survives as an Inn');
+      expect(g.points(2), 1, reason: 'only the Home Inn is left');
+      expect(g.passages, passages);
+      expect(g.hadReckoning, isTrue);
     });
 
-    test('the Apocalypse grows likelier until it strikes', () {
-      int c(int since, bool had) => Rules.apocalypseChance(eventsSinceApocalypse: since, hadApocalypse: had);
+    test('the Reckoning grows likelier until it strikes', () {
+      int c(int since, bool had) => Rules.reckoningChance(eventsSinceReckoning: since, hadReckoning: had);
       expect([c(0, false), c(1, false), c(2, false), c(3, false), c(4, false), c(9, false)], [0, 40, 80, 80, 80, 80]);
       expect([c(0, true), c(1, true), c(2, true)], [5, 40, 80]);
     });
@@ -392,11 +392,11 @@ void main() {
       final mine = clay[0].hex.corners.first,
           theirs = clay[1].hex.corners.firstWhere((v) => !v.hexes.contains(clay[0].hex));
       g.buildings[mine] = Building(p, home: true);
-      g.buildings[theirs] = Building(q, home: true)..stronghold = true;
+      g.buildings[theirs] = Building(q, home: true)..guildhall = true;
       g.players[q].hand.add(Bag({Resource.wood: 1}));
       g.next = Announcement(EventKind.volcano, g.round + 1, crater: crater);
       final a = Bot(p).decide(g) as PlaceTotem;
-      expect(theirs.hexes, contains(a.tile), reason: 'a tile under the rival Stronghold');
+      expect(theirs.hexes, contains(a.tile), reason: 'a tile under the rival Guildhall');
       expect(mine.hexes, isNot(contains(a.tile)), reason: 'not the bot\'s own');
       expect(a.from, q);
       expect(g.validate(a), isNull);
@@ -404,15 +404,15 @@ void main() {
   });
 
   group('a turn', () {
-    test('roll first; Expeditions once per Stronghold, bringing what the tile makes this round', () {
+    test('roll first; Expeditions once per Guildhall, bringing what the tile makes this round', () {
       final g = afterSetup();
       final p = g.current;
       final at = g.buildings.entries.firstWhere((e) => e.value.owner == p).key;
       final tile = at.hexes.firstWhere((h) => g.tiles[h]?.terrain.resource != null);
       expect(g.validate(Expedition(p, at, tile)), contains('Roll'));
       g.apply(Roll(p));
-      expect(g.validate(Expedition(p, at, tile)), contains('Strongholds'));
-      g.buildings[at]!.stronghold = true;
+      expect(g.validate(Expedition(p, at, tile)), contains('Guildhalls'));
+      g.buildings[at]!.guildhall = true;
       final before = g.players[p].hand.total;
       g.apply(Expedition(p, at, tile));
       expect(g.players[p].hand.total, before + 1);
@@ -428,40 +428,40 @@ void main() {
       }
     });
 
-    test('building: costs, connection, the corner rule, rival buildings block Tunnels, and the win', () {
+    test('building: costs, connection, the corner rule, rival buildings block Passages, and the win', () {
       final g = afterSetup();
       final p = g.current;
       g.apply(Roll(p));
       final hand = g.players[p].hand;
       hand.subtract(hand.copy());
-      final spot = g.tunnelSpots(p).first;
-      expect(g.validate(BuildTunnel(p, spot)), contains('need'));
-      hand.add(Rules.cost(BuildKind.tunnel));
-      g.apply(BuildTunnel(p, spot));
+      final spot = g.passageSpots(p).first;
+      expect(g.validate(BuildPassage(p, spot)), contains('need'));
+      hand.add(Rules.cost(BuildKind.passage));
+      g.apply(BuildPassage(p, spot));
       expect(hand.isEmpty, isTrue);
-      final unconnected = g.allEdges.firstWhere((e) => !g.tunnels.containsKey(e) && !g.tunnelConnects(e, p));
-      hand.add(Rules.cost(BuildKind.tunnel));
-      expect(g.validate(BuildTunnel(p, unconnected)), contains('connect'));
+      final unconnected = g.allEdges.firstWhere((e) => !g.passages.containsKey(e) && !g.passageConnects(e, p));
+      hand.add(Rules.cost(BuildKind.passage));
+      expect(g.validate(BuildPassage(p, unconnected)), contains('connect'));
 
-      // A rival building on a corner stops a Tunnel passing through it.
+      // A rival building on a corner stops a Passage passing through it.
       final rival = (p + 1) % 4;
       final rivalAt = g.buildings.entries.firstWhere((e) => e.value.owner == rival).key;
-      final through = rivalAt.edges.firstWhere((e) => g.edgeOnIsland(e) && !g.tunnels.containsKey(e));
-      g.tunnels[rivalAt.edges.firstWhere((e) => e != through)] = p; // pretend p reached it
-      expect(g.tunnelConnects(through, p), isFalse);
+      final through = rivalAt.edges.firstWhere((e) => g.edgeOnIsland(e) && !g.passages.containsKey(e));
+      g.passages[rivalAt.edges.firstWhere((e) => e != through)] = p; // pretend p reached it
+      expect(g.passageConnects(through, p), isFalse);
 
-      hand.add(Rules.cost(BuildKind.stronghold));
+      hand.add(Rules.cost(BuildKind.guildhall));
       final mine = g.buildings.entries.firstWhere((e) => e.value.owner == p).key;
-      g.apply(BuildStronghold(p, mine));
+      g.apply(BuildGuildhall(p, mine));
       expect(g.points(p), 3);
-      expect(g.validate(BuildStronghold(p, mine)), contains('upgrade'));
+      expect(g.validate(BuildGuildhall(p, mine)), contains('upgrade'));
 
       // Reaching the target starts the final round; the win comes when the round is over.
       while (g.points(p) < Rules.targetPoints - 1) {
         g.buildings[g.allVertices.firstWhere((v) => g.spotFree(v))] = Building(p, home: false);
       }
-      hand.add(Rules.cost(BuildKind.stronghold));
-      g.apply(BuildStronghold(p, g.buildings.entries.firstWhere((e) => e.value.owner == p && !e.value.stronghold).key));
+      hand.add(Rules.cost(BuildKind.guildhall));
+      g.apply(BuildGuildhall(p, g.buildings.entries.firstWhere((e) => e.value.owner == p && !e.value.guildhall).key));
       expect(g.finalRound, isTrue);
       expect(g.reached, [p]);
       expect(g.isOver, isFalse, reason: 'everyone gets the same number of turns');
@@ -569,9 +569,9 @@ void main() {
     }
 
     test('costs follow Catan: settlement 4 different, city 3 stone + 2 wheat, card stone + fish + wheat', () {
-      expect(Rules.cost(BuildKind.tunnel).toJson(), {'wood': 1, 'clay': 1});
-      expect(Rules.cost(BuildKind.bunker).toJson(), {'wheat': 1, 'wood': 1, 'fish': 1, 'clay': 1});
-      expect(Rules.cost(BuildKind.stronghold).toJson(), {'wheat': 2, 'stone': 3});
+      expect(Rules.cost(BuildKind.passage).toJson(), {'wood': 1, 'clay': 1});
+      expect(Rules.cost(BuildKind.inn).toJson(), {'wheat': 1, 'wood': 1, 'fish': 1, 'clay': 1});
+      expect(Rules.cost(BuildKind.guildhall).toJson(), {'wheat': 2, 'stone': 3});
       expect(Rules.cardCost.toJson(), {'wheat': 1, 'stone': 1, 'fish': 1});
     });
 
@@ -632,27 +632,27 @@ void main() {
       expect(g.players[p].played[DevCard.totem], 1);
     });
 
-    test('a Tribute takes all of one resource from every rival; Sappers dig 2 free Tunnels', () {
+    test('a Tribute takes all of one resource from every rival; Masons build 2 free Passages', () {
       final (g, p) = rolled();
       for (var i = 0; i < g.playerCount; i++) {
         if (i != p) g.players[i].hand[Resource.fish] = 2;
       }
-      g.players[p].cards.addAll([DevCard.tribute, DevCard.sappers]);
+      g.players[p].cards.addAll([DevCard.tribute, DevCard.masons]);
       g.apply(PlayCard(p, DevCard.tribute, picks: [Resource.fish]));
       expect(g.players[p].hand[Resource.fish], 2 * (g.playerCount - 1));
       for (var i = 0; i < g.playerCount; i++) {
         if (i != p) expect(g.players[i].hand[Resource.fish], 0);
       }
       g.cardPlayed = false; // as on a later turn
-      g.apply(PlayCard(p, DevCard.sappers));
-      expect(g.freeTunnels, 2);
-      g.apply(BuildTunnel(p, g.tunnelSpots(p).first));
-      g.apply(BuildTunnel(p, g.tunnelSpots(p).first));
-      expect(g.freeTunnels, 0);
-      expect(g.validate(BuildTunnel(p, g.tunnelSpots(p).first)), contains('need'));
+      g.apply(PlayCard(p, DevCard.masons));
+      expect(g.freePassages, 2);
+      g.apply(BuildPassage(p, g.passageSpots(p).first));
+      g.apply(BuildPassage(p, g.passageSpots(p).first));
+      expect(g.freePassages, 0);
+      expect(g.validate(BuildPassage(p, g.passageSpots(p).first)), contains('need'));
     });
 
-    test('a Storm Ward keeps one building whole through the Apocalypse, once', () {
+    test('a Storm Ward keeps one building whole through the Reckoning, once', () {
       final g = afterSetup();
       playToRound(g, 4);
       g.apply(Roll(0));
@@ -660,22 +660,22 @@ void main() {
       if (g.placingTotem) g.apply(Bot(0).decide(g));
       final second = g.buildings.entries.firstWhere((e) => e.value.owner == 0 && !e.value.home).key;
       final home = g.buildings.entries.firstWhere((e) => e.value.owner == 0 && e.value.home).key;
-      g.buildings[second]!.stronghold = true;
+      g.buildings[second]!.guildhall = true;
       g.players[0].cards.addAll([DevCard.ward, DevCard.ward]);
       expect(g.validate(PlayCard(0, DevCard.ward, at: home)), contains('Home'));
       g.apply(PlayCard(0, DevCard.ward, at: second));
       expect(g.buildings[second]!.warded, isTrue);
       expect(g.players[0].cards, [DevCard.ward]);
       g.apply(EndTurn(0));
-      g.next = const Announcement(EventKind.apocalypse, 5);
+      g.next = const Announcement(EventKind.reckoning, 5);
       playToRound(g, 5);
-      expect(g.hadApocalypse, isTrue);
-      expect(g.buildings[second]?.stronghold, isTrue, reason: 'the guarded Stronghold stands as it was');
+      expect(g.hadReckoning, isTrue);
+      expect(g.buildings[second]?.guildhall, isTrue, reason: 'the guarded Guildhall stands as it was');
       expect(g.buildings[second]!.warded, isFalse, reason: 'the Ward is spent');
       expect(g.log.any((l) => l.contains('guarded building')), isTrue);
     });
 
-    test('a Storm Ward guards a Home raised to a Stronghold (a Home Bunker needs none)', () {
+    test('a Storm Ward guards a Home raised to a Guildhall (a Home Inn needs none)', () {
       final g = afterSetup();
       playToRound(g, 4);
       g.apply(Roll(0));
@@ -683,40 +683,40 @@ void main() {
       if (g.placingTotem) g.apply(Bot(0).decide(g));
       final home = g.buildings.entries.firstWhere((e) => e.value.owner == 0 && e.value.home).key;
       g.players[0].cards.add(DevCard.ward);
-      expect(g.validate(PlayCard(0, DevCard.ward, at: home)), contains('Home Bunker'));
-      g.buildings[home]!.stronghold = true;
+      expect(g.validate(PlayCard(0, DevCard.ward, at: home)), contains('Home Inn'));
+      g.buildings[home]!.guildhall = true;
       expect(g.validate(PlayCard(0, DevCard.ward, at: home)), isNull);
       g.apply(PlayCard(0, DevCard.ward, at: home));
       g.apply(EndTurn(0));
-      g.next = const Announcement(EventKind.apocalypse, 5);
+      g.next = const Announcement(EventKind.reckoning, 5);
       playToRound(g, 5);
-      expect(g.buildings[home]!.stronghold, isTrue, reason: 'the guarded Home Stronghold does not crumble');
+      expect(g.buildings[home]!.guildhall, isTrue, reason: 'the guarded Home Guildhall does not crumble');
     });
 
-    test('the Great Tunnel: 5 in a line, a rival building cuts it, the holder keeps a tie', () {
+    test('the Great Passage: 5 in a line, a rival building cuts it, the holder keeps a tie', () {
       final g = afterSetup(players: 3);
       final p = g.current;
-      g.tunnels.clear();
-      // A straight walk of 6 tunnels around the centre tile.
+      g.passages.clear();
+      // A straight walk of 6 passages around the centre tile.
       final ring = Hex.origin.sides;
       final path = [for (final v in Hex.origin.corners) v];
       expect(path, hasLength(6));
       g.buildings.removeWhere((v, b) => path.contains(v) || ring.any((e) => e.ends.contains(v)));
       for (var i = 0; i < 5; i++) {
         final e = path[i].edges.firstWhere((e) => e.ends.contains(path[i + 1]));
-        g.tunnels[e] = p;
+        g.passages[e] = p;
       }
-      expect(g.longestTunnel(p), 5);
+      expect(g.longestPassage(p), 5);
       g.apply(Roll(p));
       discardAll(g);
       if (g.placingTotem) g.apply(Bot(p).decide(g));
-      expect(g.awards[Award.tunnel], p);
-      expect(g.publicPoints(p), g.bunkers(p) + 2 * g.strongholds(p) + Rules.awardPoints);
+      expect(g.awards[Award.passage], p);
+      expect(g.publicPoints(p), g.inns(p) + 2 * g.guildhalls(p) + Rules.awardPoints);
       // A rival building in the middle cuts the line into 2 and 3.
       g.buildings[path[2]] = Building((p + 1) % 3, home: false);
-      expect(g.longestTunnel(p), 3);
+      expect(g.longestPassage(p), 3);
       g.apply(EndTurn(p));
-      expect(g.awards[Award.tunnel], isNull);
+      expect(g.awards[Award.passage], isNull);
     });
 
     test('the Island Warden: 3 Totem Calls and Storm Wards played', () {
@@ -875,9 +875,44 @@ void main() {
         }
       });
     }
+
+    test('matches saved before the Dec 16 renaming (Bunker, Tunnel, Stronghold, Sappers) still load', () {
+      const old = {
+        'placeInn': 'placeBunker',
+        'placePassage': 'placeTunnel',
+        'buildPassage': 'buildTunnel',
+        'buildInn': 'buildBunker',
+        'buildGuildhall': 'buildStronghold',
+      };
+      final seen = <String>{};
+      for (var seed = 1; seed <= 10; seed++) {
+        final g = newGame(players: 4, seed: seed);
+        final bots = [for (var i = 0; i < 4; i++) Bot(i)];
+        while (!g.isOver && g.round < 150) {
+          botStep(g, bots);
+        }
+        final saved = [
+          for (final a in g.history)
+            {
+              ...a.toJson(),
+              'type': old[a.type] ?? a.type,
+              if (a is PlayCard && a.card == DevCard.masons) 'card': 'sappers',
+            },
+        ];
+        seen.addAll([for (final j in saved) j['type'] as String]);
+        final again = Game.replay(g.config, [
+          for (final j in saved) Action.fromJson(jsonDecode(jsonEncode(j)) as Map<String, dynamic>),
+        ]);
+        expect(again.log, g.log);
+        expect(again.winner, g.winner);
+      }
+      expect(seen, containsAll(old.values));
+      final masons = Action.fromJson({'type': 'playCard', 'player': 0, 'card': 'sappers'}) as PlayCard;
+      expect(masons.card, DevCard.masons);
+    });
   });
 
-  test('an Apocalypse leaves ruins where Bunkers fell, and building there clears them', () {
+  test('the Reckoning leaves ruins where Inns fell, and building there clears them', () {
     var seen = false;
     for (var seed = 1; seed < 40 && !seen; seed++) {
       final g = Game(GameConfig(seed: seed, names: ['Ana', 'Bo', 'Cy', 'Di']));
@@ -892,7 +927,7 @@ void main() {
         expect(g.ruins.where(g.buildings.containsKey), isEmpty);
       }
     }
-    expect(seen, isTrue, reason: 'no game had a Bunker destroyed');
+    expect(seen, isTrue, reason: 'no game had an Inn destroyed');
   });
 
   group('audit fixes (Dec 13)', () {
@@ -963,13 +998,13 @@ void main() {
       g.apply(Roll(0));
       discardAll(g);
       if (g.placingTotem) g.apply(Bot(0).decide(g));
-      // give player 0 enough Strongholds to be 2 points from winning
+      // give player 0 enough Guildhalls to be 2 points from winning
       final mine = [
         for (final e in g.buildings.entries)
           if (e.value.owner == 0) e.key,
       ];
       for (final v in mine) {
-        g.buildings[v]!.stronghold = true;
+        g.buildings[v]!.guildhall = true;
       }
       for (final v in g.allVertices.where(g.spotFree).take(4)) {
         g.buildings[v] = Building(0, home: false);
@@ -992,10 +1027,10 @@ void main() {
       return (g, p);
     }
 
-    test('a Feast: 1 Wheat + 1 Fish, a Bunker sends an Expedition, once a turn', () {
+    test('a Feast: 1 Wheat + 1 Fish, an Inn sends an Expedition, once a turn', () {
       final (g, p) = rolledTurn();
       final hand = g.players[p].hand..subtract(g.players[p].hand.copy());
-      final at = g.buildings.entries.firstWhere((e) => e.value.owner == p && !e.value.stronghold).key;
+      final at = g.buildings.entries.firstWhere((e) => e.value.owner == p && !e.value.guildhall).key;
       final tile = g.expeditionTiles(at).first;
       g.tiles[tile]!.effect = null;
       expect(g.validate(Feast(p, at, tile)), contains('need'));
@@ -1005,13 +1040,13 @@ void main() {
       g.apply(Feast(p, at, tile));
       expect(hand[r], before + 1 - Rules.feastCost[r]);
       expect(g.validate(Feast(p, at, tile)), contains('one Feast'));
-      g.buildings[at]!.stronghold = true;
+      g.buildings[at]!.guildhall = true;
       g.feasted = false;
-      expect(g.validate(Feast(p, at, tile)), contains('Bunkers'));
+      expect(g.validate(Feast(p, at, tile)), contains('Inns'));
       expect(Action.fromJson(Feast(p, at, tile).toJson()).toJson(), Feast(p, at, tile).toJson());
     });
 
-    test('food stores: only once an Apocalypse is announced; the building stands through it', () {
+    test('food stores: only once the Reckoning is announced; the building stands through it', () {
       final g = afterSetup(players: 3);
       playToRound(g, 4);
       final p = g.current;
@@ -1023,7 +1058,7 @@ void main() {
       final home = g.buildings.entries.firstWhere((e) => e.value.owner == p && e.value.home).key;
       g.next = const Announcement(EventKind.flood, 5);
       expect(g.validate(StoreFood(p, other)), contains('announced'));
-      g.next = const Announcement(EventKind.apocalypse, 5);
+      g.next = const Announcement(EventKind.reckoning, 5);
       expect(g.validate(StoreFood(p, home)), contains('Home'));
       g.apply(StoreFood(p, other));
       expect(g.validate(StoreFood(p, other)), contains('already'));

@@ -82,25 +82,25 @@ abstract final class Look {
   static IconData eventIcon(EventKind k) => switch (k) {
     EventKind.flood => Icons.flood,
     EventKind.volcano => Icons.volcano,
-    EventKind.apocalypse => Icons.dangerous,
+    EventKind.reckoning => Icons.dangerous,
   };
 
   static Color event(EventKind k) => switch (k) {
     EventKind.flood => const Color(0xFF4FC3F7),
     EventKind.volcano => const Color(0xFFFF7043),
-    EventKind.apocalypse => const Color(0xFFE040FB),
+    EventKind.reckoning => const Color(0xFFE040FB),
   };
 
   static IconData buildIcon(BuildKind k) => switch (k) {
-    BuildKind.tunnel => Icons.linear_scale,
-    BuildKind.bunker => Icons.home,
-    BuildKind.stronghold => Icons.castle,
+    BuildKind.passage => Icons.linear_scale,
+    BuildKind.inn => Icons.home,
+    BuildKind.guildhall => Icons.castle,
   };
 
   static String buildName(BuildKind k) => switch (k) {
-    BuildKind.tunnel => 'Tunnel',
-    BuildKind.bunker => 'Bunker',
-    BuildKind.stronghold => 'Stronghold',
+    BuildKind.passage => 'Passage',
+    BuildKind.inn => 'Inn',
+    BuildKind.guildhall => 'Guildhall',
   };
 }
 

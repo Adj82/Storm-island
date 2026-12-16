@@ -1,68 +1,4 @@
 {
- "bunker_blue": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/bunker_blue.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "bunker_gold": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/bunker_gold.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "bunker_home_blue": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/bunker_home_blue.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "bunker_home_gold": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/bunker_home_gold.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "bunker_home_ivory": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/bunker_home_ivory.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "bunker_home_red": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/bunker_home_red.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "bunker_ivory": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/bunker_ivory.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "bunker_red": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/bunker_red.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
  "clay_ash": {
   "ax": 256.0,
   "ay": 358.22,
@@ -183,6 +119,230 @@
   "ppu": 256,
   "w": 512
  },
+ "guildhall_blue": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/guildhall_blue.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "guildhall_gold": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/guildhall_gold.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "guildhall_home_blue": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/guildhall_home_blue.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "guildhall_home_gold": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/guildhall_home_gold.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "guildhall_home_ivory": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/guildhall_home_ivory.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "guildhall_home_red": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/guildhall_home_red.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "guildhall_ivory": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/guildhall_ivory.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "guildhall_red": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/guildhall_red.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "inn_blue": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/inn_blue.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "inn_gold": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/inn_gold.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "inn_home_blue": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/inn_home_blue.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "inn_home_gold": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/inn_home_gold.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "inn_home_ivory": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/inn_home_ivory.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "inn_home_red": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/inn_home_red.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "inn_ivory": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/inn_ivory.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "inn_red": {
+  "ax": 276.5,
+  "ay": 476.09,
+  "file": "assets/isles/pieces/inn_red.webp",
+  "h": 604,
+  "ppu": 256,
+  "w": 553
+ },
+ "passage150_blue": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage150_blue.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
+ "passage150_gold": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage150_gold.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
+ "passage150_ivory": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage150_ivory.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
+ "passage150_red": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage150_red.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
+ "passage30_blue": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage30_blue.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
+ "passage30_gold": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage30_gold.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
+ "passage30_ivory": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage30_ivory.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
+ "passage30_red": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage30_red.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
+ "passage90_blue": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage90_blue.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
+ "passage90_gold": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage90_gold.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
+ "passage90_ivory": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage90_ivory.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
+ "passage90_red": {
+  "ax": 141.0,
+  "ay": 191.96,
+  "file": "assets/isles/pieces/passage90_red.webp",
+  "h": 307,
+  "ppu": 256,
+  "w": 282
+ },
  "plaque": {
   "ax": 77.0,
   "ay": 76.63,
@@ -287,70 +447,6 @@
   "ppu": 128,
   "w": 2560
  },
- "stronghold_blue": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/stronghold_blue.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "stronghold_gold": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/stronghold_gold.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "stronghold_home_blue": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/stronghold_home_blue.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "stronghold_home_gold": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/stronghold_home_gold.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "stronghold_home_ivory": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/stronghold_home_ivory.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "stronghold_home_red": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/stronghold_home_red.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "stronghold_ivory": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/stronghold_ivory.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
- "stronghold_red": {
-  "ax": 276.5,
-  "ay": 476.09,
-  "file": "assets/isles/pieces/stronghold_red.webp",
-  "h": 604,
-  "ppu": 256,
-  "w": 553
- },
  "totem": {
   "ax": 179.0,
   "ay": 320.07,
@@ -358,101 +454,5 @@
   "h": 410,
   "ppu": 256,
   "w": 358
- },
- "tunnel150_blue": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel150_blue.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
- },
- "tunnel150_gold": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel150_gold.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
- },
- "tunnel150_ivory": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel150_ivory.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
- },
- "tunnel150_red": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel150_red.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
- },
- "tunnel30_blue": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel30_blue.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
- },
- "tunnel30_gold": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel30_gold.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
- },
- "tunnel30_ivory": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel30_ivory.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
- },
- "tunnel30_red": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel30_red.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
- },
- "tunnel90_blue": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel90_blue.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
- },
- "tunnel90_gold": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel90_gold.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
- },
- "tunnel90_ivory": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel90_ivory.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
- },
- "tunnel90_red": {
-  "ax": 141.0,
-  "ay": 191.96,
-  "file": "assets/isles/pieces/tunnel90_red.webp",
-  "h": 307,
-  "ppu": 256,
-  "w": 282
  }
 }

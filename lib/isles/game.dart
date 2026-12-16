@@ -60,11 +60,11 @@ class Building {
   Building(this.owner, {required this.home});
   final int owner;
 
-  /// The first starting Bunker. An Apocalypse never destroys it.
+  /// The first starting Inn. The Reckoning never destroys it.
   final bool home;
-  bool stronghold = false;
+  bool guildhall = false;
 
-  /// Guarded by a Storm Ward or sheltered by food stores: the next Apocalypse leaves it as it is.
+  /// Guarded by a Storm Ward or sheltered by food stores: the next Reckoning leaves it as it is.
   bool warded = false;
 }
 
@@ -78,18 +78,18 @@ class Announcement {
   final Hex? crater;
 
   /// The tiles it hits without the totem: the whole coast for a Flood, the crater and the
-  /// tiles around it for a Volcano, none for the Apocalypse (which hits buildings).
+  /// tiles around it for a Volcano, none for the Reckoning (which hits buildings).
   List<Hex> get tiles => switch (kind) {
     EventKind.flood => Rules.floodTiles(),
     EventKind.volcano => Rules.volcanoTiles(crater!),
-    EventKind.apocalypse => const [],
+    EventKind.reckoning => const [],
   };
 
   /// The tiles it hits with the totem standing on [totem]: its usual tiles plus the totem's
-  /// tile. The Apocalypse ignores the totem.
+  /// tile. The Reckoning ignores the totem.
   List<Hex> tilesWith(Hex? totem) => [
     ...tiles,
-    if (totem != null && kind != EventKind.apocalypse && !tiles.contains(totem)) totem,
+    if (totem != null && kind != EventKind.reckoning && !tiles.contains(totem)) totem,
   ];
 }
 
@@ -188,15 +188,15 @@ class Game {
   /// The current player has held a Feast this turn (one a turn).
   bool feasted = false;
 
-  /// Tunnels the current player may still dig for free this turn (from Sappers).
-  int freeTunnels = 0;
+  /// Passages the current player may still build for free this turn (from Masons).
+  int freePassages = 0;
 
   final Map<Hex, Tile> tiles = {};
   final Map<Vertex, Building> buildings = {};
 
-  /// Corners where an Apocalypse brought a Bunker down. Only for drawing: anyone may build there again.
+  /// Corners where the Reckoning brought an Inn down. Only for drawing: anyone may build there again.
   final Set<Vertex> ruins = {};
-  final Map<Edge, int> tunnels = {};
+  final Map<Edge, int> passages = {};
   final List<Harbour> harbours = [];
   final List<PlayerState> players = [];
   final List<String> log = [];
@@ -204,11 +204,11 @@ class Game {
 
   Phase phase = Phase.setup;
 
-  /// Setup goes 0, 1, ..., n-1, then back n-1, ..., 0; each step is a Bunker then its Tunnel.
+  /// Setup goes 0, 1, ..., n-1, then back n-1, ..., 0; each step is an Inn then its Passage.
   int setupStep = 0;
 
-  /// The starting Bunker that still needs its Tunnel.
-  Vertex? setupBunker;
+  /// The starting Inn that still needs its Passage.
+  Vertex? setupInn;
 
   int round = 0;
   int current = 0;
@@ -226,8 +226,8 @@ class Game {
   Hex? lastTotem;
 
   Announcement? next;
-  int eventsSinceApocalypse = 0;
-  bool hadApocalypse = false;
+  int eventsSinceReckoning = 0;
+  bool hadReckoning = false;
 
   /// The most recent event that struck, for the UI.
   Announcement? lastEvent;
@@ -268,31 +268,31 @@ class Game {
   bool onIsland(Vertex v) => v.hexes.any(tiles.containsKey);
   bool edgeOnIsland(Edge e) => tiles.containsKey(e.a) || tiles.containsKey(e.b);
 
-  /// Every building spot and every tunnel spot on the island.
+  /// Every building spot and every passage spot on the island.
   late final List<Vertex> allVertices = {for (final t in tiles.keys) ...t.corners}.toList()..sort();
   late final List<Edge> allEdges = {for (final t in tiles.keys) ...t.sides}.toList()..sort();
 
-  int bunkers(int p) => buildings.values.where((b) => b.owner == p && !b.stronghold).length;
-  int strongholds(int p) => buildings.values.where((b) => b.owner == p && b.stronghold).length;
-  int tunnelCount(int p) => tunnels.values.where((o) => o == p).length;
+  int inns(int p) => buildings.values.where((b) => b.owner == p && !b.guildhall).length;
+  int guildhalls(int p) => buildings.values.where((b) => b.owner == p && b.guildhall).length;
+  int passageCount(int p) => passages.values.where((o) => o == p).length;
 
   /// Everything [p] scores, hidden Ancient Relics included.
   int points(int p) => publicPoints(p) + players[p].has(DevCard.relic);
 
   /// What everyone can see [p] has: buildings and awards, without hidden Relics.
   int publicPoints(int p) =>
-      bunkers(p) * Rules.bunkerPoints +
-      strongholds(p) * Rules.strongholdPoints +
+      inns(p) * Rules.innPoints +
+      guildhalls(p) * Rules.guildhallPoints +
       awards.values.where((h) => h == p).length * Rules.awardPoints;
 
-  /// The longest unbroken line of [p]'s Tunnels. A rival's building on a corner cuts it.
-  int longestTunnel(int p) {
+  /// The longest unbroken line of [p]'s Passages. A rival's building on a corner cuts it.
+  int longestPassage(int p) {
     int walk(Vertex at, Set<Edge> used) {
       final b = buildings[at];
       if (b != null && b.owner != p) return 0;
       var best = 0;
       for (final e in at.edges) {
-        if (tunnels[e] != p || used.contains(e)) continue;
+        if (passages[e] != p || used.contains(e)) continue;
         used.add(e);
         best = math.max(best, 1 + walk(e.otherEnd(at), used));
         used.remove(e);
@@ -301,7 +301,7 @@ class Game {
     }
 
     var best = 0;
-    for (final MapEntry(key: e, value: o) in tunnels.entries) {
+    for (final MapEntry(key: e, value: o) in passages.entries) {
       if (o != p) continue;
       for (final end in e.ends) {
         best = math.max(best, 1 + walk(e.otherEnd(end), {e}));
@@ -314,12 +314,12 @@ class Game {
   int wardenScore(int p) => (players[p].played[DevCard.totem] ?? 0) + (players[p].played[DevCard.ward] ?? 0);
 
   int awardScore(Award a, int p) => switch (a) {
-    Award.tunnel => longestTunnel(p),
+    Award.passage => longestPassage(p),
     Award.warden => wardenScore(p),
   };
 
   int awardMin(Award a) => switch (a) {
-    Award.tunnel => Rules.greatTunnelMin,
+    Award.passage => Rules.greatPassageMin,
     Award.warden => Rules.wardenMin,
   };
 
@@ -327,32 +327,32 @@ class Game {
   bool spotFree(Vertex v) =>
       onIsland(v) && !buildings.containsKey(v) && v.neighbors.every((n) => !buildings.containsKey(n));
 
-  bool touchesOwnTunnel(Vertex v, int p) => v.edges.any((e) => tunnels[e] == p);
+  bool touchesOwnPassage(Vertex v, int p) => v.edges.any((e) => passages[e] == p);
 
-  /// Where [p] may build a Bunker now (ignoring cost).
-  List<Vertex> bunkerSpots(int p) => [
+  /// Where [p] may build an Inn now (ignoring cost).
+  List<Vertex> innSpots(int p) => [
     for (final v in allVertices)
-      if (spotFree(v) && touchesOwnTunnel(v, p)) v,
+      if (spotFree(v) && touchesOwnPassage(v, p)) v,
   ];
 
-  /// A Tunnel must continue [p]'s network: from their building, or from their Tunnel
+  /// A Passage must continue [p]'s network: from their building, or from their Passage
   /// through a corner no rival building blocks.
-  bool tunnelConnects(Edge e, int p) {
+  bool passageConnects(Edge e, int p) {
     for (final end in e.ends) {
       final b = buildings[end];
       if (b != null && b.owner == p) return true;
       if (b != null) continue;
-      if (end.edges.any((o) => o != e && tunnels[o] == p)) return true;
+      if (end.edges.any((o) => o != e && passages[o] == p)) return true;
     }
     return false;
   }
 
-  List<Edge> tunnelSpots(int p) => [
+  List<Edge> passageSpots(int p) => [
     for (final e in allEdges)
-      if (!tunnels.containsKey(e) && tunnelConnects(e, p)) e,
+      if (!passages.containsKey(e) && passageConnects(e, p)) e,
   ];
 
-  /// The resource tiles around [at] that its Stronghold can send an Expedition to.
+  /// The resource tiles around [at] that its Guildhall can send an Expedition to.
   List<Hex> expeditionTiles(Vertex at) => [
     for (final h in at.hexes)
       if (tiles[h]?.terrain.resource != null) h,
@@ -402,18 +402,18 @@ class Game {
     if (phase == Phase.setup) {
       if (p != actor) return 'It is not your move.';
       switch (a) {
-        case PlaceBunker(:final at):
-          if (setupBunker != null) return 'Place the Tunnel for your Bunker first.';
-          if (!spotFree(at)) return 'Bunkers need a free corner with no building next to it.';
+        case PlaceInn(:final at):
+          if (setupInn != null) return 'Place the Passage for your Inn first.';
+          if (!spotFree(at)) return 'Inns need a free corner with no building next to it.';
           return null;
-        case PlaceTunnel(:final at):
-          final b = setupBunker;
-          if (b == null) return 'Place a Bunker first.';
-          if (!b.edges.contains(at)) return 'The Tunnel must touch the Bunker you just placed.';
-          if (!edgeOnIsland(at) || tunnels.containsKey(at)) return 'That side is taken.';
+        case PlacePassage(:final at):
+          final b = setupInn;
+          if (b == null) return 'Place an Inn first.';
+          if (!b.edges.contains(at)) return 'The Passage must touch the Inn you just placed.';
+          if (!edgeOnIsland(at) || passages.containsKey(at)) return 'That side is taken.';
           return null;
         default:
-          return 'First place your starting Bunker and Tunnel.';
+          return 'First place your starting Inn and Passage.';
       }
     }
 
@@ -461,44 +461,44 @@ class Game {
         return null;
       case Expedition(:final at, :final tile):
         final b = buildings[at];
-        if (b == null || b.owner != p || !b.stronghold) return 'Expeditions leave from your Strongholds.';
-        if (expeditionsUsed.contains(at)) return 'That Stronghold has already sent its Expedition this turn.';
+        if (b == null || b.owner != p || !b.guildhall) return 'Expeditions leave from your Guildhalls.';
+        if (expeditionsUsed.contains(at)) return 'That Guildhall has already sent its Expedition this turn.';
         if (!at.hexes.contains(tile) || tiles[tile]?.terrain.resource == null) {
-          return 'Pick a resource tile next to the Stronghold.';
+          return 'Pick a resource tile next to the Guildhall.';
         }
         return null;
       case Feast(:final at, :final tile):
         if (feasted) return 'Only one Feast a turn.';
         final b = buildings[at];
-        if (b == null || b.owner != p || b.stronghold) {
-          return 'A Feast sends an Expedition from one of your Bunkers.';
+        if (b == null || b.owner != p || b.guildhall) {
+          return 'A Feast sends an Expedition from one of your Inns.';
         }
         if (!at.hexes.contains(tile) || tiles[tile]?.terrain.resource == null) {
-          return 'Pick a resource tile next to the Bunker.';
+          return 'Pick a resource tile next to the Inn.';
         }
         return hand.covers(Rules.feastCost) ? null : 'You need ${hand.shortfall(Rules.feastCost)} more.';
       case StoreFood(:final at):
-        if (next?.kind != EventKind.apocalypse) return 'Food stores are laid in once an Apocalypse is announced.';
+        if (next?.kind != EventKind.reckoning) return 'Food stores are laid in once the Reckoning is announced.';
         final b = buildings[at];
         if (b == null || b.owner != p) return 'Pick one of your buildings to shelter.';
-        if (b.home && !b.stronghold) return 'Your Home Bunker already stands through any Apocalypse.';
+        if (b.home && !b.guildhall) return 'Your Home Inn already stands through any Reckoning.';
         if (b.warded) return 'That building is already safe.';
         return hand.covers(Rules.storesCost) ? null : 'You need ${hand.shortfall(Rules.storesCost)} more.';
-      case BuildTunnel(:final at):
-        if (tunnelCount(p) >= Rules.maxTunnels) return 'You have no Tunnels left.';
-        if (!edgeOnIsland(at) || tunnels.containsKey(at)) return 'That side is taken.';
-        if (!tunnelConnects(at, p)) return 'A Tunnel must connect to your buildings or Tunnels.';
-        return freeTunnels > 0 ? null : _afford(hand, BuildKind.tunnel);
-      case BuildBunker(:final at):
-        if (bunkers(p) >= Rules.maxBunkers) return 'You have no Bunkers left.';
-        if (!spotFree(at)) return 'Bunkers need a free corner with no building next to it.';
-        if (!touchesOwnTunnel(at, p)) return 'A Bunker must touch one of your Tunnels.';
-        return _afford(hand, BuildKind.bunker);
-      case BuildStronghold(:final at):
+      case BuildPassage(:final at):
+        if (passageCount(p) >= Rules.maxPassages) return 'You have no Passages left.';
+        if (!edgeOnIsland(at) || passages.containsKey(at)) return 'That side is taken.';
+        if (!passageConnects(at, p)) return 'A Passage must connect to your buildings or Passages.';
+        return freePassages > 0 ? null : _afford(hand, BuildKind.passage);
+      case BuildInn(:final at):
+        if (inns(p) >= Rules.maxInns) return 'You have no Inns left.';
+        if (!spotFree(at)) return 'Inns need a free corner with no building next to it.';
+        if (!touchesOwnPassage(at, p)) return 'An Inn must touch one of your Passages.';
+        return _afford(hand, BuildKind.inn);
+      case BuildGuildhall(:final at):
         final b = buildings[at];
-        if (b == null || b.owner != p || b.stronghold) return 'Strongholds upgrade one of your Bunkers.';
-        if (strongholds(p) >= Rules.maxStrongholds) return 'You have no Strongholds left.';
-        return _afford(hand, BuildKind.stronghold);
+        if (b == null || b.owner != p || b.guildhall) return 'Guildhalls upgrade one of your Inns.';
+        if (guildhalls(p) >= Rules.maxGuildhalls) return 'You have no Guildhalls left.';
+        return _afford(hand, BuildKind.guildhall);
       case BankTrade(:final give, :final get):
         if (give == get) return 'Trade for a different resource.';
         final rate = tradeRate(p, give);
@@ -524,7 +524,7 @@ class Game {
         return 'There is no offer to answer.';
       case CounterOffer():
         return 'There is no offer to counter.';
-      case PlaceBunker() || PlaceTunnel():
+      case PlaceInn() || PlacePassage():
         return 'Setup is over.';
       case Discard():
         return 'Nobody needs to discard now.';
@@ -546,13 +546,13 @@ class Game {
       case DevCard.ward:
         final b = a.at == null ? null : buildings[a.at];
         if (b == null || b.owner != p) return 'Pick one of your buildings to guard.';
-        // a Home Bunker never falls, but a Home raised to a Stronghold would crumble: guard that
-        if (b.home && !b.stronghold) return 'Your Home Bunker already stands through any Apocalypse.';
+        // a Home Inn never falls, but a Home raised to a Guildhall would crumble: guard that
+        if (b.home && !b.guildhall) return 'Your Home Inn already stands through any Reckoning.';
         if (b.warded) return 'That building is already guarded.';
         return null;
-      case DevCard.sappers:
-        if (tunnelCount(p) >= Rules.maxTunnels) return 'You have no Tunnels left.';
-        if (tunnelSpots(p).isEmpty) return 'There is nowhere to dig.';
+      case DevCard.masons:
+        if (passageCount(p) >= Rules.maxPassages) return 'You have no Passages left.';
+        if (passageSpots(p).isEmpty) return 'There is nowhere to build a Passage.';
         return null;
       case DevCard.bounty:
         return a.picks.length == Rules.bountyTake ? null : 'Pick ${Rules.bountyTake} resources.';
@@ -587,14 +587,14 @@ class Game {
     final p = a.player;
     final me = players[p];
     switch (a) {
-      case PlaceBunker(:final at):
+      case PlaceInn(:final at):
         final home = setupStep < playerCount;
         buildings[at] = Building(p, home: home);
         ruins.remove(at);
-        setupBunker = at;
-        log.add('${me.name} places ${home ? 'their Home Bunker' : 'a Bunker'}.');
+        setupInn = at;
+        log.add('${me.name} places ${home ? 'their Home Inn' : 'an Inn'}.');
         if (!home) {
-          // The second starting Bunker brings 1 of each resource around it.
+          // The second starting Inn brings 1 of each resource around it.
           final got = Bag();
           for (final h in at.hexes) {
             final r = tiles[h]?.terrain.resource;
@@ -603,9 +603,9 @@ class Game {
           me.hand.add(got);
           if (!got.isEmpty) log.add('${me.name} starts with $got.');
         }
-      case PlaceTunnel(:final at):
-        tunnels[at] = p;
-        setupBunker = null;
+      case PlacePassage(:final at):
+        passages[at] = p;
+        setupInn = null;
         setupStep++;
         if (setupStep == setupOrder.length) {
           phase = Phase.play;
@@ -654,29 +654,29 @@ class Game {
         log.add(
           n == 0
               ? '${me.name} holds a Feast, but the Expedition to the ${tiles[tile]!.terrain.label} comes back empty-handed.'
-              : '${me.name} holds a Feast: a Bunker\'s Expedition brings back $n ${r.label}.',
+              : '${me.name} holds a Feast: an Inn\'s Expedition brings back $n ${r.label}.',
         );
       case StoreFood(:final at):
         me.hand.subtract(Rules.storesCost);
         buildings[at]!.warded = true;
-        log.add('${me.name} lays in food stores to shelter a ${buildings[at]!.stronghold ? 'Stronghold' : 'Bunker'}.');
-      case BuildTunnel(:final at):
-        if (freeTunnels > 0) {
-          freeTunnels--;
+        log.add('${me.name} lays in food stores to shelter ${buildings[at]!.guildhall ? 'a Guildhall' : 'an Inn'}.');
+      case BuildPassage(:final at):
+        if (freePassages > 0) {
+          freePassages--;
         } else {
-          me.hand.subtract(Rules.cost(BuildKind.tunnel));
+          me.hand.subtract(Rules.cost(BuildKind.passage));
         }
-        tunnels[at] = p;
-        log.add('${me.name} digs a Tunnel.');
-      case BuildBunker(:final at):
-        me.hand.subtract(Rules.cost(BuildKind.bunker));
+        passages[at] = p;
+        log.add('${me.name} builds a Passage.');
+      case BuildInn(:final at):
+        me.hand.subtract(Rules.cost(BuildKind.inn));
         buildings[at] = Building(p, home: false);
         ruins.remove(at);
-        log.add('${me.name} builds a Bunker.');
-      case BuildStronghold(:final at):
-        me.hand.subtract(Rules.cost(BuildKind.stronghold));
-        buildings[at]!.stronghold = true;
-        log.add('${me.name} raises a Stronghold.');
+        log.add('${me.name} builds an Inn.');
+      case BuildGuildhall(:final at):
+        me.hand.subtract(Rules.cost(BuildKind.guildhall));
+        buildings[at]!.guildhall = true;
+        log.add('${me.name} raises a Guildhall.');
       case BankTrade(:final give, :final get):
         final rate = tradeRate(p, give);
         me.hand[give] = me.hand[give] - rate;
@@ -744,10 +744,10 @@ class Game {
         log.add('${me.name} plays a Totem Call and moves the totem.');
       case DevCard.ward:
         buildings[a.at!]!.warded = true;
-        log.add('${me.name} plays a Storm Ward to guard a ${buildings[a.at!]!.stronghold ? 'Stronghold' : 'Bunker'}.');
-      case DevCard.sappers:
-        freeTunnels = math.min(Rules.sappersTunnels, Rules.maxTunnels - tunnelCount(p));
-        log.add('${me.name} plays Sappers: $freeTunnels free Tunnel${freeTunnels == 1 ? '' : 's'}.');
+        log.add('${me.name} plays a Storm Ward to guard ${buildings[a.at!]!.guildhall ? 'a Guildhall' : 'an Inn'}.');
+      case DevCard.masons:
+        freePassages = math.min(Rules.masonsPassages, Rules.maxPassages - passageCount(p));
+        log.add('${me.name} plays Masons: $freePassages free Passage${freePassages == 1 ? '' : 's'}.');
       case DevCard.bounty:
         final got = Bag();
         for (final r in a.picks) {
@@ -834,8 +834,8 @@ class Game {
     }
   }
 
-  /// What each player would get if [sum] were rolled this round: 1 per Bunker and 2 per
-  /// Stronghold on a corner of each tile with that number, times the tile's disaster pattern.
+  /// What each player would get if [sum] were rolled this round: 1 per Inn and 2 per
+  /// Guildhall on a corner of each tile with that number, times the tile's disaster pattern.
   List<Bag> production(int sum) {
     final gains = [for (var i = 0; i < playerCount; i++) Bag()];
     for (final t in tiles.values) {
@@ -846,7 +846,7 @@ class Game {
         final b = buildings[v];
         if (b == null) continue;
         final g = gains[b.owner];
-        g[r] = g[r] + (b.stronghold ? 2 : 1) * m;
+        g[r] = g[r] + (b.guildhall ? 2 : 1) * m;
       }
     }
     return gains;
@@ -856,7 +856,7 @@ class Game {
     players[current].fresh.clear();
     cardPlayed = false;
     feasted = false;
-    freeTunnels = 0;
+    freePassages = 0;
     rolled = false;
     dice = null;
     expeditionsUsed.clear();
@@ -918,10 +918,10 @@ class Game {
   }
 
   void _announce(int strikeRound) {
-    final chance = Rules.apocalypseChance(eventsSinceApocalypse: eventsSinceApocalypse, hadApocalypse: hadApocalypse);
+    final chance = Rules.reckoningChance(eventsSinceReckoning: eventsSinceReckoning, hadReckoning: hadReckoning);
     final EventKind kind;
     if (_rng.nextInt(100) < chance) {
-      kind = EventKind.apocalypse;
+      kind = EventKind.reckoning;
     } else {
       // Floods and Volcanoes take turns being likelier: the one announced less so far comes
       // next, and a tie is a coin toss, so a match always sees both.
@@ -942,7 +942,7 @@ class Game {
       EventKind.flood => 'Warning: next round a Flood will cover the whole coast, and the totem\'s tile.',
       EventKind.volcano =>
         'Warning: next round a Volcano erupts on the ${_place(crater!)}, and hits the totem\'s tile.',
-      EventKind.apocalypse => 'Warning: the APOCALYPSE strikes next round. Only Strongholds and Homes will stand.',
+      EventKind.reckoning => 'Warning: THE RECKONING strikes next round. Only Guildhalls and Home Inns will stand.',
     });
   }
 
@@ -966,17 +966,17 @@ class Game {
   void _strike(Announcement e) {
     next = null;
     lastEvent = e;
-    if (e.kind == EventKind.apocalypse) {
-      eventsSinceApocalypse = 0;
-      hadApocalypse = true;
+    if (e.kind == EventKind.reckoning) {
+      eventsSinceReckoning = 0;
+      hadReckoning = true;
       var fell = 0, cracked = 0, guarded = 0;
       for (final v in buildings.keys.toList()) {
         final b = buildings[v]!;
         if (b.warded) {
           b.warded = false; // the Ward holds, and is spent
           guarded++;
-        } else if (b.stronghold) {
-          b.stronghold = false; // drops to a Bunker, and survives
+        } else if (b.guildhall) {
+          b.guildhall = false; // drops to an Inn, and survives
           cracked++;
         } else if (!b.home) {
           buildings.remove(v);
@@ -985,12 +985,12 @@ class Game {
         }
       }
       log.add(
-        'THE APOCALYPSE: $cracked Strongholds crumble to Bunkers, $fell Bunkers are destroyed.'
+        'THE RECKONING: $cracked Guildhalls crumble to Inns, $fell Inns are destroyed.'
         '${guarded > 0 ? ' $guarded guarded building${guarded == 1 ? '' : 's'} stand${guarded == 1 ? 's' : ''} untouched.' : ''}',
       );
       return;
     }
-    eventsSinceApocalypse++;
+    eventsSinceReckoning++;
     lastTotem = totem;
     final effects = Rules.effects[e.kind]!;
     for (final h in e.tilesWith(totem)) {
