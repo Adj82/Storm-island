@@ -35,6 +35,7 @@
   <button id="motion">Motion: on</button>
   <button id="turn">Next turn ↺</button>
   <button id="qual">Quality: Auto</button>
+  <button id="colours">Colours: Moderate</button>
   <button id="shuffle" style="display:none">New island ↻</button>
   <button id="mode">Show full island</button>
 </div>
@@ -45,7 +46,8 @@
   <b>Double-click / double-tap</b> back to the top view<br>
   <b>Numbers</b> show while you use the board; leave the cursor off the island for 3 s and they fade (key <b>N</b>: auto / always / off)<br>
   <b>Bunkers on:</b> click a coloured ring at a corner to place a Bunker (click the Bunker again to remove it); workers appear on the tiles it touches<br>
-  <b>Quality</b> (full island): Auto keeps it at 30 fps or better; click to pick High / Balanced / Low. One tile always shows everything
+  <b>Quality</b> (full island): Auto keeps it at 30 fps or better; click to pick High / Balanced / Low. One tile always shows everything<br>
+  <b>Colours</b> (key <b>C</b>): Low is the original night, Moderate lifts it a little, High is the brightest; your choice is remembered
 </div>
 <div id="stats"></div>
 <script type="module">
@@ -55,6 +57,7 @@ import { animate } from './anim.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { PLAYERS, JOBS, makeVillager, workSpot, tileCorners } from './villager.js';
 import { makeNumbers } from './numbers.js';
+import { gradeTile, setGradeStrength } from './grade.js';
 import { prepareType, Statics, lightBudget, lightDrops, makeIsland, QUALITY, autoQuality } from './island.js';
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
@@ -68,7 +71,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.AgXToneMapping;
-renderer.toneMappingExposure = 1.2;
+renderer.toneMappingExposure = 1.2;                     // the colour scheme sets it (below)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;                  // redrawn by the loop: every frame for one tile, less often for the island
@@ -76,6 +79,7 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x070b12);
+// The night haze: the colour scheme picks how thick it is (below).
 scene.fog = new THREE.FogExp2(0x070b12, 0.045);
 
 // A dim storm sky with a hidden moon, used only for reflections (the moon's path on the sea).
@@ -100,6 +104,7 @@ scene.fog = new THREE.FogExp2(0x070b12, 0.045);
 }
 
 // Moon from the upper right (north-east), the clouds' blue glow from behind the viewer.
+// The colour scheme sets their colours and strengths (below).
 const moon = new THREE.DirectionalLight(0xa9bcff, 2.4);
 moon.position.set(5, 6.2, -6);
 moon.castShadow = true;
@@ -112,7 +117,53 @@ scene.add(moon);
 const fill = new THREE.DirectionalLight(0x6b84d6, 1.1);
 fill.position.set(-2.5, 6, 7.5);
 scene.add(fill);
-scene.add(new THREE.HemisphereLight(0x23324f, 0x05070a, 0.6));
+const hemi = new THREE.HemisphereLight(0x23324f, 0x05070a, 0.6);
+scene.add(hemi);
+
+// ---- colour schemes ----------------------------------------------------------------------------
+// Low: the original night (deep blue moon, thick haze, terrains as exported).
+// High: the brightened board (silver moon, haze only beyond the coast, full terrain grade).
+// Moderate (the default): about a third of the way from Low to High, so the colours lift a little
+// and the night keeps its look. k says how far: the lights move between the two, the terrain grade
+// shows k of itself, and the haze thins.
+const SCHEMES = {
+  low:      { name: 'Low',      k: 0,    haze: 0.045 },
+  moderate: { name: 'Moderate', k: 0.35, haze: 0.034 },
+  high:     { name: 'High',     k: 1,    haze: 0 },      // 0: the haze starts past the coast instead
+};
+const LOOK = {                                               // [Low, High]
+  exposure: [1.2, 1.3],
+  moon: [0xa9bcff, 0xc4cff2], moonI: [2.4, 2.6],             // deep blue -> silver
+  fill: [0x6b84d6, 0x8291c6], fillI: [1.1, 1.05],
+  sky: [0x23324f, 0x2f3a52], ground: [0x05070a, 0x07080b], hemiI: [0.6, 0.75],
+};
+const SAVE = 'board3d.colours';
+let scheme = params.get('look') === 'old' ? 'low' : (params.get('colours') || (() => { try { return localStorage.getItem(SAVE); } catch { return null; } })());
+if (!SCHEMES[scheme]) scheme = 'moderate';
+const cBtn = document.getElementById('colours');
+function applyScheme() {
+  const { k, haze, name } = SCHEMES[scheme];
+  const num = ([a, b]) => a + (b - a) * k;
+  const col = (c, [a, b]) => c.lerpColors(new THREE.Color(a), new THREE.Color(b), k);
+  renderer.toneMappingExposure = num(LOOK.exposure);
+  col(moon.color, LOOK.moon); moon.intensity = num(LOOK.moonI);
+  col(fill.color, LOOK.fill); fill.intensity = num(LOOK.fillI);
+  col(hemi.color, LOOK.sky); col(hemi.groundColor, LOOK.ground); hemi.intensity = num(LOOK.hemiI);
+  // High: the haze gathers beyond the coast, not over the island (placeCamera keeps it a little
+  // past the board whatever the zoom). Low / Moderate: an even haze, thinner in Moderate.
+  scene.fog = haze ? new THREE.FogExp2(0x070b12, haze) : new THREE.Fog(0x070b12, 10, 35);
+  setGradeStrength(params.get('grade') === '0' ? 0 : k);     // ?grade=0: lights only, for comparisons
+  cBtn.textContent = `Colours: ${name}`;
+}
+applyScheme();
+function cycleScheme() {
+  scheme = { low: 'moderate', moderate: 'high', high: 'low' }[scheme];
+  try { localStorage.setItem(SAVE, scheme); } catch { /* private mode: not remembered */ }
+  applyScheme();
+  // the haze kind and the grade are part of the shaders: ready them behind the scenes as for quality
+  if (ready) { ready = false; warmUp().then(() => { ready = true; }); }
+}
+cBtn.onclick = cycleScheme;
 
 // The sea: dark, glossy, catching the moon.
 const seaLit = new THREE.MeshStandardMaterial({ color: 0x04080c, roughness: 0.12, metalness: 0.0 });
@@ -182,6 +233,7 @@ function loadType(type) {
       // strength relative to that, and let it light only a local pool (not the whole tile).
       if (o.isPointLight) { o.intensity = 0.35 * o.intensity / 38; o.distance = 0.7; o.decay = 2; o.castShadow = false; }
     });
+    gradeTile(type, source, params.get('grade') === '0');   // each terrain's signature colour (how much: the colour scheme)
     // fast raycasts: the animations and the workers measure the ground of every tile type
     source.traverse((o) => { if (o.isMesh && !o.geometry.boundsTree) o.geometry.computeBoundsTree(); });
     const prep = prepareType(source);
@@ -319,7 +371,7 @@ function cycleNumMode() { numMode = { auto: 'always', always: 'off', off: 'auto'
 numsBtn.onclick = cycleNumMode;
 outBtn.textContent = 'Output: ' + (outMixed ? 'mixed' : 'normal');
 outBtn.onclick = () => { outMixed = !outMixed; outBtn.textContent = 'Output: ' + (outMixed ? 'mixed' : 'normal'); if (copies.length) placeNumbers(); };
-addEventListener('keydown', (e) => { lastInput = performance.now(); if (e.key === 'n' || e.key === 'N') cycleNumMode(); });
+addEventListener('keydown', (e) => { lastInput = performance.now(); if (e.key === 'n' || e.key === 'N') cycleNumMode(); if (e.key === 'c' || e.key === 'C') cycleScheme(); });
 function placeNumbers() {
   const list = [];
   let i = 0;
@@ -593,6 +645,7 @@ function placeCamera() {
   camera.position.copy(back).multiplyScalar(Math.cos(el) * view.dist).setY(Math.sin(el) * view.dist).add(view.at);
   camera.up.copy(back).negate();                                        // keeps "forward" up on screen, even straight down
   camera.lookAt(view.at.x, 0.05, view.at.z);
+  if (scene.fog.isFog) { scene.fog.near = view.dist + 3.5; scene.fog.far = view.dist + 28; }
 }
 
 addEventListener('resize', () => {
@@ -625,7 +678,7 @@ if (params.has('perf')) setTimeout(() => {
     materials: mats.size, uniqueGeos: geos.size, pixelRatio: renderer.getPixelRatio(), canvas: [renderer.domElement.width, renderer.domElement.height],
     gapMs: (() => { const g = perfAcc.gaps.slice().sort((a, b) => a - b), q = (f) => +g[Math.floor(f * (g.length - 1))].toFixed(1);
       return { p50: q(0.5), p90: q(0.9), p99: q(0.99), over33: +(100 * g.filter((x) => x > 33.4).length / g.length).toFixed(1) }; })(),
-    long: perfAcc.long, quality: full ? qLevel() : 'one tile', lightsReal: budget.count(),
+    long: perfAcc.long, quality: full ? qLevel() : 'one tile', lightsReal: budget.count(), colours: scheme,
     msAnim: +(perfAcc.anim / perfAcc.n).toFixed(2), msWorkers: +(perfAcc.work / perfAcc.n).toFixed(2), msRenderCPU: +(perfAcc.render / perfAcc.n).toFixed(2) }));
 }, +(params.get('perf') || 20000));
 renderer.setAnimationLoop(() => {
