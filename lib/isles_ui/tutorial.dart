@@ -243,23 +243,6 @@ abstract final class Lessons {
       wait: 1.0,
     ),
     Lesson(
-      'feast',
-      Icons.restaurant_rounded,
-      'Feast',
-      [
-        'Wheat and Fish feed your people. Once a turn, a Feast (1 Wheat + 1 Fish) lets one of your Inns send an '
-            'Expedition: pick a tile next to it and bring back what it makes this round, whatever the dice said.',
-        'Use it to get exactly the card you are missing.',
-      ],
-      (g, me) =>
-          _myMove(g, me) &&
-          g.rolled &&
-          !g.placingTotem &&
-          g.players[me].hand.covers(Rules.feastCost) &&
-          _mine(g, me, (b) => !b.guildhall),
-      wait: 1.0,
-    ),
-    Lesson(
       'warning',
       Icons.warning_amber_rounded,
       'A disaster is coming',
@@ -305,8 +288,7 @@ abstract final class Lessons {
       'The Reckoning is coming!',
       [
         'You have one round to protect what you built:',
-        'Storm Ward (lore card): guards one building.  Food stores (2 Wheat + 2 Fish): shelter one building, '
-            'only now that the Reckoning is announced.  Guildhalls only crack back into Inns.',
+        'Storm Ward (lore card): guards one building.  Guildhalls only crack back into Inns.',
         'Don\'t build new Inns now: they would be gone next round.',
       ],
       (g, me) => g.next?.kind == EventKind.reckoning,

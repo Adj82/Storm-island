@@ -383,7 +383,7 @@ class _RulebookState extends State<_Rulebook> {
         'Roll the two dice.',
         'Every tile with the rolled number produces: 1 resource for each Inn on its corners, 2 for each Guildhall. '
             'Everyone collects, not just you.',
-        'Then, in any order: build, trade, play one lore card, send your Expeditions and hold a Feast.',
+        'Then, in any order: build, trade, play one lore card and send your Expeditions.',
         'End your turn. The next player rolls.',
       ]),
       const SizedBox(height: 10),
@@ -432,18 +432,6 @@ class _RulebookState extends State<_Rulebook> {
         BuildKind.guildhall,
         'Upgrades one of your Inns: it produces double and can send Expeditions.',
         'Up to ${Rules.maxGuildhalls}',
-      ),
-      _extraRow(
-        Icons.restaurant,
-        'Feast',
-        Rules.feastCost,
-        'Once a turn: one of your Inns sends an Expedition, like a Guildhall (chapter IX).',
-      ),
-      _extraRow(
-        Icons.inventory_2,
-        'Food stores',
-        Rules.storesCost,
-        'Only once the Reckoning is announced: shelter one building so it stands through it (chapter XII).',
       ),
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -529,9 +517,7 @@ class _RulebookState extends State<_Rulebook> {
         child: _p(
           'Once a turn, after rolling, each of your Guildhalls may send an Expedition to one tile beside it and '
           'bring back what that tile makes right now: 1 normally, 2 while it is rich, nothing while a disaster has '
-          'stopped it.\n\n'
-          'A Feast (${Rules.feastCost}) lets one of your Inns send an Expedition too, once a turn: '
-          'Wheat and Fish turned into exactly the card you need.',
+          'stopped it.',
         ),
       ),
     ],
@@ -640,47 +626,18 @@ class _RulebookState extends State<_Rulebook> {
         'Every Guildhall falls to an Inn and every other Inn is destroyed, except Home Inns and buildings guarded '
             'by a Storm Ward. Passages survive. The top bar always shows the chance of the next one.',
       ),
-      _callout(
-        Icons.inventory_2,
-        'Food stores',
-        'Once the Reckoning is announced you have one round to prepare. Lay in food stores '
-            '(${Rules.storesCost}) to shelter one building of your choice, as many times as you can pay.',
-      ),
     ],
   );
 
   Widget _advice() => _steps([
     'Spread your Inns over different numbers and resources: one roll should not decide your game.',
     'Wheat and stone build Guildhalls; wood and clay build Passages. Plan your first two Inns around what you want.',
-    'Keep an eye on the Reckoning chance and buy Storm Wards before it climbs; save Wheat and Fish for food stores.',
-    'One card short? A Feast turns a Wheat and a Fish into the card an Inn\'s tile makes.',
+    'Keep an eye on the Reckoning chance and buy Storm Wards before it climbs.',
     'Don\'t sit on more than ${Rules.handLimit} cards: a 7 will cost you half.',
     'A harbour turns a pile of one resource into anything: build towards one that suits your tiles.',
   ]);
 
   // ---- Pieces of a page ------------------------------------------------------------------------
-
-  Widget _extraRow(IconData icon, String title, Bag cost, String text) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(
-      children: [
-        SizedBox(width: 96, child: Center(child: Icon(icon, size: 40, color: Look.bronze))),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: _sub),
-              const SizedBox(height: 4),
-              BagChips(cost, size: 16),
-              const SizedBox(height: 4),
-              Text(text, style: _small),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
 
   Widget _p(String text) => Text(text, style: _body);
 

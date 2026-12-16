@@ -68,9 +68,6 @@ class Bot {
       return Expedition(seat, v, options.first);
     }
 
-    final feast = _feast(g);
-    if (feast != null) return feast;
-
     final reckoningNext = g.next?.kind == EventKind.reckoning;
 
     // Guildhalls first: they survive the Reckoning.
@@ -82,18 +79,6 @@ class Bot {
       if (mine.isNotEmpty) {
         mine.sort((x, y) => _value(g, y).compareTo(_value(g, x)));
         return BuildGuildhall(seat, mine.first);
-      }
-    }
-    // Food stores shelter a building from the announced Reckoning, the best one first.
-    if (reckoningNext && hand.covers(Rules.storesCost)) {
-      final mine = [
-        for (final e in g.buildings.entries)
-          if (e.value.owner == seat && (!e.value.home || e.value.guildhall) && !e.value.warded) e.key,
-      ];
-      if (mine.isNotEmpty) {
-        double worth(Vertex v) => (g.buildings[v]!.guildhall ? 100 : 0) + _value(g, v);
-        mine.sort((x, y) => worth(y).compareTo(worth(x)));
-        return StoreFood(seat, mine.first);
       }
     }
     // A new Inn would only be destroyed by an announced Reckoning.
@@ -188,34 +173,6 @@ class Bot {
       out[pick] = out[pick] + 1;
     }
     return Discard(seat, out);
-  }
-
-  /// A Feast when its Expedition brings the next build closer than the Wheat and Fish it costs.
-  Feast? _feast(Game g) {
-    final hand = g.players[seat].hand;
-    if (_easy || g.feasted || !hand.covers(Rules.feastCost)) return null;
-    final t = _target(g);
-    if (t == null) return null;
-    final cost = Rules.cost(t);
-    final before = hand.shortfall(cost).total;
-    Feast? best;
-    var bestGain = 0;
-    for (final MapEntry(key: v, value: b) in g.buildings.entries) {
-      if (b.owner != seat || b.guildhall) continue;
-      for (final h in g.expeditionTiles(v)) {
-        final n = g.expeditionYield(h);
-        if (n == 0) continue;
-        final after = hand.copy()
-          ..subtract(Rules.feastCost)
-          ..add(Bag({g.tiles[h]!.terrain.resource!: n}));
-        final gain = before - after.shortfall(cost).total;
-        if (gain > bestGain) {
-          bestGain = gain;
-          best = Feast(seat, v, h);
-        }
-      }
-    }
-    return best;
   }
 
   // ---- Lore cards ---------------------------------------------------------------------------

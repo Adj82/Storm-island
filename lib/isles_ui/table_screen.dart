@@ -1118,8 +1118,6 @@ String? _hint(TableCubit t, TableState s) {
     Tool.guildhall => 'Tap one of your Inns to raise it into a Guildhall.',
     Tool.expedition => 'Tap a tile: the number shows what it gives this round.',
     Tool.ward => 'Tap one of your buildings to guard it with the Storm Ward.',
-    Tool.feast => 'Feast: tap a tile next to one of your Inns. The number shows what it gives this round.',
-    Tool.stores => 'Food stores: tap one of your buildings to shelter it from the Reckoning.',
     Tool.none when g.finalRound =>
       'FINAL ROUND: ${g.players[g.reached.first].name} has ${Rules.targetPoints} points. '
           'Highest score when the round ends wins.',
@@ -1547,34 +1545,6 @@ class _Moves extends StatelessWidget {
           selected: s.tool == Tool.expedition,
           onTap: () => t.setTool(Tool.expedition),
         ),
-      if (g.buildings.values.any((b) => b.owner == me && !b.guildhall))
-        _MoveButton(
-          icon: Icons.restaurant,
-          title: 'Feast',
-          cost: Rules.feastCost,
-          why: g.feasted
-              ? 'One Feast a turn'
-              : hand.covers(Rules.feastCost)
-              ? null
-              : 'Need ${hand.shortfall(Rules.feastCost)}',
-          note: 'An Inn sends an Expedition to a tile next to it',
-          selected: s.tool == Tool.feast,
-          onTap: () => t.setTool(Tool.feast),
-        ),
-      if (g.next?.kind == EventKind.reckoning)
-        _MoveButton(
-          icon: Icons.inventory_2,
-          title: 'Food stores',
-          cost: Rules.storesCost,
-          why: !g.buildings.values.any((b) => b.owner == me && (!b.home || b.guildhall) && !b.warded)
-              ? 'Nothing left to shelter'
-              : hand.covers(Rules.storesCost)
-              ? null
-              : 'Need ${hand.shortfall(Rules.storesCost)}',
-          note: 'Shelter one building from the coming Reckoning',
-          selected: s.tool == Tool.stores,
-          onTap: () => t.setTool(Tool.stores),
-        ),
       _MoveButton(
         icon: Icons.swap_horiz,
         title: 'Trade',
@@ -1765,19 +1735,6 @@ class _Board extends StatelessWidget {
             if (e.value.owner == p && (!e.value.home || e.value.guildhall) && !e.value.warded) e.key,
         },
       ),
-      Tool.feast => BoardTargets(
-        tiles: {
-          for (final e in g.buildings.entries)
-            if (e.value.owner == p && !e.value.guildhall)
-              for (final h in g.expeditionTiles(e.key)) h: '+${g.expeditionYield(h)}',
-        },
-      ),
-      Tool.stores => BoardTargets(
-        corners: {
-          for (final e in g.buildings.entries)
-            if (e.value.owner == p && (!e.value.home || e.value.guildhall) && !e.value.warded) e.key,
-        },
-      ),
       Tool.none => BoardTargets.none,
     };
   }
@@ -1833,8 +1790,6 @@ class _Board extends StatelessWidget {
             t.act(BuildGuildhall(p, v));
           } else if (s.tool == Tool.ward) {
             t.act(PlayCard(p, DevCard.ward, at: v));
-          } else if (s.tool == Tool.stores) {
-            t.act(StoreFood(p, v));
           }
         },
         onSide: (e) {
@@ -1847,14 +1802,6 @@ class _Board extends StatelessWidget {
         onTile: (h) {
           if (g.placingTotem) {
             _placeTotem(context, p, h);
-            return;
-          }
-          if (s.tool == Tool.feast) {
-            final at = [
-              for (final e in g.buildings.entries)
-                if (e.value.owner == p && !e.value.guildhall && e.key.hexes.contains(h)) e.key,
-            ];
-            if (at.isNotEmpty) t.act(Feast(p, at.first, h));
             return;
           }
           final from = _freeGuildhalls(p).where((v) => v.hexes.contains(h));

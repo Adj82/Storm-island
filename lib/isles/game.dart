@@ -64,7 +64,7 @@ class Building {
   final bool home;
   bool guildhall = false;
 
-  /// Guarded by a Storm Ward or sheltered by food stores: the next Reckoning leaves it as it is.
+  /// Guarded by a Storm Ward: the next Reckoning leaves it as it is.
   bool warded = false;
 }
 
@@ -184,9 +184,6 @@ class Game {
 
   /// The current player has played a lore card this turn.
   bool cardPlayed = false;
-
-  /// The current player has held a Feast this turn (one a turn).
-  bool feasted = false;
 
   /// Passages the current player may still build for free this turn (from Masons).
   int freePassages = 0;
@@ -467,23 +464,6 @@ class Game {
           return 'Pick a resource tile next to the Guildhall.';
         }
         return null;
-      case Feast(:final at, :final tile):
-        if (feasted) return 'Only one Feast a turn.';
-        final b = buildings[at];
-        if (b == null || b.owner != p || b.guildhall) {
-          return 'A Feast sends an Expedition from one of your Inns.';
-        }
-        if (!at.hexes.contains(tile) || tiles[tile]?.terrain.resource == null) {
-          return 'Pick a resource tile next to the Inn.';
-        }
-        return hand.covers(Rules.feastCost) ? null : 'You need ${hand.shortfall(Rules.feastCost)} more.';
-      case StoreFood(:final at):
-        if (next?.kind != EventKind.reckoning) return 'Food stores are laid in once the Reckoning is announced.';
-        final b = buildings[at];
-        if (b == null || b.owner != p) return 'Pick one of your buildings to shelter.';
-        if (b.home && !b.guildhall) return 'Your Home Inn already stands through any Reckoning.';
-        if (b.warded) return 'That building is already safe.';
-        return hand.covers(Rules.storesCost) ? null : 'You need ${hand.shortfall(Rules.storesCost)} more.';
       case BuildPassage(:final at):
         if (passageCount(p) >= Rules.maxPassages) return 'You have no Passages left.';
         if (!edgeOnIsland(at) || passages.containsKey(at)) return 'That side is taken.';
@@ -645,21 +625,6 @@ class Game {
               ? '${me.name}\'s Expedition to the ${tiles[tile]!.terrain.label} comes back empty-handed.'
               : '${me.name}\'s Expedition brings back $n ${r.label}.',
         );
-      case Feast(:final tile):
-        me.hand.subtract(Rules.feastCost);
-        feasted = true;
-        final r = tiles[tile]!.terrain.resource!;
-        final n = expeditionYield(tile);
-        me.hand[r] = me.hand[r] + n;
-        log.add(
-          n == 0
-              ? '${me.name} holds a Feast, but the Expedition to the ${tiles[tile]!.terrain.label} comes back empty-handed.'
-              : '${me.name} holds a Feast: an Inn\'s Expedition brings back $n ${r.label}.',
-        );
-      case StoreFood(:final at):
-        me.hand.subtract(Rules.storesCost);
-        buildings[at]!.warded = true;
-        log.add('${me.name} lays in food stores to shelter ${buildings[at]!.guildhall ? 'a Guildhall' : 'an Inn'}.');
       case BuildPassage(:final at):
         if (freePassages > 0) {
           freePassages--;
@@ -855,7 +820,6 @@ class Game {
   void _endTurn() {
     players[current].fresh.clear();
     cardPlayed = false;
-    feasted = false;
     freePassages = 0;
     rolled = false;
     dice = null;

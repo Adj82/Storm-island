@@ -40,7 +40,6 @@ void _run(int players, int games) {
   var expeditions = 0, expeditionGain = 0, bankTrades = 0, harbourTrades = 0, offers = 0, accepted = 0;
   final built = {for (final k in BuildKind.values) k: 0};
   final playedCards = {for (final c in DevCard.values) c: 0};
-  var feasts = 0, stores = 0;
   var cardsBought = 0, winnerAwardPoints = 0, winnerRelics = 0;
   final awardHeld = {for (final a in Award.values) a: 0};
 
@@ -62,10 +61,6 @@ void _run(int players, int games) {
       switch (a) {
         case Expedition():
           expeditions++;
-        case Feast():
-          feasts++;
-        case StoreFood():
-          stores++;
         case BankTrade():
           bankTrades++;
         case OfferTrade():
@@ -160,10 +155,6 @@ void _run(int players, int games) {
     '(${expeditions == 0 ? 0 : (expeditionGain / expeditions).toStringAsFixed(2)} resources each), '
     '${(bankTrades / games).toStringAsFixed(1)} bank trades (${pct(harbourTrades, bankTrades)} at a harbour), '
     '${(offers / games).toStringAsFixed(1)} offers (${pct(accepted, offers)} accepted)',
-  );
-  print(
-    'Wheat and Fish: ${(feasts / games).toStringAsFixed(1)} Feasts and '
-    '${(stores / games).toStringAsFixed(1)} food stores per game',
   );
   print(
     'Lore cards: ${(cardsBought / games).toStringAsFixed(1)} bought per game; played per game: '

@@ -92,8 +92,6 @@ Stone ore.
 | Inn | 1 Wood + 1 Clay + 1 Wheat + 1 Fish | 1 | 5 per player | Settlement |
 | Guildhall (upgrades an Inn) | 3 Stone + 2 Wheat | 2 | 4 per player | City |
 | Lore card | 1 Stone + 1 Fish + 1 Wheat | – | 24 in the deck | Development card |
-| Feast | 1 Wheat + 1 Fish | – | once a turn | – (an Inn sends an Expedition, section 3.7) |
-| Food stores | 2 Wheat + 2 Fish | – | only while the Reckoning is announced | – (shelters one building, section 3.10) |
 
 ### 3.3 Setup
 1. Order is a **reversed snake** (Dec 14, 2026, for fairness): with 4 players, 4-3-2-1 then 1-2-3-4. The last seat
@@ -116,7 +114,6 @@ A **round** = every player takes one turn. On your turn:
    - **build** a Passage, Inn or Guildhall;
    - send **Expeditions** from your Guildhalls (section 3.7);
    - **buy** a lore card, or **play** one (at most one a turn, section 3.13);
-   - hold a **Feast** (section 3.7) or lay in **food stores** (section 3.10);
    - **trade** with the bank, a harbour or another player (section 3.8).
 3. **End your turn.**
 
@@ -139,9 +136,6 @@ Tile "Forest 8". Asha has an Inn on one of its corners and Ben a Guildhall on an
 - It does not need the tile's number to be rolled. It is a Guildhall's guaranteed extra income, and the
   reason a Guildhall is worth more than 2 Inns.
 - On screen every eligible tile shows "+0", "+1" or "+2" before you choose.
-- **Feast** (Dec 14, 2026, Adhiraj asked for more uses of Wheat and Fish): once a turn, pay 1 Wheat + 1 Fish and one
-  of your **Inns** sends an Expedition the same way. It turns Wheat and Fish into the exact card you need from a
-  tile next to that Inn (bots hold about 5 Feasts a game).
 
 ### 3.8 Trading and harbours
 - **Bank:** 4 of one resource → 1 of any other.
@@ -226,10 +220,6 @@ The top bar always shows the current chance and when the next announcement comes
 - every **Guildhall drops to an Inn** and survives (its owner loses 1 point for each);
 - every **other Inn is destroyed** and its corner becomes free again, **except Home Inns**;
 - **Passages are not touched**, so you can rebuild quickly on your old network.
-
-**Food stores** (Dec 14, 2026): once the Reckoning is announced, any player on their turn may pay 2 Wheat + 2 Fish
-to shelter one of their buildings (not a Home Inn, which never falls). It stands through the Reckoning like a
-Storm Ward, and as many buildings can be sheltered as you can pay for.
 
 Points always come from the buildings you have **now**, so destroyed buildings take their points with them.
 **The game continues** after the Reckoning.
@@ -345,7 +335,7 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
   leader with the totem). Against two Normal bots: Easy wins ~14%, Hard ~43% (fair is 33%). Picked in "Play vs bots"
   and pass & play; online bots play Normal.
 - **Tutorial** (`lib/isles_ui/tutorial.dart`): a match against two Easy bots on a fixed island; a guide stops the
-  play to explain each thing the first time it happens (24 lessons, from the tiles to the final round).
+  play to explain each thing the first time it happens (23 lessons, from the tiles to the final round).
 - **Music**: `assets/sounds/isles_music.mp3`, synthesised by `tools/sound/make_music.py` (2.5 min seamless loop);
   separate Music and Sound effects switches.
 - **Online quick chat**: 6 emotes and 13 set lines (no free text), shown as a bubble by the speaker's card for 5 s.
@@ -424,7 +414,7 @@ This order is a proposal, not a schedule. Steps 1–2 come first.
 ## 8. Open decisions
 
 1. ~~**What a roll of 7 does.**~~ Decided Dec 10: the totem (section 3.12).
-2. ~~**More uses for Wheat and Fish.**~~ Decided Dec 14: Feast and food stores.
+2. ~~**More uses for Wheat and Fish.**~~ Feast and food stores were added Dec 14 and removed Dec 16 (Adhiraj).
 3. ~~**Should disasters affect Passages?**~~ Decided Dec 14 (Adhiraj): no.
 4. **The 5–6 player map extension.**
 5. **How the game is shown on screen**, for example hidden or open hands in pass & play.
