@@ -64,7 +64,7 @@ class Building {
   final bool home;
   bool stronghold = false;
 
-  /// Guarded by a Storm Ward or sheltered by food stores: the next Apocalypse leaves it as it is.
+  /// Guarded by a Storm Ward: the next Apocalypse leaves it as it is.
   bool warded = false;
 }
 
@@ -184,9 +184,6 @@ class Game {
 
   /// The current player has played a lore card this turn.
   bool cardPlayed = false;
-
-  /// The current player has held a Feast this turn (one a turn).
-  bool feasted = false;
 
   /// Tunnels the current player may still dig for free this turn (from Sappers).
   int freeTunnels = 0;
@@ -467,23 +464,6 @@ class Game {
           return 'Pick a resource tile next to the Stronghold.';
         }
         return null;
-      case Feast(:final at, :final tile):
-        if (feasted) return 'Only one Feast a turn.';
-        final b = buildings[at];
-        if (b == null || b.owner != p || b.stronghold) {
-          return 'A Feast sends an Expedition from one of your Bunkers.';
-        }
-        if (!at.hexes.contains(tile) || tiles[tile]?.terrain.resource == null) {
-          return 'Pick a resource tile next to the Bunker.';
-        }
-        return hand.covers(Rules.feastCost) ? null : 'You need ${hand.shortfall(Rules.feastCost)} more.';
-      case StoreFood(:final at):
-        if (next?.kind != EventKind.apocalypse) return 'Food stores are laid in once an Apocalypse is announced.';
-        final b = buildings[at];
-        if (b == null || b.owner != p) return 'Pick one of your buildings to shelter.';
-        if (b.home && !b.stronghold) return 'Your Home Bunker already stands through any Apocalypse.';
-        if (b.warded) return 'That building is already safe.';
-        return hand.covers(Rules.storesCost) ? null : 'You need ${hand.shortfall(Rules.storesCost)} more.';
       case BuildTunnel(:final at):
         if (tunnelCount(p) >= Rules.maxTunnels) return 'You have no Tunnels left.';
         if (!edgeOnIsland(at) || tunnels.containsKey(at)) return 'That side is taken.';
@@ -645,21 +625,6 @@ class Game {
               ? '${me.name}\'s Expedition to the ${tiles[tile]!.terrain.label} comes back empty-handed.'
               : '${me.name}\'s Expedition brings back $n ${r.label}.',
         );
-      case Feast(:final tile):
-        me.hand.subtract(Rules.feastCost);
-        feasted = true;
-        final r = tiles[tile]!.terrain.resource!;
-        final n = expeditionYield(tile);
-        me.hand[r] = me.hand[r] + n;
-        log.add(
-          n == 0
-              ? '${me.name} holds a Feast, but the Expedition to the ${tiles[tile]!.terrain.label} comes back empty-handed.'
-              : '${me.name} holds a Feast: a Bunker\'s Expedition brings back $n ${r.label}.',
-        );
-      case StoreFood(:final at):
-        me.hand.subtract(Rules.storesCost);
-        buildings[at]!.warded = true;
-        log.add('${me.name} lays in food stores to shelter a ${buildings[at]!.stronghold ? 'Stronghold' : 'Bunker'}.');
       case BuildTunnel(:final at):
         if (freeTunnels > 0) {
           freeTunnels--;
@@ -855,7 +820,6 @@ class Game {
   void _endTurn() {
     players[current].fresh.clear();
     cardPlayed = false;
-    feasted = false;
     freeTunnels = 0;
     rolled = false;
     dice = null;

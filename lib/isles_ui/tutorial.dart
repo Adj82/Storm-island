@@ -243,23 +243,6 @@ abstract final class Lessons {
       wait: 1.0,
     ),
     Lesson(
-      'feast',
-      Icons.restaurant_rounded,
-      'Feast',
-      [
-        'Wheat and Fish feed your people. Once a turn, a Feast (1 Wheat + 1 Fish) lets one of your Bunkers send an '
-            'Expedition: pick a tile next to it and bring back what it makes this round, whatever the dice said.',
-        'Use it to get exactly the card you are missing.',
-      ],
-      (g, me) =>
-          _myMove(g, me) &&
-          g.rolled &&
-          !g.placingTotem &&
-          g.players[me].hand.covers(Rules.feastCost) &&
-          _mine(g, me, (b) => !b.stronghold),
-      wait: 1.0,
-    ),
-    Lesson(
       'warning',
       Icons.warning_amber_rounded,
       'A disaster is coming',
@@ -305,8 +288,7 @@ abstract final class Lessons {
       'The Apocalypse is coming!',
       [
         'You have one round to protect what you built:',
-        'Storm Ward (lore card): guards one building.  Food stores (2 Wheat + 2 Fish): shelter one building, '
-            'only now that the Apocalypse is announced.  Strongholds only crack back into Bunkers.',
+        'Storm Ward (lore card): guards one building.  Strongholds only crack back into Bunkers.',
         'Don\'t build new Bunkers now: they would be gone next round.',
       ],
       (g, me) => g.next?.kind == EventKind.apocalypse,
