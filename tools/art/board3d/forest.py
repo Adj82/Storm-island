@@ -10,6 +10,7 @@ import bmesh
 from mathutils import Matrix, Vector, noise
 
 import common as C
+import lived_tiles
 from props import WOOD_END, fern, log, rock, tuft
 
 NEEDLE_DARK = (0.012, 0.034, 0.020)
@@ -177,6 +178,7 @@ def build(coll, seed=7):
     import bpy
     m = mats()
     rng = C.rng_for(seed)
+    lived_tiles.reserve('forest')                          # everyday-life props: spots kept clear
     protos = C.collection('protos_forest', hidden=True)
 
     clearing = Vector((0.08, 0.02))
@@ -315,4 +317,5 @@ def build(coll, seed=7):
         C.place(tufts[i % 2], coll, (x, y, h(x, y) - 0.003), rng.uniform(0, 6.28), rng.uniform(0.8, 1.3))
     for i, (x, y, r) in enumerate(C.scatter_points(rng, 22, lambda g: 0.05, low_ok)):
         C.place(ferns[i % 2], coll, (x, y, h(x, y) - 0.003), rng.uniform(0, 6.28), rng.uniform(0.8, 1.2))
+    lived_tiles.add('forest', m, coll, h, seed)                # washing, gardens, wells... (lived.py)
     return ground

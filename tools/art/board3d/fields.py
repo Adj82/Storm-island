@@ -12,6 +12,7 @@ import bmesh
 from mathutils import Matrix, Vector, noise
 
 import common as C
+import lived_tiles
 from props import WOOD_END, barrel, crate, fence, lantern, puddle, rock, sack, tuft
 
 STRAW = (0.66, 0.48, 0.16)
@@ -257,6 +258,7 @@ def cart(m, coll, at, rot, z, loaded=True):
 def build(coll, seed=11):
     m = mats()
     rng = C.rng_for(seed)
+    lived_tiles.reserve('fields')                          # everyday-life props: spots kept clear
     protos = C.collection('protos_fields', hidden=True)
 
     mill = Vector((-0.40, 0.30))
@@ -377,5 +379,6 @@ def build(coll, seed=11):
     pts = C.scatter_points(rng, 90, lambda g: 0.022, low_ok)
     C.merge('grass', [(tufts[i % 2], (x, y, h(x, y) - 0.003), rng.uniform(0, 6.28), rng.uniform(0.8, 1.3))
                       for i, (x, y, r) in enumerate(pts)], coll)
+    lived_tiles.add('fields', m, coll, h, seed)                # washing, gardens, wells... (lived.py)
     return sails
 

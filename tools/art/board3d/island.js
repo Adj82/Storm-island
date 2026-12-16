@@ -22,7 +22,7 @@ const SMALL = 0.02;                      // parts smaller than this (radius, til
 
 function keepsOwn(o) {
   if (Array.isArray(o.material) || GLOWS.has(o.material?.name)) return true;
-  for (let p = o; p; p = p.parent) if (KEEP.has(p.name) || p.visible === false) return true;
+  for (let p = o; p; p = p.parent) if (KEEP.has(p.name) || p.name.startsWith('cargo_') || p.visible === false) return true;
   return false;
 }
 
@@ -114,7 +114,7 @@ const _s = new THREE.Sphere();
 // ---- lantern lights ---------------------------------------------------------------------------
 // A round pool of light: the way a lamp hanging a little above the ground lights it (bright
 // under it, then a long soft tail), faded to nothing at the edge of the light's reach.
-function poolTexture() {
+export function poolTexture() {
   const S = 256, data = new Uint16Array(S * S * 4), H = 0.22;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const r = Math.min(1, Math.hypot(x + 0.5 - S / 2, y + 0.5 - S / 2) / (S / 2));

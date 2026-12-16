@@ -5,6 +5,8 @@
 // 6 and 8 (the likeliest rolls) are larger and inlaid in bronze.
 // The plaques face the camera and draw over the scenery: they are a reading layer, not part of
 // the world, and the viewer fades them out when the board is left alone.
+// roll(n): the plaques of the rolled number pop up over the board with a warm flash, whether the
+// numbers are showing or not, hold for a couple of seconds and fade; the others dim meanwhile.
 import * as THREE from 'three';
 
 const loader = new THREE.TextureLoader();
@@ -37,25 +39,31 @@ function spotTex() {
 
 const SIZE = 0.46;                 // world size of the plaque image (the plaque itself is ~72% of it)
 const EMBERS = 14;
+const ROLL_IN = 0.15, ROLL_HOLD = 2.2, ROLL_OUT = 0.6;   // seconds: pop in, hold, fade out
 
 export function makeNumbers(parent) {
   const group = new THREE.Group();
   parent.add(group);
   const plane = new THREE.PlaneGeometry(SIZE, SIZE);
   const spot = spotTex();
-  let items = [];
+  let items = [], rollNum = 0, rollAt = -1e9;
   const right = new THREE.Vector3(), up = new THREE.Vector3(), fwd = new THREE.Vector3();
   return {
     // list: [{ x, z, num, state }] in world space
     layout(list) {
       group.clear();
       items = list.map(({ x, z, num, state = 1 }, idx) => {
-        const it = { pos: new THREE.Vector3(x, 0.15, z), state, seed: idx * 7.31, parts: [] };
+        const it = { pos: new THREE.Vector3(x, 0.15, z), num, state, seed: idx * 7.31, parts: [] };
         const mat = new THREE.MeshBasicMaterial({ map: plaqueTex(num, state), transparent: true, depthTest: false,
                                                   depthWrite: false, toneMapped: false });
         it.plaque = new THREE.Mesh(plane, mat);
         it.plaque.renderOrder = 11;
         group.add(it.plaque);
+        it.flash = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: spot, color: 0xffc070, transparent: true,
+          blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false }));
+        it.flash.renderOrder = 10;
+        it.flash.visible = false;
+        group.add(it.flash);
         if (state === 2) {                            // rich: a warm halo behind, embers rising off the rim
           it.halo = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: spot, color: 0xff7a1e, transparent: true,
             blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false }));
@@ -72,16 +80,33 @@ export function makeNumbers(parent) {
         return it;
       });
     },
+    // a roll of n (2-12): its plaques pop up for a moment
+    roll(n) { rollNum = n; rollAt = performance.now() / 1000; },
     // opacity: the fade; scale: grow when the camera pulls back; t: seconds, for the embers
-    update(camera, opacity, scale = 1, t = 0) {
-      group.visible = opacity > 0.001;
+    update(camera, fade, scale = 1, t = 0) {
+      const age = performance.now() / 1000 - rollAt;
+      const env = age < ROLL_IN ? Math.max(0, age / ROLL_IN) : age < ROLL_IN + ROLL_HOLD ? 1
+        : Math.max(0, 1 - (age - ROLL_IN - ROLL_HOLD) / ROLL_OUT);
+      const rolling = env > 0;
+      group.visible = fade > 0.001 || rolling;
       if (!group.visible) return;
       camera.matrixWorld.extractBasis(right, up, fwd);
       for (const it of items) {
+        const hit = rolling && it.num === rollNum;
+        const opacity = hit ? Math.max(fade, env) : fade * (1 - 0.5 * env);
+        const s = hit ? scale * (1 + 0.35 * Math.exp(-age * 5) * Math.min(1, age / ROLL_IN)) : scale;
+        it.plaque.visible = opacity > 0.001;
         it.plaque.position.copy(it.pos);
         it.plaque.quaternion.copy(camera.quaternion);
-        it.plaque.scale.setScalar(scale);
+        it.plaque.scale.setScalar(s);
         it.plaque.material.opacity = opacity;
+        it.flash.visible = hit;
+        if (hit) {                                   // a warm burst behind the plaque, settling to a glow
+          it.flash.position.copy(it.pos).addScaledVector(fwd, 0.01);
+          it.flash.quaternion.copy(camera.quaternion);
+          it.flash.scale.setScalar(s * (1.5 + 0.6 * Math.exp(-age * 3)));
+          it.flash.material.opacity = env * (0.6 + 0.12 * Math.sin(age * 5) + 0.5 * Math.exp(-age * 3));
+        }
         if (!it.halo) continue;
         const k = SIZE * scale;
         it.halo.position.copy(it.pos).addScaledVector(fwd, 0.01);

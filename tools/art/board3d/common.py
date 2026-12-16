@@ -30,6 +30,10 @@ SIDE_R = 0.99        # the cliff's corner radius
 BOTTOM = -0.62       # how far the block goes down (well under the sea)
 SEA = -0.30          # sea level: 0.3 of cliff shows above the water
 RIM_CLEAR = 0.80     # hexdist beyond which only low things (grass, pebbles) may stand
+# The worn cart tracks along every edge and the crossroads at every corner (painted on the ground in
+# the viewer, track.js, which uses the same numbers): nothing is scattered on them.
+TRACK_W = 0.085      # a track's half: from the true hex edge inwards (the seam's half included)
+CROSS_R = 0.17       # a crossroads: the worn patch round each corner
 
 _NORMALS = [Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0)) for a in (0, 60, 120)]
 
@@ -75,6 +79,7 @@ def seg_dist(p, a, b):
 
 def clear():
     """Empty the open file without resetting Blender (a factory reset would stop the MCP add-on)."""
+    RESERVED.clear()
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o, do_unlink=True)
     for c in list(bpy.data.collections):
@@ -414,9 +419,27 @@ def cameras(target=(0, 0, 0.08), lens=50):
     return made
 
 
+RESERVED = []        # (x, y, r): spots a tile keeps for its everyday-life props (lived_tiles.py)
+
+
+def reserve(spots):
+    RESERVED.extend(spots)
+
+
+def on_track(x, y, r=0.0):
+    """Whether something of radius r at (x, y) would stand on a track or a crossroads, or on a
+    reserved spot."""
+    if any((x - sx) ** 2 + (y - sy) ** 2 < (sr + r) ** 2 for sx, sy, sr in RESERVED):
+        return True
+    if INR * (1 - hexdist(x, y)) < TRACK_W + 0.012 + r * 0.5:
+        return True
+    return any((x - c.x) ** 2 + (y - c.y) ** 2 < (CROSS_R + 0.015 + r * 0.5) ** 2 for c in corners(1.0))
+
+
 def scatter_points(rng, wanted, radius_fn, ok, taken=(), tries=6000, extent=1.0):
     """Random points that don't crowd each other: each gets a radius from radius_fn(rng) and
-    keeps that far (plus the other's radius) from the rest. ok(x, y, r) filters positions."""
+    keeps that far (plus the other's radius) from the rest. ok(x, y, r) filters positions;
+    nothing lands on the tracks (on_track)."""
     pts = list(taken)
     out = []
     for _ in range(tries):
@@ -424,7 +447,7 @@ def scatter_points(rng, wanted, radius_fn, ok, taken=(), tries=6000, extent=1.0)
             break
         x, y = rng.uniform(-extent, extent), rng.uniform(-extent, extent)
         r = radius_fn(rng)
-        if not ok(x, y, r):
+        if not ok(x, y, r) or on_track(x, y, r):
             continue
         if any((x - px) ** 2 + (y - py) ** 2 < (r + pr) ** 2 for px, py, pr in pts):
             continue
@@ -460,7 +483,7 @@ def jitter_grid(rng, spacing, ok, jitter=0.4, extent=1.0):
         for j in range(n):
             x = -extent + i * spacing + rng.uniform(-jitter, jitter) * spacing
             y = -extent + j * spacing + rng.uniform(-jitter, jitter) * spacing
-            if ok(x, y):
+            if ok(x, y) and not on_track(x, y):
                 pts.append((x, y))
     return pts
 

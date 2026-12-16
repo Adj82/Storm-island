@@ -4,6 +4,7 @@
 // never lights up the ground a lantern falls on, only the light itself, and it costs next to
 // nothing. Each halo follows its lantern when that swings and breathes with its flicker.
 import * as THREE from 'three';
+import { FLICKER_GLSL } from './flicker.js';
 
 // material -> how big (tile units) and how strong its halo is
 const KINDS = {
@@ -49,7 +50,7 @@ export function haloSources(source) {
     const col = o.material.emissive.clone().convertLinearToSRGB();
     for (const c of clusters(o.geometry)) {
       list.push({ name: o.name, local: c.centre.clone(), tile: c.centre.clone().applyMatrix4(toTile),
-        size: Math.min(kind.size * (1 + c.extent * 6), kind.size * 2), gain: kind.gain, col,
+        size: Math.min(kind.size * (1 + c.extent * 6), kind.size * 2), gain: kind.gain, col, mat: o.material.name,
         base: o.material.emissiveIntensity || 1 });
     }
   });
@@ -62,8 +63,9 @@ export function makeHalos(scene) {
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
     vertexShader: `
       attribute vec4 aHalo;            // rgb: colour x strength, a: radius
-      attribute float aPhase;
+      attribute float aPhase;          // < 0: a lit window, flickering with its window (flicker.js)
       uniform float uTime;
+      ${FLICKER_GLSL}
       varying vec2 vUv; varying vec3 vCol;
       #include <fog_pars_vertex>
       void main() {
@@ -72,6 +74,7 @@ export function makeHalos(scene) {
         mvPosition.xyz += normalize(-mvPosition.xyz) * aHalo.a * 0.9;
         mvPosition.xy += position.xy * aHalo.a;
         float breathe = 0.92 + 0.08 * sin(uTime * 2.3 + aPhase) * sin(uTime * 3.7 + aPhase * 1.7);
+        if (aPhase < 0.0) breathe = hearth(uTime, (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
         vUv = position.xy; vCol = aHalo.rgb * breathe;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -111,7 +114,7 @@ export function makeHalos(scene) {
       items.forEach((it, i) => {
         const { col } = it.h, gain = it.h.gain * (it.k.gain ?? 1), size = it.h.size * (it.k.size ?? 1);
         halo.set([col.r * gain, col.g * gain, col.b * gain, size], i * 4);
-        phase[i] = Math.random() * 6.28;
+        phase[i] = !it.own && it.h.mat === 'window_glow' ? -1 : Math.random() * 6.28;
       });
       geo.setAttribute('aHalo', new THREE.InstancedBufferAttribute(halo, 4));
       geo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1));

@@ -378,7 +378,9 @@ const TILES = {
     const sails = [];
     root.traverse((o) => { if (o.name === 'windmill_sails') sails.push({ o, rest: o.quaternion.clone() }); });
     const q = new THREE.Quaternion(), axis = new THREE.Vector3(0, 0, 1);
+    const fire = flickers(root, { glows: ['lantern_glow'], lights: ['lantern_light'], depth: 0.07 });
     return (t) => {
+      fire(t);
       for (const s of sails) {
         // about a turn every 25 s, surging a little as the gusts come through
         const turn = 0.25 * t + 0.18 * Math.sin(t * 0.55) + 0.08 * Math.sin(t * 1.3 + 1.0);
@@ -860,17 +862,45 @@ const TILES = {
       }
     }
     const NG = crests.length ? 260 : 0, GLIFE = 1.4;
+    // the travellers' camp (lived.py): its fire smokes
+    let camp = null;
+    {
+      const o = source.getObjectByName('camp_embers') || source.getObjectByName('camp_ash');
+      if (o && o.geometry) {
+        source.updateMatrixWorld(true);
+        o.geometry.computeBoundingBox();
+        camp = o.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(o.matrixWorld);
+        camp.y += 0.006;
+      }
+    }
+    const CN = 36, CLIFE = 5.0;
     const sets = root.children.map((copy) => {
       const sparks = sprites(NS, { color: [3.2, 0.75, 0.12], additive: true, soft: 0.6 });
       copy.add(sparks.pts);
       const sand = NG ? sprites(NG, { color: [1.1, 0.85, 0.62], soft: 1.0 }) : null;
       if (sand) copy.add(sand.pts);
-      return { sparks, sand, wl: localWind(copy), copy };
+      const smoke = camp ? sprites(CN, { color: [0.12, 0.125, 0.135], soft: 1.0 }) : null;
+      if (smoke) copy.add(smoke.pts);
+      return { sparks, sand, smoke, wl: localWind(copy), copy, world: camp ? copy.localToWorld(camp.clone()) : null };
     });
     const w = new THREE.Vector3();
     return (t) => {
       fire(t);
-      for (const { sparks, sand, wl, copy } of sets) {
+      for (const { sparks, sand, smoke, wl, copy, world } of sets) {
+        if (smoke) {                                       // the camp fire's thin smoke, leaning downwind
+          const g = gustCPU(world.x, world.z, t);
+          for (let i = 0; i < CN; i++) {
+            const age = ((t / CLIFE + i / CN) % 1 + 1) % 1, born = t - age * CLIFE;
+            const push = (0.05 + 0.12 * g) * Math.pow(age, 1.3);
+            const curl = 0.01 * age * Math.sin(born * 2.7 + age * 5);
+            smoke.pos[i * 3] = camp.x + wl.x * push - wl.z * curl + (rnd(i, 1) - 0.5) * 0.004;
+            smoke.pos[i * 3 + 1] = camp.y + 0.2 * Math.pow(age, 0.8);
+            smoke.pos[i * 3 + 2] = camp.z + wl.z * push + wl.x * curl + (rnd(i, 2) - 0.5) * 0.004;
+            smoke.size[i] = 0.015 + 0.1 * Math.sqrt(age);
+            smoke.alpha[i] = 0.16 * Math.min(1, age * 6) * Math.pow(1 - age, 1.6);
+          }
+          smoke.done();
+        }
         for (let i = 0; i < NS; i++) {
           const age = ((t / SLIFE + rnd(i, 3)) % 1 + 1) % 1;
           const born = Math.floor(t / SLIFE + rnd(i, 3));
@@ -901,6 +931,29 @@ const TILES = {
       }
     };
   },
+};
+
+// A harbour (harbour.py): its lantern flickers and swings, the moored boat rocks.
+TILES.harbour = (root) => {
+  const fire = flickers(root, { glows: ['lantern_glow'], lights: ['lantern_light'], depth: 0.07 });
+  const swing = hangingLantern(root);
+  const BOAT = new THREE.Vector3(0.3, -0.3, 0.128);           // harbour.py: (END - 0.1, -0.085) x SCALE
+  const boats = root.children.map((copy, ci) => {
+    const objs = [];
+    copy.traverse((o) => { if (o.name === 'rowboat') objs.push(o); });
+    return { rig: pivotRig(objs, BOAT), world: copy.localToWorld(BOAT.clone()), p: ci * 2.3 };
+  });
+  const q = new THREE.Quaternion(), e = new THREE.Euler();
+  return (t) => {
+    fire(t); swing(t);
+    for (const b of boats) {                                     // the open sea: more swell than the pond
+      const g = gustCPU(b.world.x, b.world.z, t);
+      const k = 0.8 + 0.9 * g;
+      e.set(0.03 * k * Math.sin(t * 0.9 + b.p), 0.012 * Math.sin(t * 0.31 + b.p), 0.04 * k * Math.sin(t * 0.7 + 1 + b.p));
+      q.setFromEuler(e);
+      b.rig(q);
+    }
+  };
 };
 
 export function animate(tile, root, source = root) {

@@ -11,6 +11,7 @@ import bmesh
 from mathutils import Matrix, Vector, noise
 
 import common as C
+import lived_tiles
 from props import boulder, puddle
 
 COURSE = 0.025                 # one course of masonry
@@ -371,6 +372,7 @@ def dry_tuft(name, seed, m, coll):
 def build(coll, seed=5):
     m = mats()
     rng = C.rng_for(seed)
+    lived_tiles.reserve('desert')                          # everyday-life props: spots kept clear
     protos = C.collection('protos_desert', hidden=True)
     segs = [(Vector(a), Vector(b)) for _, a, b, *_ in WALLS]
 
@@ -582,3 +584,4 @@ def build(coll, seed=5):
     pts = C.scatter_points(rng, 36, lambda g: 0.025, tuft_ok)
     C.merge('dry_grass', [(tufts[i % 2], (x, y, h(x, y) - 0.003), rng.uniform(0, 6.28), rng.uniform(0.8, 1.3))
                           for i, (x, y, r) in enumerate(pts)], coll)
+    lived_tiles.add('desert', m, coll, h, seed)                # washing, gardens, wells... (lived.py)

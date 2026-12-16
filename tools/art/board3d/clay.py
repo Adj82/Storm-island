@@ -11,6 +11,7 @@ import bmesh
 from mathutils import Matrix, Vector, noise
 
 import common as C
+import lived_tiles
 from props import barrel, boulder, crate, fence, lantern, log, puddle, ring_into, sack, tuft, wheelbarrow
 
 # pit lobes: centre, radii, rotation, depth, how far down the first ledge sits (0..1).
@@ -456,6 +457,7 @@ def furnace(m, coll, at, rot, z, protos):
 def build(coll, seed=3):
     m = mats()
     rng = C.rng_for(seed)
+    lived_tiles.reserve('clay')                          # everyday-life props: spots kept clear
     protos = C.collection('protos_clay', hidden=True)
 
     track = [bez(k / 16) for k in range(17)]
@@ -698,3 +700,4 @@ def build(coll, seed=3):
     pts = C.scatter_points(rng, 60, lambda g: 0.016, grass_ok)
     C.merge('grass', [(tufts[i % 2], (x, y, h(x, y) - 0.003), rng.uniform(0, 6.28), rng.uniform(0.55, 0.9))
                       for i, (x, y, r) in enumerate(pts)], coll)
+    lived_tiles.add('clay', m, coll, h, seed)                # washing, gardens, wells... (lived.py)

@@ -88,6 +88,7 @@ function lightning(t) {
 export function makeSky(scene, { moon, fill, hemi }, base, opts = {}) {
   installSky();
   const hemiSky = new THREE.Color(), flashCol = new THREE.Color(0xaab6e6), fogCol = new THREE.Color(0x070b12), fogFlash = new THREE.Color(0x1a2233);
+  const moonCol = moon.color.clone(), strikeCol = new THREE.Color(0xc8d4ff);
   const api = {
     flash: 0, spell: 0,
     update(t) {
@@ -99,10 +100,12 @@ export function makeSky(scene, { moon, fill, hemi }, base, opts = {}) {
       // (on average the moonlight stays as the colour scheme set it: brighter in the gaps, about half
       // under a cloud)
       const d = wind.dir.value, drift = t * 0.05;
-      skyUniform.value.set(-d.x * drift, -d.y * drift, clouds ? 0.55 - 0.1 * api.spell : 0, 0.5 - 0.2 * api.spell);
-      moon.intensity = b.moon * (clouds ? 1.25 + 0.25 * api.spell : 1);
-      // lightning lights the sky glow and the haze for a moment, cold and pale
-      const f = api.flash;
+      // lightning lights the whole island for a moment, cold and pale: the walls, the roofs and
+      // hard moon-side shadows (the cloud shadows vanish in the glare), the sky glow and the haze
+      const f = api.flash, fk = Math.min(1, f);
+      skyUniform.value.set(-d.x * drift, -d.y * drift, (clouds ? 0.55 - 0.1 * api.spell : 0) * (1 - fk), 0.5 - 0.2 * api.spell);
+      moon.intensity = b.moon * (clouds ? 1.25 + 0.25 * api.spell : 1) * (1 + 3.2 * f);
+      moon.color.copy(moonCol).lerp(strikeCol, fk * 0.8);
       hemi.intensity = b.hemi * (1 + 2.6 * f);
       fill.intensity = b.fill * (1 + 0.9 * f);
       hemiSky.copy(b.hemiColor).lerp(flashCol, Math.min(1, f * 0.7));

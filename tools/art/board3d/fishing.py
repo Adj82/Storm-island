@@ -12,6 +12,7 @@ import bmesh
 from mathutils import Matrix, Vector, noise
 
 import common as C
+import lived_tiles
 from props import MOSS, ROCK_DARK, ROCK_LIGHT, barrel, boulder, crate, lantern, lantern_post, log, puddle, ring_into, shard_into
 
 POND = Vector((-0.02, 0.03))
@@ -276,6 +277,7 @@ def grass_clump(name, seed, m, coll, blades=18):
 def build(coll, seed=9):
     m = mats()
     rng = C.rng_for(seed)
+    lived_tiles.reserve('fishing')                          # everyday-life props: spots kept clear
     protos = C.collection('protos_fishing', hidden=True)
 
     def pond_t(x, y):
@@ -492,3 +494,4 @@ def build(coll, seed=9):
                           (logs[0], (0.33, 0.55, h(0.33, 0.55) - 0.004), 1.3, 0.7)], coll)
     C.place(barrel('fbarrel', m, protos), coll, (0.48, -0.40, h(0.48, -0.40)), 0.4)
     C.place(crate('fcrate', m, protos), coll, (0.47, -0.46, h(0.47, -0.46)), 0.3)
+    lived_tiles.add('fishing', m, coll, h, seed)                # washing, gardens, wells... (lived.py)

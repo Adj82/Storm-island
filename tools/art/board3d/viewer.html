@@ -7,9 +7,6 @@
 <style>
   html, body { margin: 0; height: 100%; background: #070b12; overflow: hidden; font-family: Georgia, serif; color: #d9cdb4; }
   canvas { display: block; touch-action: none; user-select: none; }
-  #hud { position: fixed; left: 16px; bottom: 16px; font-size: 14px; line-height: 1.6; background: rgba(8, 12, 18, .72);
-         padding: 10px 14px; border: 1px solid #5a4a30; border-radius: 6px; max-width: 360px; }
-  #hud b { color: #f0c27a; font-weight: normal; }
   #bar { position: fixed; right: 16px; top: 16px; display: flex; gap: 8px; }
   button { font: inherit; font-size: 14px; color: #f3e2c0; background: #3a2a18; border: 1px solid #8a6a3a; border-radius: 5px;
            padding: 7px 12px; cursor: pointer; }
@@ -37,20 +34,12 @@
   <button id="who">Player: Red</button>
   <button id="motion">Motion: on</button>
   <button id="turn">Next turn ↺</button>
+  <button id="roll">Roll ⚄</button>
+  <button id="sound">Sound: off</button>
   <button id="qual">Quality: Auto</button>
   <button id="colours">Colours: Moderate</button>
   <button id="shuffle" style="display:none">New island ↻</button>
   <button id="mode">Show full island</button>
-</div>
-<div id="hud">
-  <b>Two-finger swipe</b> rotate &amp; tilt &nbsp;·&nbsp; <b>Pinch</b> zoom<br>
-  <b>Shift + two-finger swipe</b> move the board <span style="opacity:.7">(phone: three fingers)</span><br>
-  <b>Mouse:</b> middle-drag rotate, Shift + middle-drag move, wheel zoom<br>
-  <b>Double-click / double-tap</b> back to the top view; <b>Next turn</b>: the next player, whose pieces glow for a moment (the camera stays put)<br>
-  <b>Numbers</b> follow your fingers: one finger (moving the cursor, a tap) shows them, and they stay while the cursor rests on the island; two fingers (swipe, pinch, wheel, middle-drag) fade them out in 1.5 s, and they stay hidden until one finger moves again. Always shown while building (key <b>N</b>: auto / always / off)<br>
-  <b>Build on:</b> click a ring at a corner for an Inn (your first is your Home Inn), click an Inn to make it a Guildhall, click again to take it away; click a dash on an edge for a Passage; click inside a tile to move the Totem. Workers appear on the tiles round every Inn<br>
-  <b>Quality</b> (full island): Auto keeps it at 30 fps or better; click to pick High / Balanced / Low. One tile always shows everything<br>
-  <b>Colours</b> (key <b>C</b>): Low is the original night, Moderate lifts it a little, High is the brightest; your choice is remembered
 </div>
 <div id="stats"></div>
 <script type="module">
@@ -62,6 +51,16 @@ import { PLAYERS, JOBS, makeVillager, workSpot, tileCorners, groundAt, clearAt }
 import { loadPieceKit, makePieces, PIECE_SCALE } from './pieces.js';
 import { installSky, makeSky, wrapSky } from './sky.js';
 import { makeNumbers } from './numbers.js';
+import { makeSea } from './sea.js';
+import { makeMist } from './mist.js';
+import { weatherCliff, weatherUniforms } from './weather.js';
+import { trackGround } from './track.js';
+import { markHanging, clothAll } from './cloth.js';
+import { flickerWindows } from './flicker.js';
+import { makeHorizon } from './horizon.js';
+import { makeWindowPools, windowSpots } from './windowpools.js';
+import { makeSound } from './sound.js';
+import { makeBatcher } from './batch.js';
 import { gradeTile, setGradeStrength } from './grade.js';
 import { makePost } from './post.js';
 import { makeHalos, haloSources } from './halos.js';
@@ -198,6 +197,13 @@ sea.rotation.x = -Math.PI / 2;
 sea.position.y = -0.30;
 sea.receiveShadow = true;
 scene.add(sea);
+// The living sea (sea.js): waves breaking the moon into a path, surf at the walls, foam lines
+// rolling in, lightning on the water. ?sea=0: the old flat sea, for comparisons.
+const seaFx = params.get('sea') === '0' ? null : makeSea([seaLit, seaFar]);
+// Low mist in the hollows and over the water by the walls (mist.js). ?mist=0: none, ?mist=1.5: thicker.
+// Far islands, sea stacks and a passing ship's lantern (horizon.js). ?horizon=0: the empty sea.
+const horizon = params.get('horizon') === '0' ? null : makeHorizon(scene);
+const mist = params.get('mist') === '0' ? null : makeMist(scene, { amount: params.has('mist') ? +params.get('mist') : 1, smoke: params.has('smoke') ? +params.get('smoke') : 1 });
 
 // Rain: off since Dec 16 (the user: a cleaner view of the board; the ripples on the water stay).
 // ?rain=1 brings the falling streaks back, for comparisons.
@@ -231,11 +237,14 @@ function hexCentre(q, r) { return new THREE.Vector3(SQ3 * (q + r / 2), 0, 1.5 * 
 
 // each tile type: the loaded tile (kept whole, for raycasts), its merged still parts and template
 const types = {};
+// the models: by default the web copies (textures 1024 px WebP, compress.sh: about a third of the
+// size); ?raw=1 loads Blender's own exports
+const MODELS = params.get('raw') === '1' ? '../out/board3d/' : '../out/board3d/web/';
 const loader = new GLTFLoader();
 function loadType(type) {
   if (types[type]) return types[type].ready;
   const entry = types[type] = {};
-  entry.ready = new Promise((resolve, reject) => loader.load(`../out/board3d/${type}.glb`, (gltf) => {
+  entry.ready = new Promise((resolve, reject) => loader.load(`${MODELS}${type}.glb`, (gltf) => {
     mark('loaded ' + type);
     const source = gltf.scene;
     source.traverse((o) => {
@@ -243,26 +252,78 @@ function loadType(type) {
         o.castShadow = true; o.receiveShadow = true;
         const m = o.material;
         if (m && m.name === 'lantern_glow') { m.emissiveIntensity = 3.0; o.castShadow = false; }
-        if (m && m.name === 'window_glow') { m.emissiveIntensity = 2.0; }
+        if (m && m.name === 'window_glow') { m.emissiveIntensity = 2.0; if (params.get('flicker') !== '0') flickerWindows(m); }
         if (m && m.name === 'puddle') { m.envMapIntensity = 2.5; }
+        if (m && m.name.startsWith('cliff_rock') && params.get('weather') !== '0') weatherCliff(m);   // weathered walls (weather.js)
+        // the ground: worn cart tracks along the edges, crossroads at the corners (track.js); ?tracks=0: none
+        else if (m && params.get('tracks') !== '0' && /_ground/.test(o.name + ' ' + (o.parent?.name || ''))) trackGround(m);
       }
       // Lanterns: Blender's exporter gives ~38 for the standard 0.7 W lantern; keep each light's
       // strength relative to that, and let it light only a local pool (not the whole tile).
       if (o.isPointLight) { o.intensity = 0.35 * o.intensity / 38; o.distance = 0.7; o.decay = 2; o.castShadow = false; }
     });
+    if (params.get('cloth') !== '0') markHanging(source);          // washing, banner, net: swing in the wind (cloth.js)
     gradeTile(type, source, params.get('grade') === '0');   // each terrain's signature colour (how much: the colour scheme)
     // fast raycasts: the animations and the workers measure the ground of every tile type
     source.traverse((o) => { if (o.isMesh && !o.geometry.boundsTree) o.geometry.computeBoundsTree(); });
     const prep = prepareType(source);
     mark('merged ' + type);
-    Object.assign(entry, { source, prep, drops: lightDrops(source), halos: haloSources(source) });
+    Object.assign(entry, { source, prep, drops: lightDrops(source), halos: haloSources(source), windows: windowSpots(source) });
+    if (params.has('debug')) console.warn('windows', type, entry.windows.length, JSON.stringify(entry.windows.map((w) => [w.at.x, w.at.y, w.at.z, w.h].map((v) => +v.toFixed(3)))));
     mark('drops ' + type);
     resolve(entry);
   }, undefined, reject));
   return entry.ready;
 }
 
-let copies = [], ticks = [], statics = [], lanterns = [], ready = false, layoutId = 0;
+let copies = [], ticks = [], statics = [], lanterns = [], harbours = [], ready = false, layoutId = 0;
+
+// The harbours, by the game's rule (lib/isles/game.dart _makeHarbours): the island's coast sides
+// in order round the island, nine harbours at gaps of 3, 3, 4, 3, 3, 4..., their kinds four
+// general (any goods, 3:1) and one per resource (2:1), shuffled. Each is a pier at the foot of
+// its side's wall (harbour.py), with the cargo of its trade.
+const HARBOUR_GAPS = [3, 3, 4], HARBOUR_KINDS = ['any', 'any', 'any', 'any', 'wheat', 'wood', 'stone', 'fish', 'clay'];
+const WALL = 0.857;                                              // a tile's centre to its wall face
+function placeHarbours(plan) {
+  const at = new Set(plan.map((t) => t.q + ',' + t.r)), sides = [];
+  for (const t of plan) {
+    const c = hexCentre(t.q, t.r);
+    for (const [dq, dr] of [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]) {
+      if (at.has((t.q + dq) + ',' + (t.r + dr))) continue;
+      const dir = hexCentre(t.q + dq, t.r + dr).sub(c).normalize();
+      const mid = c.clone().addScaledVector(dir, WALL);
+      sides.push({ mid, dir, ang: Math.atan2(mid.z, mid.x) });
+    }
+  }
+  sides.sort((a, b) => a.ang - b.ang);
+  let s = (islandSeed * 2654435761) >>> 0 || 1;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const kinds = HARBOUR_KINDS.slice();
+  for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
+  const T = types.harbour, list = [];
+  let k = 0;
+  kinds.forEach((kind, i) => {
+    const side = sides[k % sides.length];
+    k += HARBOUR_GAPS[i % HARBOUR_GAPS.length];
+    const obj = T.prep.template.clone(true);
+    obj.position.copy(side.mid);
+    obj.rotation.y = Math.atan2(-side.dir.z, side.dir.x);          // its +x (out to sea) along the side's outward line
+    obj.traverse((o) => { if (o.name.startsWith('cargo_')) o.visible = o.name.startsWith('cargo_' + kind); });
+    obj.updateMatrixWorld(true);
+    obj.traverse((o) => { if (o.isPointLight) lanterns.push({ light: o, drop: T.drops.get(o.name) ?? 0.06 }); });
+    list.push({ obj, type: 'harbour', kind, side });
+  });
+  const root = new THREE.Group(), st = new Statics(T.prep, list.map((c) => c.obj));
+  for (const c of list) root.add(c.obj);
+  root.userData.statics = st.group;
+  board.add(root, st.group);
+  statics.push(st);
+  ticks.push(animate('harbour', root, T.source));
+  return list;
+}
+// where the surf breaks round the piers' posts
+const pierRocks = () => harbours.flatMap((h) => [0.08, 0.19, 0.3, 0.41].map((d) => ({
+  x: h.side.mid.x + h.side.dir.x * d, z: h.side.mid.z + h.side.dir.z * d, r: 0.05 })));
 const budget = lightBudget(scene);
 if (params.has('perf')) window.__dbg = { budget, get lanterns() { return lanterns; }, scene, THREE };
 if (params.has('poolGain')) budget.POOL_GAIN = +params.get('poolGain');
@@ -278,7 +339,8 @@ async function layout() {
     plan = makeIsland(islandSeed);
     if (same) plan.forEach((t) => { t.type = TILE; });
   }
-  try { await Promise.all([...new Set(plan.map((t) => t.type))].map(loadType)); }
+  const withHarbours = full && params.get('harbours') !== '0';
+  try { await Promise.all([...new Set(plan.map((t) => t.type).concat(withHarbours ? ['harbour'] : []))].map(loadType)); }
   catch (e) { busy('Could not load a tile: ' + (e.message || e)); return; }
   const kit = await kitReady;
   if (kit && !pcs) pcs = makePieces(scene, kit, PLAYERS.map((p) => p.hex));
@@ -304,7 +366,12 @@ async function layout() {
     board.add(root, st.group);
     statics.push(st);
     ticks.push(animate(type, root, types[type].source));
+    clothAll(root);
   }
+  harbours = withHarbours ? placeHarbours(plan) : [];
+  mills = [];
+  for (const c of copies) c.obj.traverse((o) => { if (o.name === 'windmill_sails') mills.push(o.getWorldPosition(new THREE.Vector3())); });
+  if (params.has('debug')) console.warn('harbours', JSON.stringify(harbours.map((h) => [h.kind, +h.side.mid.x.toFixed(2), +h.side.mid.z.toFixed(2)])));
   tick = (t, dt) => { for (const f of ticks) f(t, dt); };
   view.dist = view.homeDist = full ? 13 : 5.2;
   if (params.has('zoom')) view.dist = view.homeDist / +params.get('zoom');   // ?zoom=2 opens closer
@@ -315,6 +382,8 @@ async function layout() {
   document.getElementById('shuffle').style.display = full ? '' : 'none';
   budget.setup(lanterns, full, lightCount());
   sea.material = full ? seaFar : seaLit;
+  if (seaFx) seaFx.setCoast(copies.map((c) => c.obj.position), (horizon ? horizon.stacks : []).concat(pierRocks()));
+  if (mist) mist.setTiles(copies.map((c) => ({ x: c.obj.position.x, z: c.obj.position.z, type: c.type })));
   applyQuality(false);
   heights.clear(); totemSpots.clear();
   if (!totem && (full || params.has('t'))) {
@@ -407,7 +476,35 @@ function cycleNumMode() { numMode = { auto: 'always', always: 'off', off: 'auto'
 numsBtn.onclick = cycleNumMode;
 outBtn.textContent = 'Output: ' + (outMixed ? 'mixed' : 'normal');
 outBtn.onclick = () => { outMixed = !outMixed; outBtn.textContent = 'Output: ' + (outMixed ? 'mixed' : 'normal'); if (copies.length) placeNumbers(); };
-addEventListener('keydown', (e) => { if (e.key === 'n' || e.key === 'N') cycleNumMode(); if (e.key === 'c' || e.key === 'C') cycleScheme(); });
+// a roll of two dice: the rolled number's plaques pop up; a 7 has no tiles and wakes the Totem
+const rollBtn = document.getElementById('roll');
+function rollDice() {
+  const a = 1 + Math.floor(Math.random() * 6), b = 1 + Math.floor(Math.random() * 6), n = +params.get('roll') || a + b;
+  rollBtn.textContent = 'Rolled ' + n;
+  if (n === 7) { if (pcs) pcs.flashTotem(); } else numbers.roll(n);
+}
+rollBtn.onclick = rollDice;
+// Sound (sound.js): off until asked for; the choice is remembered, and once on it starts again at
+// the first click or key press (browsers only allow sound after one).
+const sound = makeSound(), SOUND_KEY = 'board3d.sound';
+let soundWanted = false;
+try { soundWanted = localStorage.getItem(SOUND_KEY) === '1'; } catch { /* private mode */ }
+const sBtn = document.getElementById('sound');
+const showSound = () => { sBtn.textContent = soundWanted ? 'Sound: on' : 'Sound: off'; };
+showSound();
+sBtn.onclick = (e) => {
+  e.stopPropagation();
+  soundWanted = !soundWanted;
+  try { localStorage.setItem(SOUND_KEY, soundWanted ? '1' : '0'); } catch { /* not remembered */ }
+  if (soundWanted) sound.start(); else sound.stop();
+  showSound();
+};
+const wake = () => { if (soundWanted && !sound.on) sound.start(); };
+addEventListener('pointerdown', wake, true);
+addEventListener('keydown', wake, true);
+let mills = [];
+
+addEventListener('keydown', (e) => { if (e.key === 'r' || e.key === 'R') rollDice(); if (e.key === 'n' || e.key === 'N') cycleNumMode(); if (e.key === 'c' || e.key === 'C') cycleScheme(); });
 function placeNumbers() {
   const list = [];
   let i = 0;
@@ -446,7 +543,9 @@ const buildings = new Map();        // corner key -> { kind: inn | home_inn | gu
 const passages = new Map();         // edge key -> { player, a, b, mid, ka, kb, key }
 let totem = null;                   // { tile: index into copies } (the island starts it on the desert)
 let workers = [], buildMode = false, player = 0, pcs = null, shown = [], demoDone = false;
-const kitReady = loadPieceKit(loader, '../out/board3d/pieces.glb').catch((e) => { console.warn('pieces', e); return null; });
+// the workers' like parts drawn together (batch.js); ?batch=0: one draw per part, as before
+const batcher = params.get('batch') === '0' ? null : makeBatcher(scene);
+const kitReady = loadPieceKit(loader, MODELS + 'pieces.glb').catch((e) => { console.warn('pieces', e); return null; });
 const bunkBtn = document.getElementById('bunk'), whoBtn = document.getElementById('who');
 bunkBtn.onclick = () => { buildMode = !buildMode; bunkBtn.textContent = 'Build: ' + (buildMode ? 'on' : 'off'); markFree(); };
 whoBtn.onclick = () => { player = (player + 1) % PLAYERS.length; whoBtn.textContent = 'Player: ' + PLAYERS[player].name; markFree(); };
@@ -593,11 +692,13 @@ function placePieces() {
     }
   }
   for (const list of byCopy.values()) for (const w of list) w.v.setNeighbours(list.filter((o) => o !== w).map((o) => o.spot));
+  if (batcher) batcher.build(workers.map((w) => w.root));
   if (params.has('debug')) workers.forEach((w, i) => console.warn('plan', i, w.timetable()));
   if (pcs) { shown = pieceList(); pcs.set(shown); if (params.get('pshadow') === '0') pcs.group.traverse((o) => { o.castShadow = false; }); }
   if (sky) wrapSky(scene);                                       // new workers' clothes
-  if (halos) halos.build(copies.concat(pcs ? pcs.haloCopies() : []),
+  if (halos) halos.build(copies.concat(harbours, pcs ? pcs.haloCopies() : []),
     { ...Object.fromEntries(Object.entries(types).map(([k, e]) => [k, e.halos])), ...(pcs ? pcs.haloSources : {}) });
+  if (winPools) winPools.build(copies, Object.fromEntries(Object.entries(types).map(([k, e]) => [k, e.windows])));
   markFree();
 }
 
@@ -690,6 +791,8 @@ if (post) { post.setSize(innerWidth, innerHeight); post.setLevel('Full'); render
 if (params.has('debug')) Object.assign(window, { __post: post, __renderer: renderer, __scene: scene, __shown: () => shown, __camera: camera, __nums: () => ({ fade: numFade, playing }) });
 // The glow round every flame and lit window (halos.js). ?halos=0 leaves them out.
 const halos = params.get('halos') === '0' ? null : makeHalos(scene);
+// warm light on the ground under every lit window (windowpools.js); ?winpools=0: none
+const winPools = params.get('winpools') === '0' ? null : makeWindowPools(scene);
 // The living storm sky (sky.js): cloud shadows drifting over the moonlight, the moon breaking
 // through now and then, rare far-off lightning. ?clouds=0 / ?lightning=0 / ?sky=0 turn them off,
 // ?flash=1 holds a lightning flash (screenshots).
@@ -897,15 +1000,25 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   if (!ready) return;                                   // loading, or readying shaders
   placeCamera();
+  // the finish's distance blur: none from above, growing as the camera tilts below 65° (?dof=0: off)
+  if (post) post.setFinish(camera, params.get('dof') === '0' ? 0 : 1 - THREE.MathUtils.smoothstep(view.el, 30, 65), view.dist);
   if (motion) animTime += dt;
   const t0 = performance.now();
   if (tick) tick(animTime, motion ? dt : 0);
   const t1 = performance.now();
   for (const w of workers) w.update(animTime);
   workerShadows();
+  if (batcher) batcher.update();
   if (pcs) pcs.update(animTime);
   if (halos) halos.update(animTime);
+  if (winPools) winPools.update(animTime);
   if (sky) sky.update(animTime);
+  if (seaFx) seaFx.update(animTime, sky ? sky.flash : 0);
+  weatherUniforms.uWeatherTime.value = animTime;
+  if (params.has('wdebug')) weatherUniforms.uWeather.value = 2;
+  if (mist) mist.update(animTime, { light: lightBase ? moon.intensity / lightBase.moon / 1.25 : 1, spell: sky ? sky.spell : 0, flash: sky ? sky.flash : 0 });
+  if (horizon) horizon.update(animTime, camera, { flash: sky ? sky.flash : 0 });
+  sound.update(animTime, { focus: view.at, dist: view.dist, flash: sky ? sky.flash : 0, mills });
   perfAcc.anim += t1 - t0; perfAcc.work += performance.now() - t1;
   const nowMs = performance.now();
   const wantNums = numMode === 'always' || (numMode === 'auto' &&

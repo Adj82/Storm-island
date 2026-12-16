@@ -12,6 +12,7 @@ import bmesh
 from mathutils import Matrix, Vector, noise
 
 import common as C
+import lived_tiles
 from props import (CUT_STONE, MOSS, ROCK_DARK, ROCK_LIGHT, barrel, block, boulder, crate, lantern, lantern_post,
                    puddle, shard_into, tuft, wheelbarrow)
 
@@ -384,6 +385,7 @@ def plank_stack(m, coll, at, rot, z, rng):
 def build(coll, seed=5):
     m = mats()
     rng = C.rng_for(seed)
+    lived_tiles.reserve('quarry')                          # everyday-life props: spots kept clear
     protos = C.collection('protos_quarry', hidden=True)
     face_t = Vector((-FACE_N.y, FACE_N.x))
 
@@ -554,3 +556,4 @@ def build(coll, seed=5):
     pts = C.scatter_points(rng, 80, lambda g: 0.022, grass_ok)
     C.merge('grass', [(tufts[i % 2], (x, y, h(x, y) - 0.003), rng.uniform(0, 6.28), rng.uniform(0.8, 1.3))
                       for i, (x, y, r) in enumerate(pts)], coll)
+    lived_tiles.add('quarry', m, coll, h, seed)                # washing, gardens, wells... (lived.py)

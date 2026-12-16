@@ -81,7 +81,7 @@ export function gradeTile(type, source, off = false) {
   if (!table || off) return;
   source.traverse((o) => {
     if (!o.isMesh || !o.material || graded.has(o.material)) return;
-    const g = table[o.material.name];
+    const g = table[o.material.name.replace(/_hang$/, '')];
     if (!g) return;
     graded.set(o.material, g);
     apply(o.material, g);
