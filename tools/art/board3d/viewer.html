@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Board tile viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; overflow: hidden; font-family: Georgia, serif; color: #d9cdb4; }
+  canvas { display: block; touch-action: none; user-select: none; }
+  #hud { position: fixed; left: 16px; bottom: 16px; font-size: 14px; line-height: 1.6; background: rgba(8, 12, 18, .72);
+         padding: 10px 14px; border: 1px solid #5a4a30; border-radius: 6px; max-width: 360px; }
+  #hud b { color: #f0c27a; font-weight: normal; }
+  #bar { position: fixed; right: 16px; top: 16px; display: flex; gap: 8px; }
+  button { font: inherit; font-size: 14px; color: #f3e2c0; background: #3a2a18; border: 1px solid #8a6a3a; border-radius: 5px;
+           padding: 7px 12px; cursor: pointer; }
+  button:hover { background: #4d3820; }
+  #stats { position: fixed; right: 16px; bottom: 16px; font: 12px monospace; color: #8a9bb0; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 18px; color: #a89a80; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+} }
+</script>
+</head>
+<body>
+<div id="loading">Loading the tile…</div>
+<div id="bar">
+  <button id="bunk">Bunkers: off</button>
+  <button id="who">Player: Red</button>
+  <button id="motion">Motion: on</button>
+  <button id="turn">Next turn ↺</button>
+  <button id="mode">Show full island (19 copies)</button>
+</div>
+<div id="hud">
+  <b>Two-finger swipe</b> rotate &amp; tilt &nbsp;·&nbsp; <b>Pinch</b> zoom<br>
+  <b>Shift + two-finger swipe</b> move the board <span style="opacity:.7">(phone: three fingers)</span><br>
+  <b>Mouse:</b> middle-drag rotate, Shift + middle-drag move, wheel zoom<br>
+  <b>Double-click / double-tap</b> back to the top view<br>
+  <b>Bunkers on:</b> click a coloured ring at a corner to place a Bunker (click the Bunker again to remove it); workers appear on the tiles it touches
+</div>
+<div id="stats"></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { animate } from './anim.js';
+import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
+import { PLAYERS, JOBS, makeVillager, workSpot, tileCorners } from './villager.js';
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
+
+const params = new URLSearchParams(location.search);
+const TILE = params.get('tile') || 'forest';
+const SQ3 = Math.sqrt(3);
+
+// ---- renderer, scene ------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.2;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070b12);
+scene.fog = new THREE.FogExp2(0x070b12, 0.045);
+
+// A dim storm sky with a hidden moon, used only for reflections (the moon's path on the sea).
+{
+  const env = new THREE.Scene();
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: {},
+    vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec3 v; void main(){
+      float h = clamp(v.y*0.5+0.5, 0., 1.);
+      vec3 c = mix(vec3(0.010,0.014,0.022), vec3(0.045,0.058,0.085), smoothstep(0.45, 1.0, h));
+      vec3 moonDir = normalize(vec3(0.5, 0.62, -0.6));
+      float m = max(dot(v, moonDir), 0.);
+      c += vec3(0.55,0.62,0.8) * pow(m, 400.) * 6. + vec3(0.15,0.18,0.26) * pow(m, 12.);
+      gl_FragColor = vec4(c, 1.); }`,
+  }));
+  env.add(sky);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(env, 0.02).texture;
+  scene.environmentIntensity = 1.0;
+}
+
+// Moon from the upper right (north-east), the clouds' blue glow from behind the viewer.
+const moon = new THREE.DirectionalLight(0xa9bcff, 2.4);
+moon.position.set(5, 6.2, -6);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048, 2048);
+moon.shadow.camera.left = moon.shadow.camera.bottom = -6;
+moon.shadow.camera.right = moon.shadow.camera.top = 6;
+moon.shadow.bias = -0.0004;
+moon.shadow.normalBias = 0.02;
+scene.add(moon);
+const fill = new THREE.DirectionalLight(0x6b84d6, 1.1);
+fill.position.set(-2.5, 6, 7.5);
+scene.add(fill);
+scene.add(new THREE.HemisphereLight(0x23324f, 0x05070a, 0.6));
+
+// The sea: dark, glossy, catching the moon.
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 200),
+  new THREE.MeshStandardMaterial({ color: 0x04080c, roughness: 0.12, metalness: 0.0 }));
+sea.rotation.x = -Math.PI / 2;
+sea.position.y = -0.30;
+sea.receiveShadow = true;
+scene.add(sea);
+
+// Rain.
+const DROPS = 2500, rainBox = 14;
+const rainPos = new Float32Array(DROPS * 6);
+for (let i = 0; i < DROPS; i++) {
+  const x = (Math.random() - .5) * rainBox, y = Math.random() * 8, z = (Math.random() - .5) * rainBox;
+  rainPos.set([x, y, z, x + 0.02, y - 0.22, z], i * 6);
+}
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0x8fa3c0, transparent: true, opacity: 0.35 }));
+scene.add(rain);
+
+// ---- the tile(s) ----------------------------------------------------------------------------
+const board = new THREE.Group();
+scene.add(board);
+let tileScene = null, full = params.get('full') === '1';
+let tick = null, motion = params.get('motion') !== '0';
+const clock = new THREE.Clock();
+let animTime = +(params.get('time') || 0);              // ?time=3.5&motion=0 freezes a moment (screenshots)
+const statsEl = document.getElementById('stats');
+
+function hexCentre(q, r) { return new THREE.Vector3(SQ3 * (q + r / 2), 0, 1.5 * r); }
+
+function layout() {
+  board.clear();
+  const spots = [];
+  if (!full) spots.push([0, 0]);
+  else for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) if (Math.abs(q + r) <= 2) spots.push([q, r]);
+  for (const [q, r] of spots) {
+    const t = tileScene.clone(true);
+    t.position.copy(hexCentre(q, r));
+    t.rotation.y = full ? Math.floor(Math.random() * 6) * Math.PI / 3 : 0;   // turned tiles look less alike
+    board.add(t);
+  }
+  view.dist = view.homeDist = full ? 13 : 5.2;
+  if (params.has('zoom')) view.dist = view.homeDist / +params.get('zoom');   // ?zoom=2 opens closer
+  view.tDist = view.dist;
+  view.tAt.set(0, 0, 0);
+  if (params.has('at')) { const [x, z] = params.get('at').split(',').map(Number); view.tAt.set(x, 0, z); view.at.copy(view.tAt); }   // ?at=x,z aims a shot
+  document.getElementById('mode').textContent = full ? 'Show one tile' : 'Show full island (19 copies)';
+  tick = animate(TILE, board, tileScene);
+  placeWorkers();
+}
+
+// ---- test mode: Bunkers and their workers ----------------------------------------------------
+// A Bunker on a corner puts one worker in the owner's colour on every resource tile around it
+// (a Stronghold counts the same), on the side nearest the Bunker. Placeholder Bunker: a squat
+// stone drum with a roof in the owner's colour.
+const bunkers = new Map();          // "x,z" of the corner -> { at, player }
+const pieces = new THREE.Group();
+scene.add(pieces);
+let workers = [], bunkerMode = false, player = 0;
+const bunkBtn = document.getElementById('bunk'), whoBtn = document.getElementById('who');
+bunkBtn.onclick = () => { bunkerMode = !bunkerMode; bunkBtn.textContent = 'Bunkers: ' + (bunkerMode ? 'on' : 'off'); markCorners(); };
+whoBtn.onclick = () => { player = (player + 1) % PLAYERS.length; whoBtn.textContent = 'Player: ' + PLAYERS[player].name; markCorners(); };
+
+// with Bunkers on, every free corner shows a small ring in the current player's colour: click one
+const marks = new THREE.Group();
+scene.add(marks);
+const markGeo = new THREE.RingGeometry(0.035, 0.05, 24).rotateX(-Math.PI / 2);
+function markCorners() {
+  marks.clear();
+  if (!bunkerMode || !tileScene) return;
+  const mat = new THREE.MeshBasicMaterial({ color: PLAYERS[player].hex, transparent: true, opacity: 0.75, depthWrite: false });
+  for (const [key, w] of allCorners()) {
+    if (bunkers.has(key)) continue;
+    const m = new THREE.Mesh(markGeo, mat);
+    m.position.set(w.x, 0.05, w.z);
+    m.renderOrder = 3;
+    marks.add(m);
+  }
+}
+
+function allCorners() {
+  const out = new Map();
+  for (const copy of board.children) {
+    copy.updateMatrixWorld(true);
+    for (const c of tileCorners()) {
+      const w = copy.localToWorld(c.clone());
+      out.set(w.x.toFixed(2) + ',' + w.z.toFixed(2), w);
+    }
+  }
+  return out;
+}
+
+function placeWorkers() {
+  for (const w of workers) w.root.removeFromParent();
+  workers = [];
+  pieces.clear();
+  let seed = 0;
+  const byCopy = new Map();                                      // workers sharing a tile glance at each other
+  for (const { at, player: pl } of bunkers.values()) {
+    const hex = PLAYERS[pl].hex;
+    const hut = new THREE.Group();
+    const stone = new THREE.MeshStandardMaterial({ color: 0x4a4744, roughness: 0.85, flatShading: true });
+    const roof = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.7, flatShading: true, emissive: hex, emissiveIntensity: 0.12 });
+    hut.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.058, 0.035, 8).translate(0, 0.0175, 0), stone));
+    hut.add(new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.035, 8).translate(0, 0.052, 0), roof));
+    hut.traverse((o) => { o.castShadow = o.receiveShadow = true; });
+    hut.position.set(at.x, 0.004, at.z);
+    pieces.add(hut);
+    if (!JOBS[TILE]) continue;                                   // the desert gets nobody
+    for (const copy of board.children) {
+      if (copy.position.distanceTo(new THREE.Vector3(at.x, 0, at.z)) > 1.05) continue;
+      const local = copy.worldToLocal(at.clone());
+      const cs = tileCorners();
+      let idx = 0;
+      cs.forEach((c, i) => { if (c.distanceTo(local) < cs[idx].distanceTo(local)) idx = i; });
+      const vs = params.has('vs') ? +params.get('vs') : undefined;
+      const spot = workSpot(TILE, tileScene, idx, vs);
+      if (!spot) continue;
+      const v = makeVillager(hex, JOBS[TILE], ++seed, { ...spot, size: vs, ring: params.has('ring') });
+      copy.add(v.root);                                          // the worker walks about in the tile's frame
+      workers.push(v);
+      if (!byCopy.has(copy)) byCopy.set(copy, []);
+      byCopy.get(copy).push({ v, spot });
+      if (params.has('debug')) console.warn('worker', idx, spot.x.toFixed(3), spot.y.toFixed(3), spot.z.toFixed(3), spot.yaw.toFixed(2),
+        spot.fallback ? 'FALLBACK' : '', spot.pile ? 'pile' : '-', spot.alt ? 'alt' : '-');
+    }
+  }
+  for (const list of byCopy.values()) for (const w of list) w.v.setNeighbours(list.filter((o) => o !== w).map((o) => o.spot));
+  if (params.has('debug')) workers.forEach((w, i) => console.warn('plan', i, w.timetable()));
+  markCorners();
+}
+
+function toggleBunker(at) {
+  const key = at.x.toFixed(2) + ',' + at.z.toFixed(2);
+  if (bunkers.has(key)) bunkers.delete(key);
+  else bunkers.set(key, { at: at.clone().setY(0), player });
+  placeWorkers();
+}
+
+// ?b=0r,3b,5g places Bunkers on the single tile's corners (screenshots): r/b/g/c = the players
+function bunkersFromUrl() {
+  if (!params.has('b')) return;
+  for (const tok of params.get('b').split(',')) {
+    const i = +tok[0], pl = Math.max(0, 'rbgc'.indexOf(tok[1] || 'r'));
+    const c = tileCorners()[i];
+    bunkers.set(c.x.toFixed(2) + ',' + c.z.toFixed(2), { at: c.clone(), player: pl });
+  }
+}
+
+const motionBtn = document.getElementById('motion');
+motionBtn.textContent = 'Motion: ' + (motion ? 'on' : 'off');
+motionBtn.onclick = () => { motion = !motion; motionBtn.textContent = 'Motion: ' + (motion ? 'on' : 'off'); };
+
+new GLTFLoader().load(`../out/board3d/${TILE}.glb`, (gltf) => {
+  tileScene = gltf.scene;
+  tileScene.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true; o.receiveShadow = true;
+      const m = o.material;
+      if (m && m.name === 'lantern_glow') { m.emissiveIntensity = 3.0; o.castShadow = false; }
+      if (m && m.name === 'window_glow') { m.emissiveIntensity = 2.0; }
+      if (m && m.name === 'puddle') { m.envMapIntensity = 2.5; }
+    }
+    // Lanterns: Blender's exporter gives ~38 for the standard 0.7 W lantern; keep each light's
+    // strength relative to that, and let it light only a local pool (not the whole tile).
+    if (o.isPointLight) { o.intensity = 0.35 * o.intensity / 38; o.distance = 0.7; o.decay = 2; o.castShadow = false; }
+  });
+  document.getElementById('loading').remove();
+  bunkersFromUrl();
+  layout();
+}, undefined, (e) => { document.getElementById('loading').textContent = 'Could not load the tile: ' + e.message; });
+
+document.getElementById('mode').onclick = () => {
+  full = !full;
+  if (tileScene) layout();
+};
+
+// ---- the camera, navigated like Blender ------------------------------------------------------
+// Touchpad: two-finger swipe rotates/tilts, pinch zooms, Shift + swipe moves the board.
+// Touch screen: two fingers rotate/tilt and pinch, three fingers move. One finger stays free for play.
+// Mouse: middle-button drag rotates/tilts, Shift + middle-drag moves, wheel zooms.
+// Opens straight down; double-click / double-tap or a new turn goes back there.
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200);
+const view = { az: 0, el: 90, dist: 5.2, homeDist: 5.2, tAz: 0, tEl: 90, tDist: 5.2,
+               at: new THREE.Vector3(), tAt: new THREE.Vector3() };
+// ?el=35&az=20&full=1 opens at a given angle (for screenshots)
+if (params.has('el')) view.el = view.tEl = +params.get('el');
+if (params.has('az')) view.az = view.tAz = +params.get('az');
+const MIN_EL = 18, MAX_EL = 90;
+const clamp = THREE.MathUtils.clamp;
+
+function home() {
+  view.tAz = Math.round(view.az / 360) * 360; view.tEl = MAX_EL; view.tDist = view.homeDist; view.tAt.set(0, 0, 0);
+}
+document.getElementById('turn').onclick = home;
+
+function orbit(dx, dy) {               // dx, dy in screen pixels: right turns the board right, up tilts lower
+  view.tAz -= dx * 0.3;
+  view.tEl = clamp(view.tEl + dy * 0.25, MIN_EL, MAX_EL);
+}
+function zoom(factor) { view.tDist = clamp(view.tDist * factor, view.homeDist * 0.3, view.homeDist * 1.4); }
+function pan(dx, dy) {                 // the board follows the fingers
+  const az = THREE.MathUtils.degToRad(view.az);
+  const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
+  const fwd = new THREE.Vector3(-Math.sin(az), 0, -Math.cos(az));
+  const k = view.dist * 0.0016;
+  view.tAt.addScaledVector(right, -dx * k).addScaledVector(fwd, dy * k / Math.max(0.35, Math.sin(THREE.MathUtils.degToRad(view.el))));
+  const lim = full ? 4.5 : 1.2;
+  if (view.tAt.length() > lim) view.tAt.setLength(lim);
+}
+
+// Touchpad gestures and mouse wheels both arrive as wheel events.
+renderer.domElement.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const px = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+  const dx = e.deltaX * px, dy = e.deltaY * px;
+  if (e.ctrlKey) { zoom(Math.exp(dy * 0.01)); return; }                  // touchpad pinch
+  const mouseWheel = e.deltaMode !== 0 || (dx === 0 && Math.abs(dy) >= 50 && Number.isInteger(dy));
+  if (mouseWheel && !e.shiftKey) { zoom(Math.exp(dy * 0.0012)); return; }
+  if (e.shiftKey) pan(-(dx || 0), -(dy || 0));                            // Shift + swipe: move
+  else orbit(-dx, -dy);                                                   // swipe: rotate / tilt
+}, { passive: false });
+
+// Mouse middle button, and fingers on a touch screen.
+const pointers = new Map();
+let touchGesture = null;
+function centroid() {
+  let x = 0, y = 0;
+  for (const p of pointers.values()) { x += p.x; y += p.y; }
+  return { x: x / pointers.size, y: y / pointers.size };
+}
+function spread() {
+  const ps = [...pointers.values()];
+  return ps.length < 2 ? 1 : Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
+}
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && e.button !== 1) return;               // left / right clicks are for playing
+  if (e.pointerType === 'mouse') e.preventDefault();                     // no autoscroll on middle click
+  renderer.domElement.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' });
+  touchGesture = { c: centroid(), spread: spread(), dist: view.tDist };
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  if (p.mouse) {
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (e.shiftKey) pan(dx, dy); else orbit(dx, dy);
+    return;
+  }
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size < 2 || !touchGesture) return;                        // one finger: left for the game
+  const c = centroid();
+  const dx = c.x - touchGesture.c.x, dy = c.y - touchGesture.c.y;
+  touchGesture.c = c;
+  if (pointers.size >= 3) pan(dx, dy);
+  else {
+    orbit(dx, dy);
+    view.tDist = clamp(touchGesture.dist * touchGesture.spread / Math.max(spread(), 1), view.homeDist * 0.3, view.homeDist * 1.4);
+  }
+});
+const lift = (e) => {
+  pointers.delete(e.pointerId);
+  touchGesture = pointers.size ? { c: centroid(), spread: spread(), dist: view.tDist } : null;
+};
+renderer.domElement.addEventListener('pointerup', lift);
+renderer.domElement.addEventListener('pointercancel', lift);
+renderer.domElement.addEventListener('auxclick', (e) => e.preventDefault());
+renderer.domElement.addEventListener('dblclick', home);
+renderer.domElement.addEventListener('click', (e) => {
+  if (!bunkerMode || !tileScene) return;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  const hit = new THREE.Vector3();
+  if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.03), hit)) return;
+  let best = null, bd = 0.3;
+  for (const w of allCorners().values()) { const d = Math.hypot(w.x - hit.x, w.z - hit.z); if (d < bd) { bd = d; best = w; } }
+  if (best) toggleBunker(best);
+});
+let lastTap = 0;                                                         // double-tap on touch screens
+renderer.domElement.addEventListener('touchend', (e) => {
+  if (e.touches.length) return;
+  const now = performance.now();
+  if (now - lastTap < 300) home();
+  lastTap = now;
+});
+
+function placeCamera() {
+  const k = 0.14;                                                       // ease toward the target view
+  view.az += (view.tAz - view.az) * k;
+  view.el += (view.tEl - view.el) * k;
+  view.dist += (view.tDist - view.dist) * k;
+  view.at.lerp(view.tAt, k);
+  const az = THREE.MathUtils.degToRad(view.az), el = THREE.MathUtils.degToRad(Math.min(view.el, 89.99));
+  const back = new THREE.Vector3(Math.sin(az), 0, Math.cos(az));        // from the board towards the viewer
+  camera.position.copy(back).multiplyScalar(Math.cos(el) * view.dist).setY(Math.sin(el) * view.dist).add(view.at);
+  camera.up.copy(back).negate();                                        // keeps "forward" up on screen, even straight down
+  camera.lookAt(view.at.x, 0.05, view.at.z);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+let frames = 0, last = performance.now();
+renderer.setAnimationLoop(() => {
+  placeCamera();
+  const dt = Math.min(clock.getDelta(), 0.1);
+  if (motion) animTime += dt;
+  if (tick) tick(animTime, motion ? dt : 0);
+  for (const w of workers) w.update(animTime);
+  const pos = rainGeo.attributes.position.array;
+  for (let i = 0; i < DROPS; i++) {
+    let y = pos[i * 6 + 1] - 0.16;
+    if (y < -0.3) y += 8;
+    pos[i * 6 + 1] = y; pos[i * 6 + 4] = y - 0.22;
+  }
+  rainGeo.attributes.position.needsUpdate = true;
+  rain.material.opacity = 0.12 + 0.25 * (1 - THREE.MathUtils.smoothstep(view.el, 45, 85));
+  renderer.render(scene, camera);
+  frames++;
+  const now = performance.now();
+  if (now - last > 1000) {
+    statsEl.textContent = `${frames} fps · ${renderer.info.render.triangles.toLocaleString()} triangles · tilt ${Math.round(view.el)}°`;
+    frames = 0; last = now;
+  }
+});
+</script>
+</body>
+</html>
