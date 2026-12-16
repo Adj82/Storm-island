@@ -21,7 +21,10 @@
 { "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+    "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js",
+    "postprocessing": "https://cdn.jsdelivr.net/npm/postprocessing@6.39.6/build/index.js",
+    "n8ao": "https://cdn.jsdelivr.net/npm/n8ao@2.1.1/dist/N8AO.js"
 } }
 </script>
 </head>
@@ -30,7 +33,7 @@
 <div id="bar">
   <button id="nums">Numbers: auto</button>
   <button id="outp">Output: normal</button>
-  <button id="bunk">Bunkers: off</button>
+  <button id="bunk">Build: off</button>
   <button id="who">Player: Red</button>
   <button id="motion">Motion: on</button>
   <button id="turn">Next turn ↺</button>
@@ -45,7 +48,7 @@
   <b>Mouse:</b> middle-drag rotate, Shift + middle-drag move, wheel zoom<br>
   <b>Double-click / double-tap</b> back to the top view<br>
   <b>Numbers</b> show while you use the board; leave the cursor off the island for 3 s and they fade (key <b>N</b>: auto / always / off)<br>
-  <b>Bunkers on:</b> click a coloured ring at a corner to place a Bunker (click the Bunker again to remove it); workers appear on the tiles it touches<br>
+  <b>Build on:</b> click a ring at a corner for an Inn (your first is your Home Inn), click an Inn to make it a Guildhall, click again to take it away; click a dash on an edge for a Passage; click inside a tile to move the Totem. Workers appear on the tiles round every Inn<br>
   <b>Quality</b> (full island): Auto keeps it at 30 fps or better; click to pick High / Balanced / Low. One tile always shows everything<br>
   <b>Colours</b> (key <b>C</b>): Low is the original night, Moderate lifts it a little, High is the brightest; your choice is remembered
 </div>
@@ -55,19 +58,29 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { animate } from './anim.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
-import { PLAYERS, JOBS, makeVillager, workSpot, tileCorners } from './villager.js';
+import { PLAYERS, JOBS, makeVillager, workSpot, tileCorners, groundAt, clearAt } from './villager.js';
+import { loadPieceKit, makePieces, PIECE_SCALE } from './pieces.js';
+import { installSky, makeSky, wrapSky } from './sky.js';
 import { makeNumbers } from './numbers.js';
 import { gradeTile, setGradeStrength } from './grade.js';
+import { makePost } from './post.js';
+import { makeHalos, haloSources } from './halos.js';
 import { prepareType, Statics, lightBudget, lightDrops, makeIsland, QUALITY, autoQuality } from './island.js';
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const params = new URLSearchParams(location.search);
+// the living sky's cloud shadows go into three's light code: before any shader is built (?sky=0: none)
+if (params.get('sky') !== '0') installSky();
 const TILE = params.get('tile') || 'forest';
 const SQ3 = Math.sqrt(3);
+// ?pscale=1.4: draw the buildings, shaft heads and Totem that much bigger, ?wscale=1.3: the Passages wider and taller (comparisons)
+if (params.has('pscale')) for (const k of ['junction', 'inn', 'home_inn', 'guildhall', 'totem']) PIECE_SCALE[k] = +params.get('pscale');
+if (params.has('wscale')) PIECE_SCALE.passage = [1, +params.get('wscale'), +params.get('wscale')];
 
 // ---- renderer, scene ------------------------------------------------------------------------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+// With the effects on (post.js) the scene is antialiased in its own picture: the screen needs none.
+const renderer = new THREE.WebGLRenderer({ antialias: params.get('post') === '0' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.AgXToneMapping;
@@ -141,6 +154,7 @@ const SAVE = 'board3d.colours';
 let scheme = params.get('look') === 'old' ? 'low' : (params.get('colours') || (() => { try { return localStorage.getItem(SAVE); } catch { return null; } })());
 if (!SCHEMES[scheme]) scheme = 'moderate';
 const cBtn = document.getElementById('colours');
+let lightBase = null;                                        // the scheme's light strengths: the sky scales from them
 function applyScheme() {
   const { k, haze, name } = SCHEMES[scheme];
   const num = ([a, b]) => a + (b - a) * k;
@@ -149,6 +163,7 @@ function applyScheme() {
   col(moon.color, LOOK.moon); moon.intensity = num(LOOK.moonI);
   col(fill.color, LOOK.fill); fill.intensity = num(LOOK.fillI);
   col(hemi.color, LOOK.sky); col(hemi.groundColor, LOOK.ground); hemi.intensity = num(LOOK.hemiI);
+  lightBase = { moon: moon.intensity, fill: fill.intensity, hemi: hemi.intensity, hemiColor: hemi.color.clone() };
   // High: the haze gathers beyond the coast, not over the island (placeCamera keeps it a little
   // past the board whatever the zoom). Low / Moderate: an even haze, thinner in Moderate.
   scene.fog = haze ? new THREE.FogExp2(0x070b12, haze) : new THREE.Fog(0x070b12, 10, 35);
@@ -238,7 +253,7 @@ function loadType(type) {
     source.traverse((o) => { if (o.isMesh && !o.geometry.boundsTree) o.geometry.computeBoundsTree(); });
     const prep = prepareType(source);
     mark('merged ' + type);
-    Object.assign(entry, { source, prep, drops: lightDrops(source) });
+    Object.assign(entry, { source, prep, drops: lightDrops(source), halos: haloSources(source) });
     mark('drops ' + type);
     resolve(entry);
   }, undefined, reject));
@@ -263,6 +278,8 @@ async function layout() {
   }
   try { await Promise.all([...new Set(plan.map((t) => t.type))].map(loadType)); }
   catch (e) { busy('Could not load a tile: ' + (e.message || e)); return; }
+  const kit = await kitReady;
+  if (kit && !pcs) pcs = makePieces(scene, kit, PLAYERS.map((p) => p.hex));
   if (id !== layoutId) return;                                   // a newer layout took over
   board.clear();
   copies = []; ticks = []; statics = []; lanterns = [];
@@ -297,7 +314,13 @@ async function layout() {
   budget.setup(lanterns, full, lightCount());
   sea.material = full ? seaFar : seaLit;
   applyQuality(false);
-  placeWorkers();
+  heights.clear(); totemSpots.clear();
+  if (!totem && (full || params.has('t'))) {
+    const at = !full ? 0 : params.has('t') ? +params.get('t') : copies.findIndex((c) => c.type === 'desert');
+    if (copies[at]) totem = { tile: at };
+  }
+  if (full && params.has('demo') && !demoDone) { makeDemo(+params.get('demo') || 1); demoDone = true; }
+  placePieces();
   placeNumbers();
   mark('laid out');
   await warmUp();
@@ -321,9 +344,13 @@ async function warmUp() {
     }
   });
   mark('textures ' + seen.size);
+  if (sky) { wrapSky(scene); sky.update(animTime); }          // every lit material gets the cloud shadows
+  // the scene is drawn into the effects' target (no tone mapping there): ready the shaders for that
+  if (post) renderer.setRenderTarget(post.target());
   try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn('compile', e); }
+  renderer.setRenderTarget(null);
   renderer.shadowMap.needsUpdate = true;              // one frame behind the cover: shadow shaders, first uploads
-  renderer.render(scene, camera);
+  draw(0);
 }
 
 // ---- quality: the full island picks High / Balanced / Low by itself to hold 30 fps (or by hand) --
@@ -339,6 +366,7 @@ function applyQuality(rewarm) {
   const q = quality();
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.dpr));
   renderer.setSize(innerWidth, innerHeight);
+  if (post) { post.setSize(innerWidth, innerHeight); post.setLevel(q.name); }
   if (moon.shadow.mapSize.x !== q.shadowSize) {
     moon.shadow.mapSize.set(q.shadowSize, q.shadowSize);
     if (moon.shadow.map) { moon.shadow.map.dispose(); moon.shadow.map = null; }
@@ -355,7 +383,7 @@ qBtn.onclick = () => {
   auto.reset('high');
   applyQuality(true);
 };
-document.getElementById('shuffle').onclick = () => { islandSeed = (islandSeed * 48271 + 11) % 2147483647; bunkers.clear(); layout(); };
+document.getElementById('shuffle').onclick = () => { islandSeed = (islandSeed * 48271 + 11) % 2147483647; buildings.clear(); passages.clear(); totem = null; layout(); };
 
 // ---- the numbers: a reading layer that fades when the board is left alone ------------------
 // Shown while the cursor is over the island, and for 3 s after any input anywhere; hidden once
@@ -399,67 +427,148 @@ function overIsland() {
   return false;
 }
 
-// ---- test mode: Bunkers and their workers ----------------------------------------------------
-// A Bunker on a corner puts one worker in the owner's colour on every resource tile around it
-// (a Stronghold counts the same), on the side nearest the Bunker. Placeholder Bunker: a squat
-// stone drum with a roof in the owner's colour.
-const bunkers = new Map();          // "x,z" of the corner -> { at, player }
-const pieces = new THREE.Group();
-scene.add(pieces);
-let workers = [], bunkerMode = false, player = 0;
+// ---- test mode: building on the board --------------------------------------------------------
+// Build on: click a ring at a free corner for an Inn (a player's first is their Home Inn), click an
+// Inn again for a Guildhall, a Guildhall or Home Inn to take it away; click a dash on a free edge for
+// a Passage (click the Passage to take it away); click inside a tile to move the Totem there.
+// Where two or more Passages meet at a corner with no Inn, a shaft head appears by itself. Every
+// Inn and Guildhall puts a worker in the owner's colour on each resource tile round it, on the
+// side nearest it.
+const buildings = new Map();        // corner key -> { kind: inn | home_inn | guildhall, player, at }
+const passages = new Map();         // edge key -> { player, a, b, mid, ka, kb, key }
+let totem = null;                   // { tile: index into copies } (the island starts it on the desert)
+let workers = [], buildMode = false, player = 0, pcs = null, shown = [], demoDone = false;
+const kitReady = loadPieceKit(loader, '../out/board3d/pieces.glb').catch((e) => { console.warn('pieces', e); return null; });
 const bunkBtn = document.getElementById('bunk'), whoBtn = document.getElementById('who');
-bunkBtn.onclick = () => { bunkerMode = !bunkerMode; bunkBtn.textContent = 'Bunkers: ' + (bunkerMode ? 'on' : 'off'); markCorners(); };
-whoBtn.onclick = () => { player = (player + 1) % PLAYERS.length; whoBtn.textContent = 'Player: ' + PLAYERS[player].name; markCorners(); };
+bunkBtn.onclick = () => { buildMode = !buildMode; bunkBtn.textContent = 'Build: ' + (buildMode ? 'on' : 'off'); markFree(); };
+whoBtn.onclick = () => { player = (player + 1) % PLAYERS.length; whoBtn.textContent = 'Player: ' + PLAYERS[player].name; markFree(); };
 
-// with Bunkers on, every free corner shows a small ring in the current player's colour: click one
-const marks = new THREE.Group();
-scene.add(marks);
-const markGeo = new THREE.RingGeometry(0.035, 0.05, 24).rotateX(-Math.PI / 2);
-function markCorners() {
-  marks.clear();
-  if (!bunkerMode || !copies.length) return;
-  const mat = new THREE.MeshBasicMaterial({ color: PLAYERS[player].hex, transparent: true, opacity: 0.75, depthWrite: false });
-  for (const [key, w] of allCorners()) {
-    if (bunkers.has(key)) continue;
-    const m = new THREE.Mesh(markGeo, mat);
-    m.position.set(w.x, 0.05, w.z);
-    m.renderOrder = 3;
-    marks.add(m);
-  }
+const ckey = (w) => (Math.round(w.x * 100) / 100 + 0).toFixed(2) + ',' + (Math.round(w.z * 100) / 100 + 0).toFixed(2);
+function edgeOf(a, b) {
+  const ka = ckey(a), kb = ckey(b);
+  return { a, b, ka, kb, key: ka < kb ? ka + '|' + kb : kb + '|' + ka, mid: a.clone().add(b).multiplyScalar(0.5) };
 }
+const edgeRot = (e) => Math.atan2(-(e.b.z - e.a.z), e.b.x - e.a.x);   // the piece's x along the edge
 
 function allCorners() {
   const out = new Map();
   for (const { obj: copy } of copies) {
     copy.updateMatrixWorld(true);
-    for (const c of tileCorners()) {
-      const w = copy.localToWorld(c.clone());
-      out.set(w.x.toFixed(2) + ',' + w.z.toFixed(2), w);
+    for (const c of tileCorners()) { const w = copy.localToWorld(c.clone()); out.set(ckey(w), w); }
+  }
+  return out;
+}
+function allEdges() {
+  const out = new Map();
+  for (const { obj: copy } of copies) {
+    copy.updateMatrixWorld(true);
+    const cs = tileCorners().map((c) => copy.localToWorld(c.clone()));
+    for (let i = 0; i < 6; i++) { const e = edgeOf(cs[i], cs[(i + 1) % 6]); if (!out.has(e.key)) out.set(e.key, e); }
+  }
+  return out;
+}
+const near = (w, r = 1.05) => copies.filter((c) => Math.hypot(c.obj.position.x - w.x, c.obj.position.z - w.z) < r);
+
+// the ground at a corner, edge or spot: the highest of the tiles that meet there
+const heights = new Map();
+function groundHeight(key, w) {
+  if (heights.has(key)) return heights.get(key);
+  let best = null;
+  for (const c of near(w)) {
+    const l = c.obj.worldToLocal(new THREE.Vector3(w.x, 0, w.z)).multiplyScalar(0.97);
+    const y = groundAt(c.type, types[c.type].source, l.x, l.z);
+    if (y != null && (best == null || y > best)) best = y;
+  }
+  heights.set(key, best ?? 0);
+  return best ?? 0;
+}
+// a building faces into one of the tiles round its corner: the one most towards the viewer
+function buildingRot(w) {
+  let best = null;
+  for (const c of near(w)) { const d = c.obj.position.clone().sub(w).setY(0).normalize(); if (!best || d.z > best.z) best = d; }
+  return best ? Math.atan2(best.x, best.z) : 0;
+}
+// The Totem stands beside the tile's number, on open ground: the first clear spot round it, from
+// the upper right (as seen from the start view) both ways round, then a little nearer or further.
+const totemSpots = new Map();
+function totemSpot(c) {
+  if (totemSpots.has(c)) return totemSpots.get(c).clone();
+  let spot = null;
+  for (const r of [0.36, 0.3, 0.43]) {
+    for (let k = 0; k < 12 && !spot; k++) {
+      const a = THREE.MathUtils.degToRad(30 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 30);
+      const w = c.obj.position.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, -Math.sin(a) * r));
+      const l = c.obj.worldToLocal(w.clone());
+      if (clearAt(c.type, types[c.type].source, l.x, l.z, 0.06)) spot = w;
     }
+    if (spot) break;
+  }
+  spot = spot || c.obj.position.clone().add(new THREE.Vector3(0.31, 0, -0.18));
+  totemSpots.set(c, spot);
+  return spot.clone();
+}
+
+// everything on the board, as the pieces draw it
+function pieceList() {
+  const out = [], corners = allCorners(), ends = new Map();
+  for (const [key, b] of buildings) out.push({ kind: b.kind, player: b.player, key, what: 'building',
+    at: new THREE.Vector3(b.at.x, groundHeight(key, b.at) - 0.002, b.at.z), rot: buildingRot(b.at) });
+  for (const [key, p] of passages) {
+    out.push({ kind: 'passage', player: p.player, key, what: 'passage',
+      at: new THREE.Vector3(p.mid.x, groundHeight(key, p.mid) - 0.003, p.mid.z), rot: edgeRot(p) });
+    for (const k of [p.ka, p.kb]) { if (!ends.has(k)) ends.set(k, []); ends.get(k).push(p.player); }
+  }
+  for (const [k, pl] of ends) {
+    if (pl.length < 2 || buildings.has(k) || !corners.has(k)) continue;
+    const w = corners.get(k);
+    out.push({ kind: 'junction', player: pl[0], key: k, what: 'junction',
+      at: new THREE.Vector3(w.x, groundHeight(k, w) - 0.002, w.z), rot: (w.x * 7.3 + w.z * 3.1) % 6.283 });
+  }
+  if (totem && copies[totem.tile]) {
+    const s = totemSpot(copies[totem.tile]);
+    out.push({ kind: 'totem', player: 0, what: 'totem', at: s.setY(groundHeight('totem' + totem.tile, s) - 0.004), rot: 0.4 });
   }
   return out;
 }
 
-function placeWorkers() {
+// with Build on, every free corner shows a small ring and every free edge a dash, in the current
+// player's colour: click one
+const marks = new THREE.Group();
+scene.add(marks);
+const markGeo = new THREE.RingGeometry(0.035, 0.05, 24).rotateX(-Math.PI / 2);
+const dashGeo = new THREE.PlaneGeometry(0.26, 0.016).rotateX(-Math.PI / 2);
+function markFree() {
+  marks.clear();
+  if (!buildMode || !copies.length) return;
+  const mat = new THREE.MeshBasicMaterial({ color: PLAYERS[player].hex, transparent: true, opacity: 0.75, depthWrite: false });
+  for (const [key, w] of allCorners()) {
+    if (buildings.has(key)) continue;
+    const m = new THREE.Mesh(markGeo, mat);
+    m.position.set(w.x, groundHeight(key, w) + 0.03, w.z);
+    m.renderOrder = 3;
+    marks.add(m);
+  }
+  for (const [key, e] of allEdges()) {
+    if (passages.has(key)) continue;
+    const m = new THREE.Mesh(dashGeo, mat);
+    m.position.set(e.mid.x, groundHeight(key, e.mid) + 0.03, e.mid.z);
+    m.rotation.y = edgeRot(e);
+    m.renderOrder = 3;
+    marks.add(m);
+  }
+}
+
+function placePieces() {
   for (const w of workers) w.root.removeFromParent();
   workers = [];
-  pieces.clear();
   let seed = 0;
   const byCopy = new Map();                                      // workers sharing a tile glance at each other
-  for (const { at, player: pl } of bunkers.values()) {
+  for (const { at, player: pl } of params.get('workers') === '0' ? [] : buildings.values()) {   // ?workers=0: none (cost checks)
     const hex = PLAYERS[pl].hex;
-    const hut = new THREE.Group();
-    const stone = new THREE.MeshStandardMaterial({ color: 0x4a4744, roughness: 0.85, flatShading: true });
-    const roof = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.7, flatShading: true, emissive: hex, emissiveIntensity: 0.12 });
-    hut.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.058, 0.035, 8).translate(0, 0.0175, 0), stone));
-    hut.add(new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.035, 8).translate(0, 0.052, 0), roof));
-    hut.traverse((o) => { o.castShadow = o.receiveShadow = true; });
-    hut.position.set(at.x, 0.004, at.z);
-    pieces.add(hut);
     for (const { obj: copy, type } of copies) {
       if (!JOBS[type]) continue;                                 // the desert gets nobody
       if (copy.position.distanceTo(new THREE.Vector3(at.x, 0, at.z)) > 1.05) continue;
-      const local = copy.worldToLocal(at.clone());
+      const local = copy.worldToLocal(new THREE.Vector3(at.x, 0, at.z));
       const cs = tileCorners();
       let idx = 0;
       cs.forEach((c, i) => { if (c.distanceTo(local) < cs[idx].distanceTo(local)) idx = i; });
@@ -477,7 +586,11 @@ function placeWorkers() {
   }
   for (const list of byCopy.values()) for (const w of list) w.v.setNeighbours(list.filter((o) => o !== w).map((o) => o.spot));
   if (params.has('debug')) workers.forEach((w, i) => console.warn('plan', i, w.timetable()));
-  markCorners();
+  if (pcs) { shown = pieceList(); pcs.set(shown); if (params.get('pshadow') === '0') pcs.group.traverse((o) => { o.castShadow = false; }); }
+  if (sky) wrapSky(scene);                                       // new workers' clothes
+  if (halos) halos.build(copies.concat(pcs ? pcs.haloCopies() : []),
+    { ...Object.fromEntries(Object.entries(types).map(([k, e]) => [k, e.halos])), ...(pcs ? pcs.haloSources : {}) });
+  markFree();
 }
 
 // Far off, a worker's shadow is a pixel or two: on the island, workers more than a few tile
@@ -493,20 +606,57 @@ function workerShadows() {
   }
 }
 
-function toggleBunker(at) {
-  const key = at.x.toFixed(2) + ',' + at.z.toFixed(2);
-  if (bunkers.has(key)) bunkers.delete(key);
-  else bunkers.set(key, { at: at.clone().setY(0), player });
-  placeWorkers();
+const homeOf = (pl) => [...buildings.values()].some((b) => b.player === pl && b.kind === 'home_inn');
+function clickCorner(key, w) {
+  const b = buildings.get(key);
+  if (!b) buildings.set(key, { kind: homeOf(player) ? 'inn' : 'home_inn', player, at: w.clone().setY(0) });
+  else if (b.kind === 'inn') b.kind = 'guildhall';
+  else buildings.delete(key);
+  placePieces();
+}
+function clickEdge(e) {
+  if (passages.has(e.key)) passages.delete(e.key);
+  else passages.set(e.key, { ...e, player });
+  placePieces();
 }
 
-// ?b=0r,3b,5g places Bunkers on the single tile's corners (screenshots): r/b/g/c = the players
-function bunkersFromUrl() {
-  if (!params.has('b')) return;
-  for (const tok of params.get('b').split(',')) {
-    const i = +tok[0], pl = Math.max(0, 'rbgc'.indexOf(tok[1] || 'r'));
-    const c = tileCorners()[i];
-    bunkers.set(c.x.toFixed(2) + ',' + c.z.toFixed(2), { at: c.clone(), player: pl });
+// ?b=0r,3bG,5gH: Inns on the single tile's corners (screenshots): r/b/g/c = the players, then
+// G = a Guildhall, H = a Home Inn. ?p=0r,2b: Passages on its edges (corner i to i + 1). ?t=1: the
+// Totem (on the island: ?t=<tile number>, else it starts on the desert). ?demo=1: a game's worth
+// of pieces over the island (seeded), for shots and the cost check.
+function piecesFromUrl() {
+  const cs = tileCorners(), pl = (ch) => Math.max(0, 'rbgc'.indexOf(ch || 'r'));
+  if (params.has('b')) for (const tok of params.get('b').split(',')) {
+    const c = cs[+tok[0]];
+    buildings.set(ckey(c), { kind: tok[2] === 'G' ? 'guildhall' : tok[2] === 'H' ? 'home_inn' : 'inn', player: pl(tok[1]), at: c.clone() });
+  }
+  if (params.has('p')) for (const tok of params.get('p').split(',')) {
+    const i = +tok[0], e = edgeOf(cs[i], cs[(i + 1) % 6]);
+    passages.set(e.key, { ...e, player: pl(tok[1]) });
+  }
+}
+function makeDemo(seed) {
+  let s = seed * 9973 + 17;
+  const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const corners = shuffle([...allCorners().entries()].filter(([, w]) => near(w).length >= 2));
+  const chosen = [];
+  for (const [k, w] of corners) {
+    if (chosen.length >= 16) break;
+    if (chosen.some(([, o]) => o.distanceTo(w) < 1.5)) continue;     // spread out (neighbouring corners are 1 apart)
+    chosen.push([k, w]);
+  }
+  chosen.forEach(([k, w], i) => buildings.set(k, { kind: i < 4 ? 'home_inn' : i < 12 ? 'inn' : 'guildhall', player: i % 4, at: w.clone().setY(0) }));
+  const edges = [...allEdges().values()];
+  const from = (k) => edges.filter((e) => (e.ka === k || e.kb === k) && !passages.has(e.key));
+  for (const [k, b] of buildings) {
+    for (const e of shuffle(from(k)).slice(0, rand() < 0.5 ? 2 : 1)) {
+      passages.set(e.key, { ...e, player: b.player });
+      if (rand() < 0.6) {                                               // and on from its far end
+        const nx = from(e.ka === k ? e.kb : e.ka);
+        if (nx.length) { const f = nx[Math.floor(rand() * nx.length)]; passages.set(f.key, { ...f, player: b.player }); }
+      }
+    }
   }
 }
 
@@ -514,11 +664,11 @@ const motionBtn = document.getElementById('motion');
 motionBtn.textContent = 'Motion: ' + (motion ? 'on' : 'off');
 motionBtn.onclick = () => { motion = !motion; motionBtn.textContent = 'Motion: ' + (motion ? 'on' : 'off'); };
 
-bunkersFromUrl();
+piecesFromUrl();
 layout();
 
 
-document.getElementById('mode').onclick = () => { full = !full; layout(); };
+document.getElementById('mode').onclick = () => { full = !full; totem = null; layout(); };
 
 // ---- the camera, navigated like Blender ------------------------------------------------------
 // Touchpad: two-finger swipe rotates/tilts, pinch zooms, Shift + swipe moves the board.
@@ -526,6 +676,20 @@ document.getElementById('mode').onclick = () => { full = !full; layout(); };
 // Mouse: middle-button drag rotates/tilts, Shift + middle-drag moves, wheel zooms.
 // Opens straight down; double-click / double-tap or a new turn goes back there.
 const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200);
+// Shade where things meet + lantern halos (post.js). ?post=0 draws the plain scene, for comparisons.
+const post = params.get('post') === '0' ? null : makePost(renderer, scene, camera, params);
+if (post) { post.setSize(innerWidth, innerHeight); post.setLevel('Full'); renderer.info.autoReset = false; }
+if (params.has('debug')) Object.assign(window, { __post: post, __renderer: renderer, __scene: scene, __shown: () => shown, __camera: camera });
+// The glow round every flame and lit window (halos.js). ?halos=0 leaves them out.
+const halos = params.get('halos') === '0' ? null : makeHalos(scene);
+// The living storm sky (sky.js): cloud shadows drifting over the moonlight, the moon breaking
+// through now and then, rare far-off lightning. ?clouds=0 / ?lightning=0 / ?sky=0 turn them off,
+// ?flash=1 holds a lightning flash (screenshots).
+const sky = params.get('sky') === '0' ? null : makeSky(scene, { moon, fill, hemi }, () => lightBase,
+  { clouds: params.get('clouds') !== '0', lightning: params.get('lightning') !== '0', forceFlash: params.has('flash') ? +params.get('flash') : undefined });
+function draw(dt) {
+  if (post) { renderer.info.reset(); post.render(dt); } else renderer.render(scene, camera);
+}
 const view = { az: 0, el: 90, dist: 5.2, homeDist: 5.2, tAz: 0, tEl: 90, tDist: 5.2,
                at: new THREE.Vector3(), tAt: new THREE.Vector3() };
 // ?el=35&az=20&full=1 opens at a given angle (for screenshots)
@@ -617,14 +781,23 @@ renderer.domElement.addEventListener('pointercancel', lift);
 renderer.domElement.addEventListener('auxclick', (e) => e.preventDefault());
 renderer.domElement.addEventListener('dblclick', home);
 renderer.domElement.addEventListener('click', (e) => {
-  if (!bunkerMode || !ready) return;
+  if (!buildMode || !ready) return;
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  // a piece under the cursor: its corner or edge, whatever angle it is seen from
+  const li = pcs ? pcs.pick(ray) : -1, it = shown[li];
+  if (it && it.what === 'building') { clickCorner(it.key, buildings.get(it.key).at); return; }
+  if (it && it.what === 'passage') { clickEdge(passages.get(it.key)); return; }
   const hit = new THREE.Vector3();
   if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.03), hit)) return;
-  let best = null, bd = 0.3;
-  for (const w of allCorners().values()) { const d = Math.hypot(w.x - hit.x, w.z - hit.z); if (d < bd) { bd = d; best = w; } }
-  if (best) toggleBunker(best);
+  let best = null, bd = 0.17;
+  for (const [k, w] of allCorners()) { const d = Math.hypot(w.x - hit.x, w.z - hit.z); if (d < bd) { bd = d; best = [k, w]; } }
+  if (best) { clickCorner(...best); return; }
+  let edge = null; bd = 0.2;
+  for (const e of allEdges().values()) { const d = Math.hypot(e.mid.x - hit.x, e.mid.z - hit.z); if (d < bd) { bd = d; edge = e; } }
+  if (edge) { clickEdge(edge); return; }
+  const tile = copies.findIndex((c) => Math.hypot(c.obj.position.x - hit.x, c.obj.position.z - hit.z) < 0.8);
+  if (tile >= 0) { totem = { tile }; placePieces(); if (pcs) pcs.flashTotem(); }
 });
 let lastTap = 0;                                                         // double-tap on touch screens
 renderer.domElement.addEventListener('touchend', (e) => {
@@ -651,6 +824,7 @@ function placeCamera() {
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  if (post) post.setSize(innerWidth, innerHeight);
   renderer.shadowMap.needsUpdate = true;
 });
 
@@ -678,7 +852,7 @@ if (params.has('perf')) setTimeout(() => {
     materials: mats.size, uniqueGeos: geos.size, pixelRatio: renderer.getPixelRatio(), canvas: [renderer.domElement.width, renderer.domElement.height],
     gapMs: (() => { const g = perfAcc.gaps.slice().sort((a, b) => a - b), q = (f) => +g[Math.floor(f * (g.length - 1))].toFixed(1);
       return { p50: q(0.5), p90: q(0.9), p99: q(0.99), over33: +(100 * g.filter((x) => x > 33.4).length / g.length).toFixed(1) }; })(),
-    long: perfAcc.long, quality: full ? qLevel() : 'one tile', lightsReal: budget.count(), colours: scheme,
+    long: perfAcc.long, quality: full ? qLevel() : 'one tile', lightsReal: budget.count(), colours: scheme, pieces: pcs ? pcs.count() : 0, halos: halos ? halos.count() : 0,
     msAnim: +(perfAcc.anim / perfAcc.n).toFixed(2), msWorkers: +(perfAcc.work / perfAcc.n).toFixed(2), msRenderCPU: +(perfAcc.render / perfAcc.n).toFixed(2) }));
 }, +(params.get('perf') || 20000));
 renderer.setAnimationLoop(() => {
@@ -691,9 +865,12 @@ renderer.setAnimationLoop(() => {
   const t1 = performance.now();
   for (const w of workers) w.update(animTime);
   workerShadows();
+  if (pcs) pcs.update(animTime);
+  if (halos) halos.update(animTime);
+  if (sky) sky.update(animTime);
   perfAcc.anim += t1 - t0; perfAcc.work += performance.now() - t1;
   const nowMs = performance.now();
-  const wantNums = numMode === 'always' || (numMode === 'auto' && (bunkerMode || overIsland() || nowMs - lastInput < 3000));
+  const wantNums = numMode === 'always' || (numMode === 'auto' && (buildMode || overIsland() || nowMs - lastInput < 3000));
   numFade = THREE.MathUtils.clamp(numFade + (wantNums ? dt / 0.15 : -dt / 0.5), 0, 1);
   numbers.update(camera, numFade * numFade * (3 - 2 * numFade), THREE.MathUtils.clamp(view.dist / 6, 1, 1.9), animTime);
   const pos = rainGeo.attributes.position.array;
@@ -710,7 +887,7 @@ renderer.setAnimationLoop(() => {
   if (frameNo++ % (+params.get('shadowEvery') || quality().shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
   { const n = performance.now(); if (perfAcc.at) { perfAcc.gaps.push(n - perfAcc.at); if (n - perfAcc.at > 45) (perfAcc.long ??= []).push(Math.round(n - T0) + ':' + Math.round(n - perfAcc.at) + (renderer.shadowMap.needsUpdate ? 's' : '') + 'p' + renderer.info.programs.length + 't' + renderer.info.memory.textures + 'g' + renderer.info.memory.geometries); } perfAcc.at = n; if (perfAcc.gaps.length > 3000) perfAcc.gaps.shift(); }
   const tr = performance.now();
-  renderer.render(scene, camera);
+  draw(dt);
   perfAcc.render += performance.now() - tr; perfAcc.n++;
   frames++;
   const now = performance.now();

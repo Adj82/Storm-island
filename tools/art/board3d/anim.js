@@ -15,7 +15,7 @@ export const wind = {
 };
 
 // GLSL shared by every swaying material: gustAt(worldXZ) -> 0..1 gust strength.
-const WIND_GLSL = /* glsl */`
+export const WIND_GLSL = /* glsl */`
 uniform float uWindTime;
 uniform vec2 uWindDir;
 float gustAt(vec2 p) {
@@ -29,7 +29,7 @@ float gustAt(vec2 p) {
 }`;
 
 // The same gust curve on the CPU, for things that move as whole objects.
-function gustCPU(x, z, t) {
+export function gustCPU(x, z, t) {
   const d = wind.dir.value;
   const s = x * d.x + z * d.y, c = -x * d.y + z * d.x;
   const a = Math.sin(s * 2.1 - t * 1.35 + Math.sin(c * 1.7) * 0.8);
@@ -251,7 +251,7 @@ function hangingLantern(root, names = ['lantern', 'lantern_cap', 'lantern_light'
 
 // ---- particles -----------------------------------------------------------------------------
 // Soft round sprites sized in world units. Each copy gets its own set, in the copy's frame.
-function sprites(n, { color, additive = false, soft = 0.5 }) {
+export function sprites(n, { color, additive = false, soft = 0.5 }) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   g.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(n), 1));
@@ -292,7 +292,7 @@ function sprites(n, { color, additive = false, soft = 0.5 }) {
   };
 }
 
-function rnd(i, k = 0) { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); }
+export function rnd(i, k = 0) { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); }
 
 // Ground height under (x, z) in the tile's own frame, measured on the unplaced tile.
 function heightProbe(source, names) {

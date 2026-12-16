@@ -1,7 +1,7 @@
 # Pieces plan: Passage, Inn, Guildhall, Totem
 
-Status: designed and approved (Dec 16), not built yet. Build when asked, one piece at a time,
-each shown for review before the next. Concept images: `design_refs/pieces/` (passage, inn,
+Status: designed and approved (Dec 16); all built Dec 16 (see "As built" at the end), waiting
+for the user's review. Concept images: `design_refs/pieces/` (passage, inn,
 guildhall, totem). Names are locked: Passage (was Tunnel), Inn (Bunker), Guildhall (Stronghold),
 Home Inn (first Inn), Great Passage (award), Masons (card); Totem keeps its name.
 
@@ -71,3 +71,32 @@ Home Inn (first Inn), Great Passage (award), Masons (card); Totem keeps its name
 - Placement: stands beside the tile's number plaque (offset ~0.35 from the tile centre), so
   both stay visible.
 - Life: the glow pulses slowly; rain streams down it; when it moves, a brief cold flash.
+
+## As built (Dec 16)
+
+- `pieces.py` models all six (Passage, junction shaft head, Inn, Home Inn, Guildhall, Totem);
+  `export_pieces.py` writes them to one file, `../out/board3d/pieces.glb` (1.7 MB, textures at
+  512 px, 500-2400 triangles a piece); `piece_preview.py` renders a row of them in Blender.
+  Moving parts are named children (`guildhall_vane`, `guildhall_banners`, `totem_cloth`), chimney
+  tops are empties (`inn_smoke`, `home_inn_smoke`, `guildhall_smoke`).
+- `pieces.js` draws them in the viewer: one InstancedMesh per material per piece type, the owner's
+  colour per instance, only the big parts casting shadows, one smoke system for every chimney.
+  Cost on the full island (Radeon 780M, High): ~56 fps bare, ~54 with 64 pieces, ~53 with their
+  ~40 workers too.
+- Drawn bigger than the sizes above: buildings and Totem 1.5x, shaft heads 1.3x, Passages 1.25x
+  wider and taller (`PIECE_SCALE` in pieces.js). At the planned sizes they read as dolls' houses
+  next to the tiles' sheds and the workers (drawn at twice true size) and vanished from the top view.
+- Home Inn mark: the door stands open on the hearth's glow, and a pennant in the owner's colour
+  flies from the gable peak. The Guildhall got a chimney (smoke) on the hall's back slope.
+- The Totem finds open, dry ground beside the number by itself (round it from the upper right).
+- Life: chimney smoke in the shared wind, windows and lanterns flickering per building, a lamp
+  carried through each Passage every 15 s (lights the doorways and vents as it passes; subtle),
+  weathervane into the wind with gust swings, banners and the Totem's sailcloth blowing, the
+  Totem's slow cold pulse with teal halos, and a cold flash when it moves.
+- Viewer test mode: the Build button. A ring at a corner makes an Inn (a player's first is their
+  Home Inn), click it again for a Guildhall, again to remove; a dash on an edge makes a Passage
+  (click it to remove); a click inside a tile moves the Totem; shaft heads appear by themselves
+  where 2+ Passages meet at an empty corner. URL: `?demo=1` (a game's worth on the island),
+  `?b=0r,3bG,5gH` / `?p=1r,2b` / `?t=1` (one tile), `?pscale=` / `?wscale=` (sizes),
+  `?workers=0`, `?pshadow=0` (cost checks).
+- Not done yet: the bell swinging on an Expedition (game hookup), rain streaming down the Totem.

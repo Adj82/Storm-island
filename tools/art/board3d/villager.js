@@ -697,6 +697,21 @@ export function tileCorners(r = 1) {                // tile frame (x, z): the he
   });
 }
 
+// Ground height under (x, z) in a tile's own frame, measured on the unplaced tile (null off it).
+export function groundAt(tile, source, x, z) { return probeFor(tile, source).groundY(x, z); }
+// Whether (x, z) in a tile's own frame is open dry ground: nothing taller than a tuft within r of
+// it, and no water (a lake bed lies below the shore).
+export function clearAt(tile, source, x, z, r = 0.05) {
+  const P = probeFor(tile, source);
+  for (let k = 0; k < 9; k++) {
+    const a = k / 8 * 6.283, rr = k ? r : 0;
+    const px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr;
+    const g = P.groundY(px, pz), f = P.first(px, pz);
+    if (g === null || g < -0.008 || !f || f.point.y > g + 0.025) return false;
+  }
+  return true;
+}
+
 const probes = new Map();
 function probeFor(tile, source) {
   if (probes.has(tile)) return probes.get(tile);
