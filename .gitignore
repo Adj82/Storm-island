@@ -29,7 +29,13 @@ tools/bin/
 
 # Blender art pipeline: downloaded textures/skies and scratch renders (only final art is committed)
 tools/art/cache/
-tools/art/out/
+tools/art/out/*
+# ...except what the 3D board (tools/art/board3d) loads: the web copies of its models (compress.sh)
+# and the number plaques, so it opens straight after a pull
+!tools/art/out/board3d/
+tools/art/out/board3d/*
+!tools/art/out/board3d/web/
+!tools/art/out/board3d/plaques/
 
 # Research notes and reports (local only)
 research_notes/
