@@ -42,24 +42,30 @@ function gustCPU(x, z, t) {
 // Vertices sway by how far they stand above [base] (mesh space y), reaching full sway at
 // [base + height]: the roots stay put. amp: lean of a full gust (world units), calm: steady lean,
 // flutter: quick shiver, rate: its speed, sheen: how much a gust brightens the bent tips.
+// The height is read from the aSwayY attribute (the vertex's height in its own object, kept when
+// the tile's static parts are merged and instanced); meshes without one get it from position.y.
 function sway(material, { base = 0.0, height = 0.17, amp = 0.03, calm = 0.006, flutter = 0.003, rate = 7.3, sheen = 0.0 }) {
   const f = (v) => v.toFixed(4);
   const patch = (shader) => {
     shader.uniforms.uWindTime = wind.time;
     shader.uniforms.uWindDir = wind.dir;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${WIND_GLSL}\nvarying float vGust;`)
+      .replace('#include <common>', `#include <common>\n${WIND_GLSL}\nvarying float vGust;\nattribute float aSwayY;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       {
-        vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        float w = clamp((transformed.y - ${f(base)}) / ${f(height)}, 0.0, 1.0);
+        mat4 swayM = modelMatrix;
+        #ifdef USE_INSTANCING
+        swayM = modelMatrix * instanceMatrix;
+        #endif
+        vec3 wp = (swayM * vec4(transformed, 1.0)).xyz;
+        float w = clamp((aSwayY - ${f(base)}) / ${f(height)}, 0.0, 1.0);
         w = w * w;
         float g = gustAt(wp.xz);
         float shiver = sin(uWindTime * ${f(rate)} + wp.x * 41.0 + wp.z * 37.0) * ${f(flutter)};
         float lean = ${f(calm)} + ${f(amp)} * g;
         vec3 worldPush = vec3(uWindDir.x, 0.0, uWindDir.y) * (lean + shiver) * w;
         worldPush += vec3(-uWindDir.y, 0.0, uWindDir.x) * shiver * 0.6 * w;
-        vec3 localPush = inverse(mat3(modelMatrix)) * worldPush;
+        vec3 localPush = inverse(mat3(swayM)) * worldPush;
         transformed += localPush;
         transformed.y -= dot(localPush, localPush) / (2.0 * ${f(height)}) * w;   // keep stalks their length
         vGust = g * w;
@@ -80,17 +86,31 @@ function sway(material, { base = 0.0, height = 0.17, amp = 0.03, calm = 0.006, f
   return depth;
 }
 
+// Every mesh of a tile type: the copies under [root], and the merged static parts drawn for all
+// copies at once (root.userData.statics, see island.js).
+function eachMesh(root, fn) {
+  root.traverse((o) => { if (o.isMesh) fn(o); });
+  root.userData.statics?.traverse((o) => { if (o.isMesh) fn(o); });
+}
+
 function meshesWith(root, materialName) {
   const out = [];
-  root.traverse((o) => { if (o.isMesh && o.material && o.material.name === materialName) out.push(o); });
+  eachMesh(root, (o) => { if (o.material && o.material.name === materialName) out.push(o); });
   return out;
+}
+
+export function addSwayY(geo) {
+  if (geo.attributes.aSwayY) return;
+  const p = geo.attributes.position, y = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) y[i] = p.getY(i);
+  geo.setAttribute('aSwayY', new THREE.BufferAttribute(y, 1));
 }
 
 function swayAll(root, materialName, opts) {
   const meshes = meshesWith(root, materialName);
   if (!meshes.length) return;
   const depth = sway(meshes[0].material, opts);
-  for (const m of meshes) m.customDepthMaterial = depth;
+  for (const m of meshes) { addSwayY(m.geometry); m.customDepthMaterial = depth; }
 }
 
 // ---- rain rings on standing water (fragment shader) ----------------------------------------
@@ -127,7 +147,12 @@ function rainOn(material, strength) {
     shader.uniforms.uWindTime = wind.time;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vRainP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRainP = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+        vRainP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz;
+        #else
+        vRainP = (modelMatrix * vec4(transformed, 1.0)).xz;
+        #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${RAIN_GLSL}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -139,8 +164,8 @@ function rainOn(material, strength) {
 
 const WATERS = { puddle: 0.10, pond_water: 0.07, pit_water: 0.07, rut_water: 0.06, mud_puddle: 0.07 };
 function rainAll(root) {
-  root.traverse((o) => {
-    if (o.isMesh && o.material && WATERS[o.material.name] !== undefined) rainOn(o.material, WATERS[o.material.name]);
+  eachMesh(root, (o) => {
+    if (o.material && WATERS[o.material.name] !== undefined) rainOn(o.material, WATERS[o.material.name]);
   });
 }
 
@@ -399,37 +424,61 @@ const TILES = {
         swing: 1.8 + rnd(i, 6) * 1.2, phase: rnd(i, 7) * 6.283, tone: tones[i % tones.length],
       });
     }
+    // all of a copy's leaves are one instanced object (one draw, not 22): each keeps its own
+    // colour and glow (instance colour) and fades out by itself (aFade)
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, side: THREE.DoubleSide,
+      transparent: true, emissive: 0xffffff, emissiveIntensity: 0.16 });
+    leafMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aFade;\nvarying float vFade;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = aFade;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vFade;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFade;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vColor;');
+    };
+    leafMat.customProgramCacheKey = () => 'leaf';
+    const tone = new THREE.Color();
     const leaves = root.children.map((copy) => {
       const wl = localWind(copy);
-      return plans.map((p) => {
-        const m = new THREE.Mesh(leafGeo, new THREE.MeshStandardMaterial({
-          color: p.tone, roughness: 0.65, side: THREE.DoubleSide, transparent: true,
-          emissive: p.tone, emissiveIntensity: 0.16 }));
-        m.scale.setScalar(1.3);
-        m.castShadow = true;
-        copy.add(m);
+      const geo = leafGeo.clone();
+      const fade = new THREE.InstancedBufferAttribute(new Float32Array(plans.length).fill(1), 1);
+      geo.setAttribute('aFade', fade);
+      const im = new THREE.InstancedMesh(geo, leafMat, Math.max(1, plans.length));
+      im.castShadow = true;
+      im.frustumCulled = false;
+      plans.forEach((p, i) => im.setColorAt(i, tone.set(p.tone)));
+      copy.add(im);
+      const list = plans.map((p) => {
         const reach = 0.18 + rnd(p.sx, 3) * 0.1;                          // carried downwind as it falls
         const lx = p.sx + wl.x * reach, lz = p.sz + wl.z * reach;
-        return { m, p, wl, reach, gy: (ground(lx, lz) ?? 0.02) + 0.0025 };
+        return { p, wl, reach, gy: (ground(lx, lz) ?? 0.02) + 0.0025 };
       });
+      return { im, fade, list };
     });
+    const lp = new THREE.Vector3(), le = new THREE.Euler(), lq = new THREE.Quaternion(), ls = new THREE.Vector3(), lm = new THREE.Matrix4();
+    const GONE = new THREE.Matrix4().makeScale(0, 0, 0);
     return (t) => {
       fire(t);
-      for (const set of leaves) for (const L of set) {
-        const { m, p, wl, reach, gy } = L;
-        const age = ((t + p.off) % CYCLE + CYCLE) % CYCLE;
-        if (age > FALL + 3.5) { m.visible = false; continue; }
-        m.visible = true;
-        const s = Math.min(age / FALL, 1);
-        // see-saw: swings side to side across the wind, tilting into each swing
-        const sw = Math.sin(age * p.swing + p.phase);
-        const side = 0.03 * sw * (1 - s * 0.3) * (s < 1 ? 1 : 0);
-        const along = reach * (1 - Math.pow(1 - s, 1.6));
-        m.position.set(p.sx + wl.x * along - wl.z * side, p.sy + (gy - p.sy) * (s * s * (3 - 2 * s) * 0.3 + s * 0.7),
-                       p.sz + wl.z * along + wl.x * side);
-        if (s < 1) m.rotation.set(-Math.PI / 2 + 0.7 * sw, age * 0.9 + p.phase, 0.5 * Math.cos(age * p.swing + p.phase));
-        else m.rotation.set(-Math.PI / 2, p.phase, 0);                       // lying flat
-        m.material.opacity = age > FALL + 2.5 ? Math.max(0, 1 - (age - FALL - 2.5)) : 1;
+      for (const set of leaves) {
+        set.list.forEach((L, i) => {
+          const { p, wl, reach, gy } = L;
+          const age = ((t + p.off) % CYCLE + CYCLE) % CYCLE;
+          if (age > FALL + 3.5) { set.im.setMatrixAt(i, GONE); return; }
+          const s = Math.min(age / FALL, 1);
+          // see-saw: swings side to side across the wind, tilting into each swing
+          const sw = Math.sin(age * p.swing + p.phase);
+          const side = 0.03 * sw * (1 - s * 0.3) * (s < 1 ? 1 : 0);
+          const along = reach * (1 - Math.pow(1 - s, 1.6));
+          lp.set(p.sx + wl.x * along - wl.z * side, p.sy + (gy - p.sy) * (s * s * (3 - 2 * s) * 0.3 + s * 0.7),
+                 p.sz + wl.z * along + wl.x * side);
+          if (s < 1) le.set(-Math.PI / 2 + 0.7 * sw, age * 0.9 + p.phase, 0.5 * Math.cos(age * p.swing + p.phase));
+          else le.set(-Math.PI / 2, p.phase, 0);                              // lying flat
+          set.im.setMatrixAt(i, lm.compose(lp, lq.setFromEuler(le), ls.setScalar(1.3)));
+          set.fade.array[i] = age > FALL + 2.5 ? Math.max(0, 1 - (age - FALL - 2.5)) : 1;
+        });
+        set.im.instanceMatrix.needsUpdate = true;
+        set.fade.needsUpdate = true;
       }
     };
   },

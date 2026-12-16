@@ -28,18 +28,24 @@
 <body>
 <div id="loading">Loading the tile…</div>
 <div id="bar">
+  <button id="nums">Numbers: auto</button>
+  <button id="outp">Output: normal</button>
   <button id="bunk">Bunkers: off</button>
   <button id="who">Player: Red</button>
   <button id="motion">Motion: on</button>
   <button id="turn">Next turn ↺</button>
-  <button id="mode">Show full island (19 copies)</button>
+  <button id="qual">Quality: Auto</button>
+  <button id="shuffle" style="display:none">New island ↻</button>
+  <button id="mode">Show full island</button>
 </div>
 <div id="hud">
   <b>Two-finger swipe</b> rotate &amp; tilt &nbsp;·&nbsp; <b>Pinch</b> zoom<br>
   <b>Shift + two-finger swipe</b> move the board <span style="opacity:.7">(phone: three fingers)</span><br>
   <b>Mouse:</b> middle-drag rotate, Shift + middle-drag move, wheel zoom<br>
   <b>Double-click / double-tap</b> back to the top view<br>
-  <b>Bunkers on:</b> click a coloured ring at a corner to place a Bunker (click the Bunker again to remove it); workers appear on the tiles it touches
+  <b>Numbers</b> show while you use the board; leave the cursor off the island for 3 s and they fade (key <b>N</b>: auto / always / off)<br>
+  <b>Bunkers on:</b> click a coloured ring at a corner to place a Bunker (click the Bunker again to remove it); workers appear on the tiles it touches<br>
+  <b>Quality</b> (full island): Auto keeps it at 30 fps or better; click to pick High / Balanced / Low. One tile always shows everything
 </div>
 <div id="stats"></div>
 <script type="module">
@@ -48,6 +54,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { animate } from './anim.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { PLAYERS, JOBS, makeVillager, workSpot, tileCorners } from './villager.js';
+import { makeNumbers } from './numbers.js';
+import { prepareType, Statics, lightBudget, lightDrops, makeIsland, QUALITY, autoQuality } from './island.js';
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
@@ -63,6 +71,7 @@ renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.2;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;                  // redrawn by the loop: every frame for one tile, less often for the island
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -106,8 +115,19 @@ scene.add(fill);
 scene.add(new THREE.HemisphereLight(0x23324f, 0x05070a, 0.6));
 
 // The sea: dark, glossy, catching the moon.
-const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 200),
-  new THREE.MeshStandardMaterial({ color: 0x04080c, roughness: 0.12, metalness: 0.0 }));
+const seaLit = new THREE.MeshStandardMaterial({ color: 0x04080c, roughness: 0.12, metalness: 0.0 });
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), seaLit);
+// On the full island the sea fills most of the screen: there it skips the lantern lights (which
+// hardly reach it), the most expensive part of its shading. One tile keeps the lit sea.
+const seaFar = seaLit.clone();
+seaFar.onBeforeCompile = (shader) => {
+  const src = THREE.ShaderChunk.lights_fragment_begin;
+  const a = src.indexOf('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )');
+  let i = a, depth = 0;
+  for (const m of src.slice(a).matchAll(/#(if|endif)/g)) { depth += m[1] === 'if' ? 1 : -1; if (!depth) { i = a + m.index + 6; break; } }
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', a < 0 ? src : src.slice(0, a) + src.slice(i));
+};
+seaFar.customProgramCacheKey = () => 'seaFar';
 sea.rotation.x = -Math.PI / 2;
 sea.position.y = -0.30;
 sea.receiveShadow = true;
@@ -126,35 +146,205 @@ const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color
 scene.add(rain);
 
 // ---- the tile(s) ----------------------------------------------------------------------------
+// One tile: the ?tile= type. The full island: a mixed island laid out by the game's rules
+// (?seed=, the New island button), or ?same=1 for 19 copies of the one tile.
 const board = new THREE.Group();
 scene.add(board);
-let tileScene = null, full = params.get('full') === '1';
+let full = params.get('full') === '1', same = params.get('same') === '1', islandSeed = +(params.get('seed') || 7);
 let tick = null, motion = params.get('motion') !== '0';
 const clock = new THREE.Clock();
 let animTime = +(params.get('time') || 0);              // ?time=3.5&motion=0 freezes a moment (screenshots)
 const statsEl = document.getElementById('stats');
+const busyEl = document.getElementById('loading');
+const T0 = performance.now(), mark = (what) => { if (params.has('perf')) console.warn('T', what, Math.round(performance.now() - T0)); };
+const busy = (text) => { busyEl.textContent = text; busyEl.style.display = text ? '' : 'none'; };
 
 function hexCentre(q, r) { return new THREE.Vector3(SQ3 * (q + r / 2), 0, 1.5 * r); }
 
-function layout() {
-  board.clear();
-  const spots = [];
-  if (!full) spots.push([0, 0]);
-  else for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) if (Math.abs(q + r) <= 2) spots.push([q, r]);
-  for (const [q, r] of spots) {
-    const t = tileScene.clone(true);
-    t.position.copy(hexCentre(q, r));
-    t.rotation.y = full ? Math.floor(Math.random() * 6) * Math.PI / 3 : 0;   // turned tiles look less alike
-    board.add(t);
+// each tile type: the loaded tile (kept whole, for raycasts), its merged still parts and template
+const types = {};
+const loader = new GLTFLoader();
+function loadType(type) {
+  if (types[type]) return types[type].ready;
+  const entry = types[type] = {};
+  entry.ready = new Promise((resolve, reject) => loader.load(`../out/board3d/${type}.glb`, (gltf) => {
+    mark('loaded ' + type);
+    const source = gltf.scene;
+    source.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true; o.receiveShadow = true;
+        const m = o.material;
+        if (m && m.name === 'lantern_glow') { m.emissiveIntensity = 3.0; o.castShadow = false; }
+        if (m && m.name === 'window_glow') { m.emissiveIntensity = 2.0; }
+        if (m && m.name === 'puddle') { m.envMapIntensity = 2.5; }
+      }
+      // Lanterns: Blender's exporter gives ~38 for the standard 0.7 W lantern; keep each light's
+      // strength relative to that, and let it light only a local pool (not the whole tile).
+      if (o.isPointLight) { o.intensity = 0.35 * o.intensity / 38; o.distance = 0.7; o.decay = 2; o.castShadow = false; }
+    });
+    // fast raycasts: the animations and the workers measure the ground of every tile type
+    source.traverse((o) => { if (o.isMesh && !o.geometry.boundsTree) o.geometry.computeBoundsTree(); });
+    const prep = prepareType(source);
+    mark('merged ' + type);
+    Object.assign(entry, { source, prep, drops: lightDrops(source) });
+    mark('drops ' + type);
+    resolve(entry);
+  }, undefined, reject));
+  return entry.ready;
+}
+
+let copies = [], ticks = [], statics = [], lanterns = [], ready = false, layoutId = 0;
+const budget = lightBudget(scene);
+if (params.has('perf')) window.__dbg = { budget, get lanterns() { return lanterns; }, scene, THREE };
+if (params.has('poolGain')) budget.POOL_GAIN = +params.get('poolGain');
+if (params.has('poolR')) budget.POOL_R = +params.get('poolR');
+
+async function layout() {
+  const id = ++layoutId;
+  ready = false;
+  busy(full ? 'Preparing the island…' : 'Loading the tile…');
+  let plan;
+  if (!full) plan = [{ q: 0, r: 0, type: TILE, rot: 0, num: +(params.get('num') || 8) }];
+  else {
+    plan = makeIsland(islandSeed);
+    if (same) plan.forEach((t) => { t.type = TILE; });
   }
+  try { await Promise.all([...new Set(plan.map((t) => t.type))].map(loadType)); }
+  catch (e) { busy('Could not load a tile: ' + (e.message || e)); return; }
+  if (id !== layoutId) return;                                   // a newer layout took over
+  board.clear();
+  copies = []; ticks = []; statics = []; lanterns = [];
+  const byType = new Map();
+  for (const t of plan) {
+    const obj = types[t.type].prep.template.clone(true);
+    obj.position.copy(hexCentre(t.q, t.r));
+    obj.rotation.y = full ? t.rot * Math.PI / 3 : 0;            // turned tiles look less alike
+    obj.updateMatrixWorld(true);
+    const c = { ...t, obj };
+    copies.push(c);
+    if (!byType.has(t.type)) byType.set(t.type, []);
+    byType.get(t.type).push(c);
+    obj.traverse((o) => { if (o.isPointLight) lanterns.push({ light: o, drop: types[t.type].drops.get(o.name) ?? 0.06 }); });
+  }
+  for (const [type, list] of byType) {
+    const root = new THREE.Group(), st = new Statics(types[type].prep, list.map((c) => c.obj));
+    for (const c of list) root.add(c.obj);
+    root.userData.statics = st.group;
+    board.add(root, st.group);
+    statics.push(st);
+    ticks.push(animate(type, root, types[type].source));
+  }
+  tick = (t, dt) => { for (const f of ticks) f(t, dt); };
   view.dist = view.homeDist = full ? 13 : 5.2;
   if (params.has('zoom')) view.dist = view.homeDist / +params.get('zoom');   // ?zoom=2 opens closer
   view.tDist = view.dist;
   view.tAt.set(0, 0, 0);
   if (params.has('at')) { const [x, z] = params.get('at').split(',').map(Number); view.tAt.set(x, 0, z); view.at.copy(view.tAt); }   // ?at=x,z aims a shot
-  document.getElementById('mode').textContent = full ? 'Show one tile' : 'Show full island (19 copies)';
-  tick = animate(TILE, board, tileScene);
+  document.getElementById('mode').textContent = full ? 'Show one tile' : 'Show full island';
+  document.getElementById('shuffle').style.display = full ? '' : 'none';
+  budget.setup(lanterns, full, lightCount());
+  sea.material = full ? seaFar : seaLit;
+  applyQuality(false);
   placeWorkers();
+  placeNumbers();
+  mark('laid out');
+  await warmUp();
+  mark('warm');
+  if (id !== layoutId) return;
+  auto.reset(qMode === 'auto' ? 'high' : qMode);
+  if (qMode === 'auto') applyQuality(false);
+  ready = true;
+  busy('');
+}
+
+// Shaders and textures readied before the first frame, so the board doesn't stutter as it appears.
+async function warmUp() {
+  placeCamera();
+  for (const st of statics) st.update(frustumNow(), camera.position, pxPerUnit(), full);
+  const seen = new Set();
+  scene.traverse((o) => {
+    for (const m of [].concat(o.material || [])) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap']) {
+      const t = m[k];
+      if (t && !seen.has(t)) { seen.add(t); renderer.initTexture(t); }
+    }
+  });
+  mark('textures ' + seen.size);
+  try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn('compile', e); }
+  renderer.shadowMap.needsUpdate = true;              // one frame behind the cover: shadow shaders, first uploads
+  renderer.render(scene, camera);
+}
+
+// ---- quality: the full island picks High / Balanced / Low by itself to hold 30 fps (or by hand) --
+// One tile on its own always gets everything: all its lights, shadows every frame, full sharpness.
+const ONE_TILE = { name: 'Full', lights: 0, shadowEvery: 1, shadowSize: 2048, dpr: 2 };
+let qMode = params.get('quality') || 'auto';                   // auto | high | balanced | low
+const qBtn = document.getElementById('qual');
+const auto = autoQuality(() => applyQuality(true));
+const qLevel = () => (qMode === 'auto' ? auto.level : qMode);
+const quality = () => (full ? QUALITY[qLevel()] : ONE_TILE);
+const lightCount = () => (params.has('lights') ? +params.get('lights') : quality().lights);
+function applyQuality(rewarm) {
+  const q = quality();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q.dpr));
+  renderer.setSize(innerWidth, innerHeight);
+  if (moon.shadow.mapSize.x !== q.shadowSize) {
+    moon.shadow.mapSize.set(q.shadowSize, q.shadowSize);
+    if (moon.shadow.map) { moon.shadow.map.dispose(); moon.shadow.map = null; }
+  }
+  if (full && budget.count() !== lightCount()) {
+    budget.setup(lanterns, true, lightCount());
+    if (rewarm) { ready = false; warmUp().then(() => { ready = true; }); }   // a new light count means new shaders
+  }
+  renderer.shadowMap.needsUpdate = true;
+  qBtn.textContent = full ? `Quality: ${qMode === 'auto' ? 'Auto · ' : ''}${q.name}` : 'Quality: Full (one tile)';
+}
+qBtn.onclick = () => {
+  qMode = { auto: 'high', high: 'balanced', balanced: 'low', low: 'auto' }[qMode];
+  auto.reset('high');
+  applyQuality(true);
+};
+document.getElementById('shuffle').onclick = () => { islandSeed = (islandSeed * 48271 + 11) % 2147483647; bunkers.clear(); layout(); };
+
+// ---- the numbers: a reading layer that fades when the board is left alone ------------------
+// Shown while the cursor is over the island, and for 3 s after any input anywhere; hidden once
+// the cursor is off the island and nothing has been touched for 3 s. Always shown while placing
+// pieces. N / the button cycles auto -> always -> off.
+const numbers = makeNumbers(scene);
+let numMode = params.get('numbers') || 'auto', outMixed = params.get('out') === 'mixed', numFade = 1;
+let lastInput = performance.now(), cursor = null;
+const numsBtn = document.getElementById('nums'), outBtn = document.getElementById('outp');
+const showNumMode = () => { numsBtn.textContent = 'Numbers: ' + numMode; };
+showNumMode();
+function cycleNumMode() { numMode = { auto: 'always', always: 'off', off: 'auto' }[numMode]; showNumMode(); lastInput = performance.now(); }
+numsBtn.onclick = cycleNumMode;
+outBtn.textContent = 'Output: ' + (outMixed ? 'mixed' : 'normal');
+outBtn.onclick = () => { outMixed = !outMixed; outBtn.textContent = 'Output: ' + (outMixed ? 'mixed' : 'normal'); if (copies.length) placeNumbers(); };
+addEventListener('keydown', (e) => { lastInput = performance.now(); if (e.key === 'n' || e.key === 'N') cycleNumMode(); });
+function placeNumbers() {
+  const list = [];
+  let i = 0;
+  for (const c of copies) {
+    if (c.num == null) continue;                                  // the desert: no number
+    const p = c.obj.position;
+    const state = !full ? (outMixed ? 2 : 1) : outMixed ? [1, 0, 1, 2, 1, 1][i % 6] : 1;
+    list.push({ x: p.x, z: p.z, num: c.num, state });
+    i++;
+  }
+  numbers.layout(list);
+}
+function overIsland() {
+  if (!cursor) return false;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(cursor.x / innerWidth * 2 - 1, -(cursor.y / innerHeight) * 2 + 1), camera);
+  const p = new THREE.Vector3();
+  if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p)) return false;
+  for (const { obj: copy } of copies) {                           // inside any tile's hexagon
+    const x = p.x - copy.position.x, z = p.z - copy.position.z;
+    let inside = true;
+    for (let i = 0; i < 6 && inside; i++) { const a = i * Math.PI / 3; if (x * Math.cos(a) + z * Math.sin(a) > 0.866 + 0.03) inside = false; }
+    if (inside) return true;
+  }
+  return false;
 }
 
 // ---- test mode: Bunkers and their workers ----------------------------------------------------
@@ -175,7 +365,7 @@ scene.add(marks);
 const markGeo = new THREE.RingGeometry(0.035, 0.05, 24).rotateX(-Math.PI / 2);
 function markCorners() {
   marks.clear();
-  if (!bunkerMode || !tileScene) return;
+  if (!bunkerMode || !copies.length) return;
   const mat = new THREE.MeshBasicMaterial({ color: PLAYERS[player].hex, transparent: true, opacity: 0.75, depthWrite: false });
   for (const [key, w] of allCorners()) {
     if (bunkers.has(key)) continue;
@@ -188,7 +378,7 @@ function markCorners() {
 
 function allCorners() {
   const out = new Map();
-  for (const copy of board.children) {
+  for (const { obj: copy } of copies) {
     copy.updateMatrixWorld(true);
     for (const c of tileCorners()) {
       const w = copy.localToWorld(c.clone());
@@ -214,17 +404,17 @@ function placeWorkers() {
     hut.traverse((o) => { o.castShadow = o.receiveShadow = true; });
     hut.position.set(at.x, 0.004, at.z);
     pieces.add(hut);
-    if (!JOBS[TILE]) continue;                                   // the desert gets nobody
-    for (const copy of board.children) {
+    for (const { obj: copy, type } of copies) {
+      if (!JOBS[type]) continue;                                 // the desert gets nobody
       if (copy.position.distanceTo(new THREE.Vector3(at.x, 0, at.z)) > 1.05) continue;
       const local = copy.worldToLocal(at.clone());
       const cs = tileCorners();
       let idx = 0;
       cs.forEach((c, i) => { if (c.distanceTo(local) < cs[idx].distanceTo(local)) idx = i; });
       const vs = params.has('vs') ? +params.get('vs') : undefined;
-      const spot = workSpot(TILE, tileScene, idx, vs);
+      const spot = workSpot(type, types[type].source, idx, vs);
       if (!spot) continue;
-      const v = makeVillager(hex, JOBS[TILE], ++seed, { ...spot, size: vs, ring: params.has('ring') });
+      const v = makeVillager(hex, JOBS[type], ++seed, { ...spot, size: vs, ring: params.has('ring') });
       copy.add(v.root);                                          // the worker walks about in the tile's frame
       workers.push(v);
       if (!byCopy.has(copy)) byCopy.set(copy, []);
@@ -236,6 +426,19 @@ function placeWorkers() {
   for (const list of byCopy.values()) for (const w of list) w.v.setNeighbours(list.filter((o) => o !== w).map((o) => o.spot));
   if (params.has('debug')) workers.forEach((w, i) => console.warn('plan', i, w.timetable()));
   markCorners();
+}
+
+// Far off, a worker's shadow is a pixel or two: on the island, workers more than a few tile
+// widths from the camera stop casting one (their parts are many small draws).
+const _wp = new THREE.Vector3();
+function workerShadows() {
+  for (const w of workers) {
+    const cast = !full || w.root.getWorldPosition(_wp).distanceTo(camera.position) < 7;
+    if (w.root.userData.cast === cast) continue;
+    if (w.root.userData.cast === undefined) w.root.traverse((o) => { if (o.isMesh) o.userData.shadow = o.castShadow; });
+    w.root.userData.cast = cast;
+    w.root.traverse((o) => { if (o.isMesh) o.castShadow = cast && o.userData.shadow !== false; });
+  }
 }
 
 function toggleBunker(at) {
@@ -259,29 +462,11 @@ const motionBtn = document.getElementById('motion');
 motionBtn.textContent = 'Motion: ' + (motion ? 'on' : 'off');
 motionBtn.onclick = () => { motion = !motion; motionBtn.textContent = 'Motion: ' + (motion ? 'on' : 'off'); };
 
-new GLTFLoader().load(`../out/board3d/${TILE}.glb`, (gltf) => {
-  tileScene = gltf.scene;
-  tileScene.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = true; o.receiveShadow = true;
-      const m = o.material;
-      if (m && m.name === 'lantern_glow') { m.emissiveIntensity = 3.0; o.castShadow = false; }
-      if (m && m.name === 'window_glow') { m.emissiveIntensity = 2.0; }
-      if (m && m.name === 'puddle') { m.envMapIntensity = 2.5; }
-    }
-    // Lanterns: Blender's exporter gives ~38 for the standard 0.7 W lantern; keep each light's
-    // strength relative to that, and let it light only a local pool (not the whole tile).
-    if (o.isPointLight) { o.intensity = 0.35 * o.intensity / 38; o.distance = 0.7; o.decay = 2; o.castShadow = false; }
-  });
-  document.getElementById('loading').remove();
-  bunkersFromUrl();
-  layout();
-}, undefined, (e) => { document.getElementById('loading').textContent = 'Could not load the tile: ' + e.message; });
+bunkersFromUrl();
+layout();
 
-document.getElementById('mode').onclick = () => {
-  full = !full;
-  if (tileScene) layout();
-};
+
+document.getElementById('mode').onclick = () => { full = !full; layout(); };
 
 // ---- the camera, navigated like Blender ------------------------------------------------------
 // Touchpad: two-finger swipe rotates/tilts, pinch zooms, Shift + swipe moves the board.
@@ -341,6 +526,9 @@ function spread() {
   const ps = [...pointers.values()];
   return ps.length < 2 ? 1 : Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
 }
+renderer.domElement.addEventListener('pointermove', (e) => { cursor = { x: e.clientX, y: e.clientY }; lastInput = performance.now(); });
+renderer.domElement.addEventListener('pointerleave', () => { cursor = null; });
+renderer.domElement.addEventListener('wheel', () => { lastInput = performance.now(); }, { passive: true });
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button !== 1) return;               // left / right clicks are for playing
   if (e.pointerType === 'mouse') e.preventDefault();                     // no autoscroll on middle click
@@ -377,7 +565,7 @@ renderer.domElement.addEventListener('pointercancel', lift);
 renderer.domElement.addEventListener('auxclick', (e) => e.preventDefault());
 renderer.domElement.addEventListener('dblclick', home);
 renderer.domElement.addEventListener('click', (e) => {
-  if (!bunkerMode || !tileScene) return;
+  if (!bunkerMode || !ready) return;
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   const hit = new THREE.Vector3();
@@ -410,15 +598,51 @@ function placeCamera() {
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.needsUpdate = true;
 });
 
-let frames = 0, last = performance.now();
+const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4();
+function frustumNow() {
+  camera.updateMatrixWorld();
+  return _frustum.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+}
+// screen pixels per world unit at distance 1
+const pxPerUnit = () => renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+
+let frames = 0, last = performance.now(), frameNo = 0;
+// ?perf: a cost report in the console after a few seconds
+const perfAcc = { anim: 0, work: 0, render: 0, n: 0, gaps: [], at: 0 };
+if (params.has('perf')) setTimeout(() => {
+  let meshes = 0, lights = 0, shadowCasters = 0, points = 0, mats = new Set(), geos = new Set();
+  scene.traverse((o) => {
+    if (o.isMesh || o.isPoints || o.isLine) { meshes++; geos.add(o.geometry); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.add(m)); if (o.castShadow) shadowCasters++; }
+    if (o.isPointLight) points++;
+    if (o.isLight) lights++;
+  });
+  const i = renderer.info;
+  console.warn('PERF', JSON.stringify({ calls: i.render.calls, tris: i.render.triangles, programs: i.programs.length,
+    textures: i.memory.textures, geometries: i.memory.geometries, meshes, shadowCasters, lights, pointLights: points,
+    materials: mats.size, uniqueGeos: geos.size, pixelRatio: renderer.getPixelRatio(), canvas: [renderer.domElement.width, renderer.domElement.height],
+    gapMs: (() => { const g = perfAcc.gaps.slice().sort((a, b) => a - b), q = (f) => +g[Math.floor(f * (g.length - 1))].toFixed(1);
+      return { p50: q(0.5), p90: q(0.9), p99: q(0.99), over33: +(100 * g.filter((x) => x > 33.4).length / g.length).toFixed(1) }; })(),
+    long: perfAcc.long, quality: full ? qLevel() : 'one tile', lightsReal: budget.count(),
+    msAnim: +(perfAcc.anim / perfAcc.n).toFixed(2), msWorkers: +(perfAcc.work / perfAcc.n).toFixed(2), msRenderCPU: +(perfAcc.render / perfAcc.n).toFixed(2) }));
+}, +(params.get('perf') || 20000));
 renderer.setAnimationLoop(() => {
-  placeCamera();
   const dt = Math.min(clock.getDelta(), 0.1);
+  if (!ready) return;                                   // loading, or readying shaders
+  placeCamera();
   if (motion) animTime += dt;
+  const t0 = performance.now();
   if (tick) tick(animTime, motion ? dt : 0);
+  const t1 = performance.now();
   for (const w of workers) w.update(animTime);
+  workerShadows();
+  perfAcc.anim += t1 - t0; perfAcc.work += performance.now() - t1;
+  const nowMs = performance.now();
+  const wantNums = numMode === 'always' || (numMode === 'auto' && (bunkerMode || overIsland() || nowMs - lastInput < 3000));
+  numFade = THREE.MathUtils.clamp(numFade + (wantNums ? dt / 0.15 : -dt / 0.5), 0, 1);
+  numbers.update(camera, numFade * numFade * (3 - 2 * numFade), THREE.MathUtils.clamp(view.dist / 6, 1, 1.9), animTime);
   const pos = rainGeo.attributes.position.array;
   for (let i = 0; i < DROPS; i++) {
     let y = pos[i * 6 + 1] - 0.16;
@@ -427,11 +651,19 @@ renderer.setAnimationLoop(() => {
   }
   rainGeo.attributes.position.needsUpdate = true;
   rain.material.opacity = 0.12 + 0.25 * (1 - THREE.MathUtils.smoothstep(view.el, 45, 85));
+  const fr = frustumNow(), ppu = pxPerUnit();
+  for (const st of statics) st.update(fr, camera.position, ppu, full);
+  budget.update(view.at, dt);
+  if (frameNo++ % (+params.get('shadowEvery') || quality().shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
+  { const n = performance.now(); if (perfAcc.at) { perfAcc.gaps.push(n - perfAcc.at); if (n - perfAcc.at > 45) (perfAcc.long ??= []).push(Math.round(n - T0) + ':' + Math.round(n - perfAcc.at) + (renderer.shadowMap.needsUpdate ? 's' : '') + 'p' + renderer.info.programs.length + 't' + renderer.info.memory.textures + 'g' + renderer.info.memory.geometries); } perfAcc.at = n; if (perfAcc.gaps.length > 3000) perfAcc.gaps.shift(); }
+  const tr = performance.now();
   renderer.render(scene, camera);
+  perfAcc.render += performance.now() - tr; perfAcc.n++;
   frames++;
   const now = performance.now();
   if (now - last > 1000) {
-    statsEl.textContent = `${frames} fps · ${renderer.info.render.triangles.toLocaleString()} triangles · tilt ${Math.round(view.el)}°`;
+    statsEl.textContent = `${frames} fps · ${renderer.info.render.calls} draws · ${renderer.info.render.triangles.toLocaleString()} triangles · tilt ${Math.round(view.el)}°`;
+    if (full && ready && qMode === 'auto' && !document.hidden) auto.sample(frames * 1000 / (now - last));
     frames = 0; last = now;
   }
 });
