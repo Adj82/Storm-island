@@ -70,6 +70,7 @@ Blender side (Python, run headless; each tile is a script):
 | `plaque.py` | renders the 30 number plaques |
 | `export_tile.py` | builds one tile (or `harbour`) and exports it |
 | `compress.sh` | makes the web copies the viewer loads |
+| `tile_shots.mjs` | photographs each tile from the 2D board's camera; `tools/art/tile_sprites.py` turns the photos into the 2D board's tile pictures |
 
 Browser side (JavaScript modules, loaded by `viewer.html`):
 

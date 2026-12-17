@@ -851,11 +851,16 @@ class _ArtBoardPainter extends _BoardPainter {
     // the rendered sea is shown as rendered; the tiles and pieces are lifted to daylight
     if (!floating || inScene) _seaArt(canvas, size);
     final tiles = g.tiles.values.toList()..sort((a, b) => l.hex(a.hex).dy.compareTo(l.hex(b.hex).dy));
-    canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
-    if (floating && !inScene) _seaArt(canvas, size);
+    if (floating && !inScene) {
+      canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
+      _seaArt(canvas, size);
+      canvas.restore();
+    }
+    // the tiles are the 3D board's own (tools/art/tile_sprites.py): shown in its colours, not lifted
     for (final t in tiles) {
       _tileArt(canvas, t);
     }
+    canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
     for (final t in tiles) {
       _tileFinish(canvas, t);
     }
