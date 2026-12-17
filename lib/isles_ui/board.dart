@@ -865,9 +865,6 @@ class _ArtBoardPainter extends _BoardPainter {
       _tileFinish(canvas, t);
     }
     canvas.restore();
-    // the fortress's battlements, towers and lighthouses stand in front of the tiles' edges
-    // (rendered with the sea, so shown as rendered)
-    if (inScene) _sprite(canvas, 'ramparts', l.center);
     canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
     _paintArt(canvas, size, tiles);
     canvas.restore();
@@ -910,10 +907,11 @@ class _ArtBoardPainter extends _BoardPainter {
   }
 
   void _seaArt(Canvas c, Size size) {
-    const deep = Color(0xFF070B16); // the rendered open sea at its edges
+    const deep = Color(0xFF070B12); // the 3D board's night haze
     final s = art.sprites['sea'];
     if (inScene) {
-      // the fortress and its surf on a clear picture: the scene's own sea shows round it
+      // the island's coast, piers and surf in the 3D board's sea, fading out round it: the
+      // backdrop's own sea and far islands show beyond
       if (s != null) _sprite(c, 'sea', l.center);
       return;
     }
@@ -1314,7 +1312,7 @@ class _ArtBoardPainter extends _BoardPainter {
     }
     final r = u * 0.2;
     // two plank bridges, one to each corner the harbour serves, like a Catan port (in the
-    // scene the rendered fortress has a gate and a jetty there instead)
+    // scene the rendered pier stands there instead)
     for (final v in inScene ? const <Vertex>[] : h.side.ends) {
       final end = l.corner(v);
       final from = at + (end - at) * (r / (end - at).distance);

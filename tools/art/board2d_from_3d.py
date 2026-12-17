@@ -1,14 +1,19 @@
-"""Makes the 2D board's tile pictures from the 3D board's tiles.
+"""Makes the 2D board's pictures from the 3D board: its tiles, coast, sea and the far sea.
 
-    node tools/art/board3d/tile_shots.mjs tools/art/out/tile_shots     # the photos (see there)
-    python3 tools/art/tile_sprites.py tools/art/out/tile_shots [--preview DIR]
+    node tools/art/board3d/shots_2d.mjs tools/art/out/shots_2d      # the photos (see there)
+    python3 tools/art/board2d_from_3d.py tools/art/out/shots_2d [--preview DIR]
 
-Each 3D tile was photographed from the 2D board's camera (33 degrees, orthographic, 256 px per
+Tiles: each 3D tile was photographed from the 2D board's camera (33 degrees, orthographic, 256 px per
 unit) over black and over white, at twice the size. Here the two are turned into one picture
 with its transparency, cut to what the 2D board shows of a tile (its top face and all that
 stands up from it; the stone column under it is left out), scaled down to 512 x 655 and saved
 with flooded and ash-covered versions. The board draws these tiles as they are, without its
 daylight lift (board.dart), so they show the 3D board's own colours.
+
+Sea (assets/isles/board/sea.webp, drawn under the tiles): the island's rock sides, piers, surf
+and sea stacks in the 3D board's sea, fading out round the island so the backdrop shows beyond.
+Backdrop (scenery.webp, MatchBackdrop): the open sea and the far islands under the night haze;
+the foam the sea draws round the (hidden) sea stacks is painted out.
 """
 
 import json
@@ -37,6 +42,32 @@ def keep_mask():
     cv2.fillPoly(m, [np.round(np.array(pts) * S * 4).astype(np.int32)], 255, lineType=cv2.LINE_AA, shift=2)
     m[: int(AY * S)] = 255
     return m.astype(np.float32) / 255
+
+
+def sea(shots):
+    """The coast photo with its transparency: whole round the island, nothing far out (by the
+    distance on the ground, reaching less far north, where the backdrop's horizon is)."""
+    w, h, ax, ay, ppu = 2560, 1664, 1280.0, 896.0, 128
+    rgb = cv2.imread(str(shots / 'sea.png'), cv2.IMREAD_COLOR)
+    px, py = np.meshgrid(np.arange(w) + 0.5, np.arange(h) + 0.5)
+    x = (px - ax) / ppu
+    z = (py - ay) / (ppu * SQUASH)
+    r = np.hypot(x, np.where(z < 0, z * 1.2, z))
+    t = np.clip((r - 7.6) / 2.4, 0, 1)
+    alpha = (1 - t * t * (3 - 2 * t)) * 255
+    out = np.dstack([rgb, alpha.astype(np.uint8)])
+    cv2.imwrite(str(ROOT / 'assets/isles/board/sea.webp'), out, [cv2.IMWRITE_WEBP_QUALITY, 90])
+    return {'ax': ax, 'ay': ay, 'file': 'assets/isles/board/sea.webp', 'h': h, 'ppu': ppu, 'w': w}
+
+
+def backdrop(shots):
+    img = cv2.imread(str(shots / 'backdrop.png'), cv2.IMREAD_COLOR)
+    b, g, r = [img[..., i].astype(np.int32) for i in range(3)]
+    foam = ((b + g + r) > 150) & (b >= r)
+    foam[: int(img.shape[0] * 0.3)] = False
+    foam = cv2.dilate(foam.astype(np.uint8) * 255, np.ones((7, 7), np.uint8))
+    img = cv2.inpaint(img, foam, 9, cv2.INPAINT_TELEA)
+    cv2.imwrite(str(ROOT / 'assets/isles/board/scenery.webp'), img, [cv2.IMWRITE_WEBP_QUALITY, 90])
 
 
 def main():
@@ -68,6 +99,10 @@ def main():
                 preview.mkdir(parents=True, exist_ok=True)
                 cv2.imwrite(str(preview / f'{name}_{kind}.png'), cv2.cvtColor(out, cv2.COLOR_RGBA2BGRA))
         print(name, 'done')
+    manifest['sea'] = sea(shots)
+    manifest.pop('ramparts', None)                                  # the 3D island has no walls
+    backdrop(shots)
+    print('sea and backdrop done')
     manifest_path.write_text(json.dumps(manifest, indent=1, sort_keys=True) + '\n')
 
 
