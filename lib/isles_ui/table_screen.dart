@@ -7,12 +7,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart' hide Action;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../core/prefs.dart';
 import '../isles/isles.dart';
 import '../online/room_session.dart';
 import 'art.dart';
 import 'board.dart';
+import 'board3d.dart';
 import 'cards.dart';
 import 'dice.dart';
 import 'fx.dart' show ForgeButton, MatchBackdrop, Metal;
@@ -98,6 +100,9 @@ class _TableState extends State<_Table> {
   final _stack = GlobalKey();
   final _board = GlobalKey();
 
+  /// The 3D board's report of where each tile is on screen (for the card flights).
+  final _view3d = Board3DView();
+
   /// The whole-screen box the sea fills, and the empty slot between the controls the island
   /// is fitted into.
   final _sea = GlobalKey();
@@ -151,6 +156,7 @@ class _TableState extends State<_Table> {
   @override
   void initState() {
     super.initState();
+    Prefs.board3d.addListener(_board3dChanged);
     final g = context.read<TableCubit>().game;
     _seed = g.config.seed;
     _seen = g.history.length;
@@ -191,6 +197,10 @@ class _TableState extends State<_Table> {
     Offset? onTile(Hex h) {
       final box = _board.currentContext?.findRenderObject() as RenderBox?;
       if (box == null || !box.hasSize) return null;
+      if (_view3d.active.value) {
+        final at = _view3d.tile(h);
+        return at == null ? null : local(box.localToGlobal(at));
+      }
       final l = BoardLayout.within(box.size, _inset, angled: IslesArt.instance.ready);
       return local(box.localToGlobal(l.onHex(h, 0, 0)));
     }
@@ -359,7 +369,14 @@ class _TableState extends State<_Table> {
                 Positioned.fill(
                   child: SizedBox.expand(
                     key: _sea,
-                    child: _Board(t, s, boardKey: _board, inset: _inset),
+                    child: _Board(
+                      t,
+                      s,
+                      boardKey: _board,
+                      inset: _inset,
+                      view3d: _view3d,
+                      interactive: !t.mustPass && !t.game.isOver && t.tutor?.showing == null,
+                    ),
                   ),
                 ),
                 SafeArea(
@@ -417,7 +434,19 @@ class _TableState extends State<_Table> {
   }
 
   Widget _seat(TableCubit t, int p, {required bool compact}) =>
-      p < t.game.playerCount ? _SeatCard(t, p, compact: compact, key: _seats[p]) : const SizedBox();
+      p < t.game.playerCount ? _hud(_SeatCard(t, p, compact: compact, key: _seats[p])) : const SizedBox();
+
+  /// The 3D board is a page of its own under Flutter's: the controls drawn over it must keep
+  /// their clicks from reaching it.
+  Widget _hud(Widget child) => PointerInterceptor(intercepting: board3dSupported && Prefs.board3d.value, child: child);
+
+  void _board3dChanged() => setState(() {});
+
+  @override
+  void dispose() {
+    Prefs.board3d.removeListener(_board3dChanged);
+    super.dispose();
+  }
 
   /// A wide screen: the island fills everything between a slim bar and the dock, with the
   /// four players' cards over the sea in its corners.
@@ -425,7 +454,7 @@ class _TableState extends State<_Table> {
     const w = 266.0;
     return Column(
       children: [
-        _TopBar(t),
+        _hud(_TopBar(t)),
         Expanded(
           child: Stack(
             children: [
@@ -433,17 +462,17 @@ class _TableState extends State<_Table> {
               Positioned(
                 top: 8,
                 left: w + 22,
-                child: _DiceShow(t.game, key: _dice),
+                child: _hud(_DiceShow(t.game, key: _dice)),
               ),
               Positioned(top: 6, left: 10, width: w, child: _seat(t, 0, compact: false)),
               Positioned(top: 6, right: 10, width: w, child: _seat(t, 1, compact: false)),
               Positioned(bottom: 6, right: 10, width: w, child: _seat(t, 2, compact: false)),
               Positioned(bottom: 6, left: 10, width: w, child: _seat(t, 3, compact: false)),
-              Positioned(bottom: 8, left: w + 30, right: w + 30, child: _Banner(t, s)),
+              Positioned(bottom: 8, left: w + 30, right: w + 30, child: _hud(_Banner(t, s))),
             ],
           ),
         ),
-        _Dock(t, s, wide: true),
+        _hud(_Dock(t, s, wide: true)),
       ],
     );
   }
@@ -453,7 +482,7 @@ class _TableState extends State<_Table> {
   Widget _narrow(TableCubit t, TableState s) {
     return Column(
       children: [
-        _TopBar(t),
+        _hud(_TopBar(t)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Row(
@@ -468,8 +497,8 @@ class _TableState extends State<_Table> {
           child: Stack(
             children: [
               Positioned.fill(child: SizedBox(key: _slot)),
-              Positioned(top: 2, left: 4, child: _DiceShow(t.game, size: 30, key: _dice)),
-              Positioned(bottom: 2, left: 8, right: 8, child: _Banner(t, s)),
+              Positioned(top: 2, left: 4, child: _hud(_DiceShow(t.game, size: 30, key: _dice))),
+              Positioned(bottom: 2, left: 8, right: 8, child: _hud(_Banner(t, s))),
             ],
           ),
         ),
@@ -483,7 +512,7 @@ class _TableState extends State<_Table> {
             ],
           ),
         ),
-        _Dock(t, s, wide: false),
+        _hud(_Dock(t, s, wide: false)),
       ],
     );
   }
@@ -1669,11 +1698,17 @@ class _MoveButtonState extends State<_MoveButton> {
 // ---- The board, and what a tap on it does -----------------------------------------------------
 
 class _Board extends StatelessWidget {
-  const _Board(this.t, this.s, {this.boardKey, this.inset = EdgeInsets.zero});
+  const _Board(this.t, this.s, {this.boardKey, this.inset = EdgeInsets.zero, this.view3d, this.interactive = true});
   final TableCubit t;
   final TableState s;
   final Key? boardKey;
   final EdgeInsets inset;
+
+  /// Where the 3D board shows each tile, when the "3D board (beta)" setting is on.
+  final Board3DView? view3d;
+
+  /// False while a curtain or lesson covers the board.
+  final bool interactive;
 
   Game get g => t.game;
 
@@ -1768,46 +1803,79 @@ class _Board extends StatelessWidget {
     if (from != null) t.act(PlaceTotem(p, h, from: from));
   }
 
+  void _corner(int p, Vertex v) {
+    if (g.phase == Phase.setup) {
+      t.act(PlaceInn(p, v));
+    } else if (s.tool == Tool.inn) {
+      t.act(BuildInn(p, v));
+    } else if (s.tool == Tool.guildhall) {
+      t.act(BuildGuildhall(p, v));
+    } else if (s.tool == Tool.ward) {
+      t.act(PlayCard(p, DevCard.ward, at: v));
+    }
+  }
+
+  void _side(int p, Edge e) {
+    if (g.phase == Phase.setup) {
+      t.act(PlacePassage(p, e));
+    } else if (s.tool == Tool.passage) {
+      t.act(BuildPassage(p, e));
+    }
+  }
+
+  void _tile(BuildContext context, int p, Hex h) {
+    if (g.placingTotem) {
+      _placeTotem(context, p, h);
+      return;
+    }
+    final from = _freeGuildhalls(p).where((v) => v.hexes.contains(h));
+    if (from.isNotEmpty) t.act(Expedition(p, from.first, h));
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = t.me ?? 0;
+    final version = s.version * 10 + s.tool.index;
+    final targets = _targets();
     // pinch or scroll to look closer: on a phone the island is small
-    return InteractiveViewer(
+    Widget flat({Key? key}) => InteractiveViewer(
       maxScale: 3,
       child: IslesBoard(
-        key: boardKey,
+        key: key,
         inset: inset,
         floating: true,
         game: g,
-        version: s.version * 10 + s.tool.index,
-        targets: _targets(),
-        onCorner: (v) {
-          if (g.phase == Phase.setup) {
-            t.act(PlaceInn(p, v));
-          } else if (s.tool == Tool.inn) {
-            t.act(BuildInn(p, v));
-          } else if (s.tool == Tool.guildhall) {
-            t.act(BuildGuildhall(p, v));
-          } else if (s.tool == Tool.ward) {
-            t.act(PlayCard(p, DevCard.ward, at: v));
-          }
-        },
-        onSide: (e) {
-          if (g.phase == Phase.setup) {
-            t.act(PlacePassage(p, e));
-          } else if (s.tool == Tool.passage) {
-            t.act(BuildPassage(p, e));
-          }
-        },
-        onTile: (h) {
-          if (g.placingTotem) {
-            _placeTotem(context, p, h);
-            return;
-          }
-          final from = _freeGuildhalls(p).where((v) => v.hexes.contains(h));
-          if (from.isNotEmpty) t.act(Expedition(p, from.first, h));
-        },
+        version: version,
+        targets: targets,
+        onCorner: (v) => _corner(p, v),
+        onSide: (e) => _side(p, e),
+        onTile: (h) => _tile(context, p, h),
       ),
+    );
+    if (!board3dSupported || view3d == null) return flat(key: boardKey);
+    return ValueListenableBuilder<bool>(
+      valueListenable: Prefs.board3d,
+      builder: (context, on, _) {
+        if (!on) return flat(key: boardKey);
+        // the 3D board has its own camera: no InteractiveViewer round it
+        return Board3D(
+          key: boardKey,
+          game: g,
+          version: version,
+          targets: targets,
+          player: p,
+          view: view3d,
+          interactive: interactive,
+          sound: Prefs.sound.value,
+          onCorner: (v) => _corner(p, v),
+          onSide: (e) => _side(p, e),
+          onTile: (h) => _tile(context, p, h),
+          onFallback: (why) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text('Showing the 2D board: $why.'), duration: const Duration(seconds: 4)),
+          ),
+          fallback: flat(),
+        );
+      },
     );
   }
 }
@@ -1917,12 +1985,15 @@ class _TopBar extends StatelessWidget {
               onSelected: (v) => switch (v) {
                 'log' => showLog(),
                 'music' => Prefs.music.value = !Prefs.music.value,
+                'board3d' => Prefs.board3d.value = !Prefs.board3d.value,
                 _ => Prefs.sound.value = !Prefs.sound.value,
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'log', child: Text('What happened')),
                 CheckedPopupMenuItem(value: 'music', checked: Prefs.music.value, child: const Text('Music')),
                 CheckedPopupMenuItem(value: 'sound', checked: Prefs.sound.value, child: const Text('Sound effects')),
+                if (board3dSupported)
+                  CheckedPopupMenuItem(value: 'board3d', checked: Prefs.board3d.value, child: const Text('3D board (beta)')),
               ],
             )
           else ...[
@@ -1944,6 +2015,17 @@ class _TopBar extends StatelessWidget {
                 onPressed: () => Prefs.sound.value = !on,
               ),
             ),
+            if (board3dSupported)
+              ValueListenableBuilder<bool>(
+                valueListenable: Prefs.board3d,
+                builder: (context, on, _) => IconButton(
+                  key: const Key('board3dToggle'),
+                  tooltip: on ? '3D board (beta): on' : '3D board (beta): off',
+                  isSelected: on,
+                  icon: Icon(on ? Icons.view_in_ar_rounded : Icons.view_in_ar_outlined),
+                  onPressed: () => Prefs.board3d.value = !on,
+                ),
+              ),
           ],
           IconButton(tooltip: 'Rules', icon: const Icon(Icons.menu_book), onPressed: () => showRulesSheet(context)),
         ],

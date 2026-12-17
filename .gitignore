@@ -2,6 +2,8 @@
 .dart_tool/
 .packages
 build/
+# ...but not the 3D board's vendored libraries (three.js ships its files in build/ folders)
+!tools/art/board3d/vendor/*/build/
 pubspec_overrides.yaml
 *.iml
 .idea/

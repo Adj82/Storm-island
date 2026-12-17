@@ -1,14 +1,13 @@
 # The 3D board (three.js)
 
 A real-time 3D version of the Stormbound Isles board: a medieval island at night in a storm,
-built from six terrain tiles modelled in Blender and brought to life in the browser. It is a
-**standalone page**, not part of the Flutter app yet: it shows the board, pieces placed by hand
-and the effects, but it does not follow a real match. See [Joining it to the game](#joining-it-to-the-game).
+built from six terrain tiles modelled in Blender and brought to life in the browser. It runs as a
+standalone page (pieces placed by hand) and, embedded, as the match board in the web app. See
+[In the game](#in-the-game).
 
 ## Opening it
 
-You need Python (or any static web server) and internet the first time (three.js and its
-helpers load from the jsDelivr CDN, see the importmap in `viewer.html`).
+You need Python (or any static web server). three.js and its helpers are in `vendor/`.
 
 ```sh
 cd tools/art
@@ -108,20 +107,54 @@ The first run downloads the textures (Poly Haven, CC0) into `tools/art/cache/`.
 Measured on a laptop with a Radeon 780M (integrated graphics), full island with a game's worth
 of pieces, High quality: about 39 fps; one tile: 60+. The download is about 55 MB in all.
 
-## Joining it to the game
+## In the game
 
-Right now the page keeps its own state: `buildings` (corner -> Inn / Home Inn / Guildhall and
-owner), `passages` (side -> owner), `totem` (which tile), `player`, and the plaques' output per
-tile (`placeNumbers`). To show a real match it needs the game to drive those:
+Matches can show this board instead of the 2D one: the **3D board (beta)** setting at the table
+(the cube button in the top bar, or the ⋮ menu on a phone), off by default, web only for now. The
+2D board shows while the island loads, and takes over for good if the 3D board can't run (no
+WebGL 2, a model that fails to load, a frame rate too low even at Low quality).
 
-- the island: tile types and numbers from the match instead of `makeIsland(seed)` (`island.js`
-  already follows the game's rules, so the layouts look alike);
-- after each action: set `buildings`, `passages` and `totem`, then call `pcs.set(pieceList())`;
-- a roll: `numbers.roll(n)`; a new turn: what the Next turn button does;
-- Floods and Volcanoes: the plaques' state (0, 1, 2) per tile, as `placeNumbers` sets them;
-- the harbours: their kinds from the match (`placeHarbours` uses the game's placement rule with
-  its own shuffle).
+How it fits together:
 
-Two ways to put it in the app: embed the page (on the web an iframe / HtmlElementView, on
-Android a WebView) and talk to it with messages, or rebuild the board with Flutter's own 3D
-tools. The first keeps all of this as it is.
+- The game embeds `viewer.html?full=1&embed=1` in an iframe (`lib/isles_ui/board3d.dart`,
+  `lib/isles_ui/board3d/frame_web.dart`) and drives it with JSON messages. The game keeps the
+  rules; the board draws what it is told and sends clicks back in the game's own coordinates.
+- `bridge.js`: the messages, and the mapping from the game's hexes, corners and sides to the
+  board's keys. `overlay.js`: what a match shows over the island (where you may click, Storm Wards,
+  the coming disaster, ruins, a burst on struck tiles).
+- `lib/isles_ui/board3d_messages.dart`: the game's side of the messages (`init`, `state`, `targets`,
+  `events`), plain Dart so they are tested without a browser.
+- Embed mode has no buttons, keys, demo or Build mode, and no Totem until the game places one.
+
+| Game to board | When | Data |
+|---|---|---|
+| `init` | the board says `hello` | tiles, harbours, seed (the tiles' cosmetic turns), with the first `state`, `targets`, `settings` |
+| `state` | every change | buildings, passages, ruins, totem, output (tiles at x0 / x2), current, next (kind, tiles) |
+| `targets` | what may be clicked changes | player, corners, sides, tiles with a label |
+| `events` | after `state` | build, ruin, totem, roll, strike, eruption, reckoning, announce, turn |
+| `settings` | a setting changes | quality, colours, numbers, sound, motion |
+
+Board to game: `hello`, `progress`, `ready`, `corner` / `side` / `tile` (the target's JSON as sent),
+`hover`, `view` (each tile's centre on screen, for the card flights), `slow`, `error`.
+
+**In the build.** `bash tools/art/board3d/add_to_build.sh` after `flutter build web` copies the page
+into `build/web/board3d/` and the models into `build/web/board3d/models/v1/` (Vercel: append
+`&& bash tools/art/board3d/add_to_build.sh` to the Build Command). Then the bare page is also at
+`/board3d/viewer.html?full=1&demo=1&models=models/v1/&plaques=models/v1/plaques/`. When a model
+changes, bump the `v1` in the script and in `frame_web.dart`, so browsers fetch it again
+(`vercel.json` lets them keep the models for a year).
+
+**three.js** loads from `vendor/` (the exact versions; refresh with `bash vendor.sh`), not a CDN.
+
+**Checking it.**
+
+- `flutter test test/isles_ui/board3d_test.dart`: the messages against replayed matches, and the key
+  round trip (every corner and side of a match lands on a key the board makes; needs Node).
+  `node test/keys.mjs` runs the round trip alone.
+- `flutter test tools/art/board3d/make_replay_test.dart` records a bot match as messages; then
+  `replay.html` (served from `tools/art`, like the viewer) steps the board through it (arrow keys,
+  space to play, `?step=120`).
+- The app with a bot match and 3D on: `?isles=hbbb&seed=5` (add `&auto=60` to jump ahead).
+
+Still to do: the Android app (a WebView with the same messages), the peek card on hover, the
+harvest animation per tile, per-kind disaster effects, and measuring phones.

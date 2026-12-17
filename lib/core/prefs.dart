@@ -24,6 +24,9 @@ abstract final class Prefs {
   /// The code of the online room this device last sat in, to rejoin after a refresh.
   static final islesRoom = ValueNotifier<String>('');
 
+  /// The "3D board (beta)" setting: matches show the 3D board (web only for now).
+  static final board3d = ValueNotifier<bool>(false);
+
   static SharedPreferences? _store;
 
   static Future<void> load() async {
@@ -39,6 +42,7 @@ abstract final class Prefs {
       tutorialDone.value = store.getBool('tutorialDone') ?? tutorialDone.value;
       islesMatch.value = store.getString('islesMatch') ?? islesMatch.value;
       islesRoom.value = store.getString('islesRoom') ?? islesRoom.value;
+      board3d.value = store.getBool('board3d') ?? board3d.value;
       name.addListener(() => store.setString('name', name.value));
       sound.addListener(() => store.setBool('sound', sound.value));
       music.addListener(() => store.setBool('music', music.value));
@@ -47,6 +51,7 @@ abstract final class Prefs {
       tutorialDone.addListener(() => store.setBool('tutorialDone', tutorialDone.value));
       islesMatch.addListener(() => store.setString('islesMatch', islesMatch.value));
       islesRoom.addListener(() => store.setString('islesRoom', islesRoom.value));
+      board3d.addListener(() => store.setBool('board3d', board3d.value));
     } on Object catch (e) {
       debugPrint('Settings are not saved on this device: $e');
     }
