@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>3D board: replay a recorded match</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070b12; color: #d9cdb4; font: 14px Georgia, serif; overflow: hidden; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  #bar { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; background: rgba(10,14,20,0.8);
+         padding: 8px 10px; border-radius: 6px; border: 1px solid #5a4528; }
+  button { font: inherit; color: #f3e2c0; background: #3a2a18; border: 1px solid #8a6a3a; border-radius: 5px; padding: 5px 10px; cursor: pointer; }
+  #log { position: fixed; left: 12px; bottom: 12px; max-width: 46ch; font: 12px monospace; color: #9fb0c4;
+         background: rgba(10,14,20,0.75); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<!-- Steps the embedded board (viewer.html?embed=1) through a recorded match, with the same messages
+     the game sends. Record one with: flutter test tools/art/board3d/make_replay_test.dart
+     Then, from tools/art: python -m http.server 8765, and open
+     http://127.0.0.1:8765/board3d/replay.html (?step=120 opens at a step, ?play=1 plays on its own).
+     Keys: right / left arrow step, space plays and pauses. Clicks on targets are listed below. -->
+<iframe id="board" src="viewer.html?full=1&embed=1"></iframe>
+<div id="bar">
+  <button id="back">◀</button><button id="play">Play</button><button id="fwd">▶</button>
+  <span id="where">loading…</span>
+</div>
+<div id="log"></div>
+<script type="module">
+const params = new URLSearchParams(location.search);
+const frame = document.getElementById('board'), where = document.getElementById('where'), logEl = document.getElementById('log');
+const send = (type, data) => frame.contentWindow.postMessage(JSON.stringify({ type, data }), location.origin);
+const lines = [];
+const log = (s) => { lines.push(s); if (lines.length > 8) lines.shift(); logEl.textContent = lines.join('\n'); };
+let rec = null, step = -1, timer = null, ready = false;
+const errors = [];
+window.__replay = { get step() { return step; }, get ready() { return ready; }, errors, goto: (n) => goto(n), messages: [] };
+
+async function load() {
+  const r = await fetch(params.get('file') || '../out/board3d/replay.json');
+  if (!r.ok) { where.textContent = 'No recorded match: run flutter test tools/art/board3d/make_replay_test.dart'; return null; }
+  return r.json();
+}
+const recP = load();
+
+function show() {
+  const s = step < 0 ? null : rec.steps[step];
+  where.textContent = step < 0 ? `start · ${rec.steps.length} steps` : `${step + 1} / ${rec.steps.length} · round ${s.round} · ${s.action}`;
+}
+function goto(n) {
+  if (!rec || !ready) return;
+  n = Math.max(-1, Math.min(rec.steps.length - 1, n));
+  if (n === step) return;
+  if (n === step + 1) {                          // one step on: state, events, targets, as the game sends them
+    const s = rec.steps[n];
+    send('state', s.state);
+    if (s.events.length) send('events', s.events);
+    send('targets', s.targets);
+  } else {                                        // a jump: the state alone (events are only decoration)
+    const s = n < 0 ? { state: rec.init.state, targets: rec.init.targets } : rec.steps[n];
+    send('state', s.state);
+    send('targets', s.targets);
+  }
+  step = n;
+  show();
+}
+
+addEventListener('message', async (e) => {
+  if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
+  const m = JSON.parse(e.data);
+  window.__replay.messages.push(m.type);
+  if (m.type === 'hello') {
+    rec = await recP;
+    if (rec) send('init', { ...rec.init, settings: { quality: params.get('quality') || 'auto', sound: false } });
+  } else if (m.type === 'ready') {
+    if (ready) return;
+    ready = true;
+    show();
+    if (params.has('step')) goto(+params.get('step'));
+    if (params.get('play') === '1') togglePlay();
+  } else if (m.type === 'error' || m.type === 'slow') { errors.push(m); log(m.type + ' ' + JSON.stringify(m.data)); }
+  else if (['corner', 'side', 'tile'].includes(m.type)) log('clicked ' + m.type + ' ' + JSON.stringify(m.data));
+});
+// errors inside the board's page (same site, so they can be watched from here)
+frame.addEventListener('load', () => {
+  frame.contentWindow.addEventListener('error', (e) => { errors.push(String(e.message)); log('error ' + e.message); });
+  frame.contentWindow.addEventListener('unhandledrejection', (e) => { errors.push(String(e.reason)); log('error ' + e.reason); });
+});
+
+function togglePlay() {
+  if (timer) { clearInterval(timer); timer = null; document.getElementById('play').textContent = 'Play'; return; }
+  document.getElementById('play').textContent = 'Pause';
+  timer = setInterval(() => { if (step >= rec.steps.length - 1) togglePlay(); else goto(step + 1); }, +(params.get('every') || 900));
+}
+document.getElementById('fwd').onclick = () => goto(step + 1);
+document.getElementById('back').onclick = () => goto(step - 1);
+document.getElementById('play').onclick = togglePlay;
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') goto(step + 1);
+  if (e.key === 'ArrowLeft') goto(step - 1);
+  if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+</script>
+</body>
+</html>

@@ -13,15 +13,18 @@
   button:hover { background: #4d3820; }
   #stats { position: fixed; right: 16px; bottom: 16px; font: 12px monospace; color: #8a9bb0; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 18px; color: #a89a80; }
+  /* embedded in the game (?embed=1): the game draws its own controls and loading bar */
+  body.embed #bar, body.embed #stats, body.embed #loading { display: none; }
 </style>
+<!-- three.js and its helpers come from the site itself (vendor/, refreshed by vendor.sh), not a CDN -->
 <script type="importmap">
 { "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-    "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js",
-    "postprocessing": "https://cdn.jsdelivr.net/npm/postprocessing@6.39.6/build/index.js",
-    "n8ao": "https://cdn.jsdelivr.net/npm/n8ao@2.1.1/dist/N8AO.js"
+    "three": "./vendor/three/build/three.module.min.js",
+    "three/addons/": "./vendor/three/examples/jsm/",
+    "three/examples/jsm/": "./vendor/three/examples/jsm/",
+    "three-mesh-bvh": "./vendor/three-mesh-bvh/build/index.module.js",
+    "postprocessing": "./vendor/postprocessing/build/index.js",
+    "n8ao": "./vendor/n8ao/dist/N8AO.js"
 } }
 </script>
 </head>
@@ -65,10 +68,23 @@ import { gradeTile, setGradeStrength } from './grade.js';
 import { makePost } from './post.js';
 import { makeHalos, haloSources } from './halos.js';
 import { prepareType, Statics, lightBudget, lightDrops, makeIsland, QUALITY, autoQuality } from './island.js';
+import { makeBridge, ckey, edgeKey, cornerXZ, sideEndsXZ, planOf, harbourSpots, hexXZ } from './bridge.js';
+import { makeOverlay } from './overlay.js';
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const params = new URLSearchParams(location.search);
+// ?embed=1: inside the game (bridge.js). No buttons, keys, demo or Build mode; the island, the
+// pieces and what may be clicked all come from the game's messages.
+const EMBED = params.get('embed') === '1';
+if (EMBED) document.body.classList.add('embed');
+// The game's side of the bridge: set up first, so a missing WebGL 2 can still be reported.
+const handlers = {};
+const bridge = EMBED ? makeBridge(handlers) : { send() {} };
+if (!document.createElement('canvas').getContext('webgl2')) {
+  bridge.send('error', { reason: 'webgl2' });
+  throw new Error('WebGL 2 is not available');
+}
 // the living sky's cloud shadows go into three's light code: before any shader is built (?sky=0: none)
 if (params.get('sky') !== '0') installSky();
 const TILE = params.get('tile') || 'forest';
@@ -239,7 +255,8 @@ function hexCentre(q, r) { return new THREE.Vector3(SQ3 * (q + r / 2), 0, 1.5 * 
 const types = {};
 // the models: by default the web copies (textures 1024 px WebP, compress.sh: about a third of the
 // size); ?raw=1 loads Blender's own exports
-const MODELS = params.get('raw') === '1' ? '../out/board3d/' : '../out/board3d/web/';
+// ?models=<folder>/ moves them (the embedded board's build layout)
+const MODELS = params.get('models') || (params.get('raw') === '1' ? '../out/board3d/' : '../out/board3d/web/');
 const loader = new GLTFLoader();
 function loadType(type) {
   if (types[type]) return types[type].ready;
@@ -285,6 +302,29 @@ let copies = [], ticks = [], statics = [], lanterns = [], harbours = [], ready =
 const HARBOUR_GAPS = [3, 3, 4], HARBOUR_KINDS = ['any', 'any', 'any', 'any', 'wheat', 'wood', 'stone', 'fish', 'clay'];
 const WALL = 0.857;                                              // a tile's centre to its wall face
 function placeHarbours(plan) {
+  const T = types.harbour, list = [];
+  // embedded: the match's own harbours (their kinds come from the game's shuffle, not this one)
+  const spots = EMBED && match ? harbourSpots(match).map((h) => ({ kind: h.kind,
+    side: { mid: new THREE.Vector3(h.mid.x, 0, h.mid.z), dir: new THREE.Vector3(h.dir.x, 0, h.dir.z) } })) : ourHarbours(plan);
+  for (const { kind, side } of spots) {
+    const obj = T.prep.template.clone(true);
+    obj.position.copy(side.mid);
+    obj.rotation.y = Math.atan2(-side.dir.z, side.dir.x);          // its +x (out to sea) along the side's outward line
+    obj.traverse((o) => { if (o.name.startsWith('cargo_')) o.visible = o.name.startsWith('cargo_' + kind); });
+    obj.updateMatrixWorld(true);
+    obj.traverse((o) => { if (o.isPointLight) lanterns.push({ light: o, drop: T.drops.get(o.name) ?? 0.06 }); });
+    list.push({ obj, type: 'harbour', kind, side });
+  }
+  const root = new THREE.Group(), st = new Statics(T.prep, list.map((c) => c.obj));
+  for (const c of list) root.add(c.obj);
+  root.userData.statics = st.group;
+  board.add(root, st.group);
+  statics.push(st);
+  ticks.push(animate('harbour', root, T.source));
+  return list;
+}
+// the page's own harbours, for the standalone island
+function ourHarbours(plan) {
   const at = new Set(plan.map((t) => t.q + ',' + t.r)), sides = [];
   for (const t of plan) {
     const c = hexCentre(t.q, t.r);
@@ -300,26 +340,12 @@ function placeHarbours(plan) {
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const kinds = HARBOUR_KINDS.slice();
   for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
-  const T = types.harbour, list = [];
   let k = 0;
-  kinds.forEach((kind, i) => {
+  return kinds.map((kind, i) => {
     const side = sides[k % sides.length];
     k += HARBOUR_GAPS[i % HARBOUR_GAPS.length];
-    const obj = T.prep.template.clone(true);
-    obj.position.copy(side.mid);
-    obj.rotation.y = Math.atan2(-side.dir.z, side.dir.x);          // its +x (out to sea) along the side's outward line
-    obj.traverse((o) => { if (o.name.startsWith('cargo_')) o.visible = o.name.startsWith('cargo_' + kind); });
-    obj.updateMatrixWorld(true);
-    obj.traverse((o) => { if (o.isPointLight) lanterns.push({ light: o, drop: T.drops.get(o.name) ?? 0.06 }); });
-    list.push({ obj, type: 'harbour', kind, side });
+    return { kind, side };
   });
-  const root = new THREE.Group(), st = new Statics(T.prep, list.map((c) => c.obj));
-  for (const c of list) root.add(c.obj);
-  root.userData.statics = st.group;
-  board.add(root, st.group);
-  statics.push(st);
-  ticks.push(animate('harbour', root, T.source));
-  return list;
 }
 // where the surf breaks round the piers' posts
 const pierRocks = () => harbours.flatMap((h) => [0.08, 0.19, 0.3, 0.41].map((d) => ({
@@ -335,13 +361,14 @@ async function layout() {
   busy(full ? 'Preparing the island…' : 'Loading the tile…');
   let plan;
   if (!full) plan = [{ q: 0, r: 0, type: TILE, rot: 0, num: +(params.get('num') || 8) }];
+  else if (EMBED) plan = planOf(match);                           // the match's island
   else {
     plan = makeIsland(islandSeed);
     if (same) plan.forEach((t) => { t.type = TILE; });
   }
   const withHarbours = full && params.get('harbours') !== '0';
   try { await Promise.all([...new Set(plan.map((t) => t.type).concat(withHarbours ? ['harbour'] : []))].map(loadType)); }
-  catch (e) { busy('Could not load a tile: ' + (e.message || e)); return; }
+  catch (e) { busy('Could not load a tile: ' + (e.message || e)); bridge.send('error', { reason: 'models: ' + (e.message || e) }); return; }
   const kit = await kitReady;
   if (kit && !pcs) pcs = makePieces(scene, kit, PLAYERS.map((p) => p.hex));
   if (id !== layoutId) return;                                   // a newer layout took over
@@ -386,13 +413,15 @@ async function layout() {
   if (mist) mist.setTiles(copies.map((c) => ({ x: c.obj.position.x, z: c.obj.position.z, type: c.type })));
   applyQuality(false);
   heights.clear(); totemSpots.clear();
-  if (!totem && (full || params.has('t'))) {
+  if (!totem && !EMBED && (full || params.has('t'))) {        // embedded: no Totem until the game places one
     const at = !full ? 0 : params.has('t') ? +params.get('t') : copies.findIndex((c) => c.type === 'desert');
     if (copies[at]) totem = { tile: at };
   }
-  if (full && params.has('demo') && !demoDone) { makeDemo(+params.get('demo') || 1); demoDone = true; }
+  if (EMBED) applyState(false);
+  if (full && !EMBED && params.has('demo') && !demoDone) { makeDemo(+params.get('demo') || 1); demoDone = true; }
   placePieces();
   placeNumbers();
+  if (EMBED) applyTargets();
   mark('laid out');
   await warmUp();
   mark('warm');
@@ -401,6 +430,7 @@ async function layout() {
   if (qMode === 'auto') applyQuality(false);
   ready = true;
   busy('');
+  if (EMBED) { bridge.send('ready'); sendView(true); }
 }
 
 // Shaders and textures readied before the first frame, so the board doesn't stutter as it appears.
@@ -504,14 +534,15 @@ addEventListener('pointerdown', wake, true);
 addEventListener('keydown', wake, true);
 let mills = [];
 
-addEventListener('keydown', (e) => { if (e.key === 'r' || e.key === 'R') rollDice(); if (e.key === 'n' || e.key === 'N') cycleNumMode(); if (e.key === 'c' || e.key === 'C') cycleScheme(); });
+if (!EMBED) addEventListener('keydown', (e) => { if (e.key === 'r' || e.key === 'R') rollDice(); if (e.key === 'n' || e.key === 'N') cycleNumMode(); if (e.key === 'c' || e.key === 'C') cycleScheme(); });
 function placeNumbers() {
   const list = [];
   let i = 0;
   for (const c of copies) {
     if (c.num == null) continue;                                  // the desert: no number
     const p = c.obj.position;
-    const state = !full ? (outMixed ? 2 : 1) : outMixed ? [1, 0, 1, 2, 1, 1][i % 6] : 1;
+    const state = EMBED ? (output.get(c.q + ',' + c.r) ?? 1)
+      : !full ? (outMixed ? 2 : 1) : outMixed ? [1, 0, 1, 2, 1, 1][i % 6] : 1;
     list.push({ x: p.x, z: p.z, num: c.num, state });
     i++;
   }
@@ -550,10 +581,10 @@ const bunkBtn = document.getElementById('bunk'), whoBtn = document.getElementByI
 bunkBtn.onclick = () => { buildMode = !buildMode; bunkBtn.textContent = 'Build: ' + (buildMode ? 'on' : 'off'); markFree(); };
 whoBtn.onclick = () => { player = (player + 1) % PLAYERS.length; whoBtn.textContent = 'Player: ' + PLAYERS[player].name; markFree(); };
 
-const ckey = (w) => (Math.round(w.x * 100) / 100 + 0).toFixed(2) + ',' + (Math.round(w.z * 100) / 100 + 0).toFixed(2);
+// ckey (a corner's key) and edgeKey come from bridge.js, so the game's coordinates make the same keys
 function edgeOf(a, b) {
   const ka = ckey(a), kb = ckey(b);
-  return { a, b, ka, kb, key: ka < kb ? ka + '|' + kb : kb + '|' + ka, mid: a.clone().add(b).multiplyScalar(0.5) };
+  return { a, b, ka, kb, key: edgeKey(ka, kb), mid: a.clone().add(b).multiplyScalar(0.5) };
 }
 const edgeRot = (e) => Math.atan2(-(e.b.z - e.a.z), e.b.x - e.a.x);   // the piece's x along the edge
 
@@ -769,12 +800,202 @@ function makeDemo(seed) {
   }
 }
 
+
+// ---- embedded in the game (?embed=1): the game's messages drive the board ----------------------
+// The game sends the whole visible state after every change and the board redraws from it; events
+// only add animation on top, so a lost or late message can never leave the board showing the
+// wrong match. Clicks go back as the target's own JSON, never as a guess from a screen position.
+let match = null;                    // init's data: tiles, harbours, seed
+let gameState = null;                // the latest state message
+let targetSet = { corners: new Map(), sides: new Map(), tiles: new Map(), player: 0, raw: null };
+const output = new Map();            // 'q,r' -> 0, 1 or 2 (the plaque's state)
+const overlay = EMBED ? makeOverlay(scene) : null;
+const DISASTER = { flood: 0x4FC3F7, volcano: 0xFF7043, reckoning: 0xE040FB };   // Look.event in look.dart
+const fxNow = () => performance.now() / 1000;                   // the marks pulse even with Motion off
+const v3 = (p, y = 0) => new THREE.Vector3(p.x, y, p.z);
+const tileIndex = (h) => (h ? copies.findIndex((c) => c.q === h[0] && c.r === h[1]) : -1);
+const onGround = (key, p, lift = 0) => ({ x: p.x, z: p.z, y: groundHeight(key, v3(p)) + lift });
+
+// the state message -> the viewer's buildings, passages, Totem and plaques, and the overlay's marks
+function applyState(draw = true) {
+  const st = gameState;
+  if (!st || !copies.length) return;
+  buildings.clear();
+  for (const b of st.buildings || []) {
+    const at = cornerXZ(b.at);
+    buildings.set(ckey(at), { kind: b.guildhall ? 'guildhall' : b.home ? 'home_inn' : 'inn', player: b.owner, at: v3(at), warded: !!b.warded });
+  }
+  passages.clear();
+  for (const p of st.passages || []) {
+    const [a, b] = sideEndsXZ(p.side);
+    const e = edgeOf(v3(a), v3(b));
+    passages.set(e.key, { ...e, player: p.owner });
+  }
+  const ti = tileIndex(st.totem);
+  totem = ti >= 0 ? { tile: ti } : null;
+  output.clear();
+  for (const o of st.output || []) output.set(o.hex[0] + ',' + o.hex[1], o.x);
+  overlay.setWards([...buildings].filter(([, b]) => b.warded).map(([k, b]) => onGround(k, b.at)));
+  overlay.setRuins((st.ruins || []).map((v) => { const p = cornerXZ(v); return { ...onGround(ckey(p), p, -0.002), rot: (p.x * 7.3 + p.z * 3.1) % 6.283 }; }));
+  const next = st.next;
+  overlay.setWarning(next ? (next.tiles || []).map((h) => { const c = hexXZ(h[0], h[1]); return { x: c.x, y: 0.05, z: c.z }; }) : [],
+    next ? DISASTER[next.kind] ?? 0xffffff : 0xffffff);
+  if (draw) { placePieces(); placeNumbers(); }
+}
+
+// the targets message -> rings, dashes and outlined tiles, and what a click may send back
+function applyTargets() {
+  const raw = targetSet.raw;
+  targetSet = { corners: new Map(), sides: new Map(), tiles: new Map(), player: raw?.player ?? 0, raw };
+  if (!raw || !copies.length) { if (overlay) overlay.setTargets({}, 0xffffff); return; }
+  for (const v of raw.corners || []) { const p = cornerXZ(v), k = ckey(p); targetSet.corners.set(k, { json: v, p }); }
+  for (const s of raw.sides || []) {
+    const [a, b] = sideEndsXZ(s), e = edgeOf(v3(a), v3(b));
+    targetSet.sides.set(e.key, { json: s, e });
+  }
+  for (const t of raw.tiles || []) {
+    const i = tileIndex(t.hex);
+    if (i >= 0) targetSet.tiles.set(t.hex[0] + ',' + t.hex[1], { json: t.hex, i, label: t.label || '' });
+  }
+  const steal = '\u{1F91A}';
+  overlay.setTargets({
+    corners: [...targetSet.corners].map(([k, c]) => onGround(k, c.p, 0.03)),
+    sides: [...targetSet.sides].map(([k, s]) => ({ ...onGround(k, s.e.mid, 0.03), rot: edgeRot(s.e) })),
+    tiles: [...targetSet.tiles.values()].map((t) => {
+      const c = copies[t.i].obj.position;
+      return { x: c.x, y: 0.06, z: c.z, label: t.label === steal ? '\u270B' : t.label };
+    }),
+  }, PLAYERS[targetSet.player % PLAYERS.length].hex);
+}
+
+// a click: the nearest target under the cursor, sent back as the JSON it arrived in
+function clickTarget(e) {
+  if (!ready || !match) return;
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+  const li = pcs ? pcs.pick(ray) : -1, it = shown[li];
+  if (it && it.what === 'building' && targetSet.corners.has(it.key)) { bridge.send('corner', targetSet.corners.get(it.key).json); return; }
+  if (it && it.what === 'passage' && targetSet.sides.has(it.key)) { bridge.send('side', targetSet.sides.get(it.key).json); return; }
+  const hit = new THREE.Vector3();
+  if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.03), hit)) return;
+  let best = null, bd = 0.22;
+  for (const c of targetSet.corners.values()) { const d = Math.hypot(c.p.x - hit.x, c.p.z - hit.z); if (d < bd) { bd = d; best = c; } }
+  if (best) { bridge.send('corner', best.json); return; }
+  bd = 0.24;
+  for (const s of targetSet.sides.values()) { const d = Math.hypot(s.e.mid.x - hit.x, s.e.mid.z - hit.z); if (d < bd) { bd = d; best = s; } }
+  if (best) { bridge.send('side', best.json); return; }
+  const t = tileAt(hit);
+  if (t && targetSet.tiles.has(t.q + ',' + t.r)) bridge.send('tile', targetSet.tiles.get(t.q + ',' + t.r).json);
+}
+// the tile whose hexagon holds a point on the ground
+function tileAt(p) {
+  for (const c of copies) {
+    const x = p.x - c.obj.position.x, z = p.z - c.obj.position.z;
+    let inside = true;
+    for (let i = 0; i < 6 && inside; i++) { const a = i * Math.PI / 3; if (x * Math.cos(a) + z * Math.sin(a) > 0.866) inside = false; }
+    if (inside) return c;
+  }
+  return null;
+}
+const toScreen = (p) => { const v = p.clone().project(camera); return { x: Math.round((v.x + 1) / 2 * innerWidth), y: Math.round((1 - v.y) / 2 * innerHeight) }; };
+
+// hover: the tile under the cursor (or null) and its centre on screen, for the game's peek card
+let hovered = null;
+function sendHover(e) {
+  if (!ready || !match) return;
+  let t = null;
+  if (e) {
+    const ray = new THREE.Raycaster(), hit = new THREE.Vector3();
+    ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+    if (ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.03), hit)) t = tileAt(hit);
+  }
+  if (t === hovered) return;
+  hovered = t;
+  bridge.send('hover', t ? { hex: [t.q, t.r], ...toScreen(t.obj.position) } : null);
+}
+
+// view: every tile's centre on screen, in CSS pixels inside the board (for the card flights). Sent
+// at most 10 times a second while the camera moves, once more when it stops, and on a resize.
+let viewSig = '', viewAt = 0, viewDirty = false;
+function sendView(force = false) {
+  if (!match || !copies.length) return;
+  const sig = camera.position.toArray().map((v) => v.toFixed(3)).join() + innerWidth + 'x' + innerHeight;
+  const now = performance.now();
+  if (!force && sig === viewSig) {
+    if (viewDirty && now - viewAt > 120) { viewDirty = false; force = true; } else return;   // it stopped: one last report
+  } else if (!force && now - viewAt < 100) { viewDirty = true; viewSig = sig; return; }
+  viewSig = sig; viewAt = now;
+  bridge.send('view', { tiles: copies.map((c) => ({ hex: [c.q, c.r], ...toScreen(c.obj.position) })) });
+}
+
+// slow: the frame rate stays low at the lowest quality, so the game can offer the 2D board
+let slowSeconds = 0, slowSent = false;
+function watchSpeed(fps) {
+  if (!EMBED || slowSent || document.hidden) return;
+  slowSeconds = qLevel() === 'low' && fps < 20 ? slowSeconds + 1 : 0;
+  if (slowSeconds >= 6) { slowSent = true; bridge.send('slow', { fps: Math.round(fps) }); }
+}
+
+function applySettings(st) {
+  if (!st) return;
+  if (st.quality && st.quality !== qMode && (st.quality === 'auto' || QUALITY[st.quality])) { qMode = st.quality; auto.reset('high'); applyQuality(ready); }
+  if (st.colours && SCHEMES[st.colours] && st.colours !== scheme) {
+    scheme = st.colours; applyScheme();
+    if (ready) { ready = false; warmUp().then(() => { ready = true; }); }
+  }
+  if (st.numbers && ['auto', 'always', 'off'].includes(st.numbers)) { numMode = st.numbers; play(); }
+  if (typeof st.sound === 'boolean' && st.sound !== soundWanted) { soundWanted = st.sound; if (soundWanted) sound.start(); else sound.stop(); }
+  if (typeof st.motion === 'boolean') motion = st.motion;
+}
+
+const tilesOf = (list) => (list || []).map((h) => { const c = hexXZ(h[0], h[1]); return { x: c.x, y: 0.05, z: c.z }; });
+function playEvents(list) {
+  for (const ev of list || []) {
+    switch (ev.kind) {
+      case 'roll': if (ev.sum === 7) { if (pcs) pcs.flashTotem(); } else numbers.roll(ev.sum); play(); break;
+      case 'totem': if (pcs) pcs.flashTotem(); break;
+      case 'strike': overlay.strike(tilesOf(ev.tiles), DISASTER[ev.cause] ?? 0xffffff, fxNow()); break;
+      case 'reckoning': overlay.strike(copies.map((c) => ({ x: c.obj.position.x, y: 0.05, z: c.obj.position.z })), DISASTER.reckoning, fxNow()); break;
+      case 'turn': if (pcs) pcs.turnGlow(ev.player); play(); break;
+      default: break;                // build, ruin, announce: the state already shows them
+    }
+  }
+}
+
+Object.assign(handlers, {
+  init(data) {
+    match = data;
+    full = true; totem = null; buildings.clear(); passages.clear();
+    gameState = data.state || null;
+    if (data.targets) targetSet.raw = data.targets;
+    applySettings(data.settings);
+    layout();
+  },
+  state(data) { gameState = data; if (match && copies.length) applyState(); },
+  targets(data) { targetSet.raw = data; if (match && copies.length) applyTargets(); },
+  events(data) { if (match && copies.length) playEvents(data); },
+  settings(data) { applySettings(data); },
+});
+if (EMBED) {
+  THREE.DefaultLoadingManager.onProgress = (url, loaded, total) => bridge.send('progress', total ? loaded / total : 0);
+  renderer.domElement.addEventListener('pointermove', (e) => { if (!pointers.size) sendHover(e); });
+  renderer.domElement.addEventListener('pointerleave', () => sendHover(null));
+  addEventListener('resize', () => sendView(true));
+  // for automated checks (replay and app tests): the targets on screen, and what the board shows
+  window.board3d.peek = () => ({
+    ready, buildings: buildings.size, passages: passages.size, totem: totem ? [copies[totem.tile].q, copies[totem.tile].r] : null,
+    corners: [...targetSet.corners.values()].map((c) => toScreen(v3(c.p))),
+    sides: [...targetSet.sides.values()].map((x) => toScreen(x.e.mid)),
+    tiles: [...targetSet.tiles.values()].map((t) => toScreen(copies[t.i].obj.position)),
+  });
+  bridge.send('hello');
+}
+
 const motionBtn = document.getElementById('motion');
 motionBtn.textContent = 'Motion: ' + (motion ? 'on' : 'off');
 motionBtn.onclick = () => { motion = !motion; motionBtn.textContent = 'Motion: ' + (motion ? 'on' : 'off'); };
 
-piecesFromUrl();
-layout();
+if (!EMBED) { piecesFromUrl(); layout(); }
 
 
 document.getElementById('mode').onclick = () => { full = !full; totem = null; layout(); };
@@ -922,6 +1143,7 @@ renderer.domElement.addEventListener('pointercancel', lift);
 renderer.domElement.addEventListener('auxclick', (e) => e.preventDefault());
 renderer.domElement.addEventListener('dblclick', home);
 renderer.domElement.addEventListener('click', (e) => {
+  if (EMBED) { clickTarget(e); return; }
   if (!buildMode || !ready) return;
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
@@ -1011,6 +1233,7 @@ renderer.setAnimationLoop(() => {
   if (batcher) batcher.update();
   if (pcs) pcs.update(animTime);
   if (halos) halos.update(animTime);
+  if (overlay) overlay.update(fxNow(), camera);
   if (winPools) winPools.update(animTime);
   if (sky) sky.update(animTime);
   if (seaFx) seaFx.update(animTime, sky ? sky.flash : 0);
@@ -1040,6 +1263,7 @@ renderer.setAnimationLoop(() => {
   budget.update(view.at, dt);
   if (frameNo++ % (+params.get('shadowEvery') || quality().shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
   { const n = performance.now(); if (perfAcc.at) { perfAcc.gaps.push(n - perfAcc.at); if (n - perfAcc.at > 45) (perfAcc.long ??= []).push(Math.round(n - T0) + ':' + Math.round(n - perfAcc.at) + (renderer.shadowMap.needsUpdate ? 's' : '') + 'p' + renderer.info.programs.length + 't' + renderer.info.memory.textures + 'g' + renderer.info.memory.geometries); } perfAcc.at = n; if (perfAcc.gaps.length > 3000) perfAcc.gaps.shift(); }
+  if (EMBED) sendView();
   const tr = performance.now();
   draw(dt);
   perfAcc.render += performance.now() - tr; perfAcc.n++;
@@ -1048,6 +1272,7 @@ renderer.setAnimationLoop(() => {
   if (now - last > 1000) {
     statsEl.textContent = `${frames} fps · ${renderer.info.render.calls} draws · ${renderer.info.render.triangles.toLocaleString()} triangles · tilt ${Math.round(view.el)}°`;
     if (full && ready && qMode === 'auto' && !document.hidden) auto.sample(frames * 1000 / (now - last));
+    if (ready) watchSpeed(frames * 1000 / (now - last));
     frames = 0; last = now;
   }
 });

@@ -11,10 +11,12 @@ import * as THREE from 'three';
 
 const loader = new THREE.TextureLoader();
 const cache = new Map();
+// where the plaque pictures are: ?plaques=<folder>/ moves them (the embedded board's build layout)
+const PLAQUES = new URLSearchParams(location.search).get('plaques') || '../out/board3d/plaques/';
 function plaqueTex(num, state) {
   const key = num + ':' + state;
   if (!cache.has(key)) {
-    const t = loader.load(`../out/board3d/plaques/p_${num}_${state}.png`);
+    const t = loader.load(`${PLAQUES}p_${num}_${state}.png`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     cache.set(key, t);
