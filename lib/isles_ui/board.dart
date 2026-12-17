@@ -865,30 +865,52 @@ class _ArtBoardPainter extends _BoardPainter {
       _tileFinish(canvas, t);
     }
     canvas.restore();
-    canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
     _paintArt(canvas, size, tiles);
-    canvas.restore();
     _targets(canvas);
   }
 
   void _paintArt(Canvas canvas, Size size, List<Tile> tiles) {
+    // the marks drawn here are lifted to daylight like the rest of the 2D art...
+    canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
     _warning(canvas);
     for (final h in g.harbours) {
       _harbourBadge(canvas, h);
     }
+    canvas.restore();
+    // ...the plaques and pieces are the 3D board's (tools/art/board2d_from_3d.py): in its colours.
+    // The plaques face the camera like the 3D board's, under the pieces so none hides the Totem.
     for (final t in tiles) {
       _plaque(canvas, t);
     }
     // Pieces, nearest the camera last.
     final pieces = <(double, VoidCallback)>[
       for (final MapEntry(key: e, value: p) in g.passages.entries) (l.side(e).dy, () => _passageArt(canvas, e, p)),
+      for (final (v, owner) in _junctions()) (l.corner(v).dy, () => _sprite(canvas, 'junction_${IslesArt.colours[owner % IslesArt.colours.length]}', l.corner(v))),
       for (final MapEntry(key: v, value: b) in g.buildings.entries) (l.corner(v).dy, () => _buildingArt(canvas, v, b)),
       for (final v in g.ruins) (l.corner(v).dy, () => _sprite(canvas, 'ruin', l.corner(v))),
-      if (g.totem case final h?) (l.onHex(h, -0.42, -0.28).dy, () => _totemArt(canvas, h)),
+      if (g.totem case final h?) (l.onHex(h, _totemAt.dx, _totemAt.dy).dy, () => _totemArt(canvas, h)),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     for (final (_, draw) in pieces) {
       draw();
     }
+  }
+
+  /// Where the Totem stands on its tile, as on the 3D board (viewer.html totemSpot).
+  static const _totemAt = Offset(0.312, -0.18);
+
+  /// A shaft head where two or more Passages meet at a corner with no building, in the first
+  /// one's colour, as on the 3D board (viewer.html pieceList).
+  List<(Vertex, int)> _junctions() {
+    final ends = <Vertex, List<int>>{};
+    for (final MapEntry(key: e, value: p) in g.passages.entries) {
+      for (final v in e.ends) {
+        (ends[v] ??= []).add(p);
+      }
+    }
+    return [
+      for (final MapEntry(key: v, value: owners) in ends.entries)
+        if (owners.length >= 2 && !g.buildings.containsKey(v)) (v, owners.first),
+    ];
   }
 
   /// Draws sprite [name] with its anchor on [at], [scale] times its natural board size.
@@ -1096,13 +1118,16 @@ class _ArtBoardPainter extends _BoardPainter {
   /// The tile's number plaque, its number carved on it, the odds notched under it, and any
   /// disaster pattern beneath.
   void _plaque(Canvas c, Tile t) {
-    final at = l.onHex(t.hex, 0, _plaqueAt);
-    if (t.number case final n?) _token(c, at, n);
+    // the 3D board's plaque over the tile's middle: cracked while the tile makes nothing,
+    // glowing while it makes double
     final effect = t.activeEffect(g.round);
+    final m = effect != null && t.terrain.resource != null ? t.multiplier(g.round) : 1;
+    final at = l.hex(t.hex) + l.lift(0.15);
+    if (t.number case final n?) {
+      if (!_sprite(c, 'p_${n}_${m.clamp(0, 2)}', at)) _token(c, l.onHex(t.hex, 0, _plaqueAt), n);
+    }
     if (effect != null && t.terrain.resource != null) {
-      final m = t.multiplier(g.round);
-      if (m != 1) _tag(c, at + Offset(u * 0.36, -u * 0.1), m);
-      _patternBar(c, at + Offset(0, u * 0.3), effect);
+      _patternBar(c, at + Offset(0, u * 0.42), effect);
     }
   }
 
@@ -1176,40 +1201,6 @@ class _ArtBoardPainter extends _BoardPainter {
       c.drawCircle(Offset((i - (dots - 1) / 2) * u * 0.05, u * 0.13), u * 0.017, Paint()..color = ink);
     }
     c.restore();
-  }
-
-  /// This round's yield beside the plaque, cut in a small iron tag: ×2 in gold, ×0 in ash.
-  void _tag(Canvas c, Offset at, int m) {
-    final gold = m == 2;
-    final box = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: at, width: u * 0.42, height: u * 0.26),
-      Radius.circular(u * 0.07),
-    );
-    c
-      ..drawRRect(box.shift(Offset(0, u * 0.025)), Paint()..color = Colors.black.withValues(alpha: 0.55))
-      ..drawRRect(
-        box,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: gold ? const [Color(0xFF3A2A12), Color(0xFF1C140A)] : const [Color(0xFF3A1210), Color(0xFF1A0807)],
-          ).createShader(box.outerRect),
-      )
-      ..drawRRect(
-        box,
-        Paint()
-          ..color = gold ? const Color(0xFFD9A441) : const Color(0xFFC0473A)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.016,
-      );
-    final tp = _carved(
-      gold ? '×2' : '×0',
-      u * 0.18,
-      gold ? const Color(0xFFFFD27A) : const Color(0xFFFF8A7A),
-      glow: true,
-    );
-    tp.paint(c, at - Offset(tp.width / 2, tp.height * 0.52));
   }
 
   /// The disaster's five rounds as studs on an iron bar, its colour at the end: an ember for
@@ -1464,17 +1455,7 @@ class _ArtBoardPainter extends _BoardPainter {
   }
 
   void _totemArt(Canvas c, Hex h) {
-    final at = l.onHex(h, -0.42, -0.28);
-    // a cold spirit-light pooled under the idol: the storm will find this tile
-    final glow = Rect.fromCenter(center: at, width: u * 0.9, height: u * 0.9 * l.squash);
-    c.drawOval(
-      glow,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [const Color(0xFF4DFFD2).withValues(alpha: 0.45), const Color(0xFF4DFFD2).withValues(alpha: 0)],
-        ).createShader(glow),
-    );
-    if (!_sprite(c, 'totem', at, scale: 1.35)) _totem(c);
+    if (!_sprite(c, 'totem', l.onHex(h, _totemAt.dx, _totemAt.dy))) _totem(c);
   }
 
   @override

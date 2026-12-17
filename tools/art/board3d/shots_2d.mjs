@@ -24,6 +24,8 @@ import { createRequire } from 'module';
 
 const { default: puppeteer } = await import(createRequire(path.join(process.cwd(), 'x.js')).resolve('puppeteer-core'));
 const out = path.resolve(process.argv[2] || 'shots_2d');
+// ONLY=tiles,sea,backdrop,pieces: just those parts
+const only = new Set((process.env.ONLY || 'tiles,sea,backdrop,pieces').split(','));
 const chrome = process.argv[3] || process.env.CHROME || '/usr/bin/google-chrome';
 const base = process.env.VIEWER || 'http://127.0.0.1:8765/board3d/viewer.html';
 const EL = 33 * Math.PI / 180;
@@ -80,7 +82,7 @@ const longLens = (page, h, ppu) => page.evaluate((h, dist, ppu) => {
 }, h, DIST, ppu);
 
 // ---- tiles ------------------------------------------------------------------------------------
-for (const tile of ['forest', 'fields', 'fishing', 'clay', 'quarry', 'desert']) {
+for (const tile of !only.has('tiles') ? [] :  ['forest', 'fields', 'fishing', 'clay', 'quarry', 'desert']) {
   const S = 2, W = 512, H = 655, PPU = 256, AY = 358.22;
   const page = await open(W * S, H * S, {
     tile, el: 33, az: 0, numbers: 'off', sea: 0, horizon: 0, mist: 0, sky: 0,
@@ -98,7 +100,7 @@ for (const tile of ['forest', 'fields', 'fishing', 'clay', 'quarry', 'desert']) 
 }
 
 // ---- the coast and the sea --------------------------------------------------------------------
-{
+if (only.has('sea')) {
   const W = 2560, H = 1664, PPU = 128, AY = 896;
   const page = await open(W, H, { embed: 1, el: 33, az: 0, quality: 'high', at: `0,${aimZ(H, AY, PPU)}`, zoom: 13 / DIST }, island());
   await longLens(page, H, PPU);
@@ -127,7 +129,7 @@ for (const tile of ['forest', 'fields', 'fishing', 'clay', 'quarry', 'desert']) 
 }
 
 // ---- the backdrop -----------------------------------------------------------------------------
-{
+if (only.has('backdrop')) {
   // the camera 8 units back and 1.2 up, looking down 8.85° (with the lens's 40° the horizon is
   // then 0.286 down the picture); the island 500 units away, out of sight
   const page = await open(1920, 1080, { embed: 1, el: 8.85, az: 0, quality: 'high', at: '0,0', zoom: 13 / 8 }, island(300));
@@ -139,5 +141,66 @@ for (const tile of ['forest', 'fields', 'fishing', 'clay', 'quarry', 'desert']) 
   await page.screenshot({ path: path.join(out, 'backdrop.png') });
   await page.close();
   console.log('backdrop shot');
+}
+// ---- the pieces -------------------------------------------------------------------------------
+// One at a time on the match's island, everything else hidden: an Inn, Home Inn and Guildhall on
+// the top corner of the middle tile, a Passage on each of its three upper sides (the 2D board's
+// 30, 90 and 150 degree Passages), the shaft head where two Passages meet, for each player's
+// colour; the Totem on the middle tile and a ruin on the top corner. Shot at 512 px per unit, the
+// camera aimed at (AIM); board2d_from_3d.py cuts each piece out round its board point.
+if (only.has('pieces')) {
+  const W = 1600, H = 1600, PPU = 512, AIM = [0.2, -0.6];
+  const top = [[0, 0], [0, -1], [1, -1]];
+  const sides = { 30: [[0, 0], [0, -1]], 90: [[0, 0], [1, 0]], 150: [[0, 0], [1, -1]] };
+  const colours = ['red', 'blue', 'gold', 'ivory'];
+  const shots = [];
+  for (let p = 0; p < 4; p++) {
+    shots.push([`inn_${colours[p]}`, { buildings: [{ at: top, owner: p }] }]);
+    shots.push([`inn_home_${colours[p]}`, { buildings: [{ at: top, owner: p, home: true }] }]);
+    shots.push([`guildhall_${colours[p]}`, { buildings: [{ at: top, owner: p, guildhall: true }] }]);
+    shots.push([`guildhall_home_${colours[p]}`, { buildings: [{ at: top, owner: p, guildhall: true, home: true }] }]);
+    for (const [deg, side] of Object.entries(sides)) shots.push([`passage${deg}_${colours[p]}`, { passages: [{ side, owner: p }] }]);
+    shots.push([`junction_${colours[p]}`, { passages: [{ side: sides[30], owner: p }, { side: sides[150], owner: p }] }, 'junction']);
+  }
+  shots.push(['totem', { totem: [0, 0] }]);
+  shots.push(['ruin', { ruins: [top] }]);
+  const page = await open(W, H, { embed: 1, el: 33, az: 0, quality: 'high', workers: 0, halos: 0, mist: 0, sea: 0, horizon: 0, sky: 0, winpools: 0, lights: 0,
+    at: AIM.join(','), zoom: 13 / DIST }, island());
+  await longLens(page, H, PPU);
+  await page.evaluate(() => {
+    // the tiles, the harbours and the sea: all hidden, their lights out
+    window.__scene.traverse((root) => {
+      if (!root.userData.statics) return;
+      for (const g of [root, root.userData.statics]) g.traverse((o) => {
+        if (o.isMesh || o.isPoints || o.isSprite || o.isLine) o.visible = false;
+        if (o.isPointLight) o.intensity = 0;
+      });
+    });
+    // and everything else but the pieces and the overlay (the ruins): the sea, the lanterns' light pools
+    for (const c of window.__scene.children) if (!c.isLight && c.name !== 'pieces' && c.name !== 'overlay') c.visible = false;
+  });
+  for (const [name, state, hide] of shots) {
+    await page.evaluate((st) => window.board3d.receive(JSON.stringify({ type: 'state', data: st })), state);
+    await sleep(3000);
+    if (hide === 'junction') {
+      // only the shaft head: the two Passages leading to it, and their glow on the ground, hidden
+      await page.evaluate(() => {
+        const pieces = window.__scene.getObjectByName('pieces');
+        const zero = new window.__camera.matrix.constructor().makeScale(0, 0, 0);
+        pieces.traverse((o) => {
+          if (!o.isInstancedMesh) return;
+          if (o.geometry?.parameters?.width === 1) { o.setMatrixAt(0, zero); o.setMatrixAt(1, zero); o.instanceMatrix.needsUpdate = true; }
+          else if (o.count === 2) o.visible = false;
+        });
+      });
+    }
+    for (const bg of ['black', 'white']) {
+      await page.evaluate((c) => { window.__scene.background.set(c); }, bg === 'black' ? 0x000000 : 0xffffff);
+      await sleep(4000);
+      await page.screenshot({ path: path.join(out, `piece_${name}_${bg}.png`) });
+    }
+    console.log(name, 'shot');
+  }
+  await page.close();
 }
 await browser.close();

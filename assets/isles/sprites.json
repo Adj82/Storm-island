@@ -120,244 +120,500 @@
   "w": 512
  },
  "guildhall_blue": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 66.8,
+  "ay": 228.96,
   "file": "assets/isles/pieces/guildhall_blue.webp",
-  "h": 604,
+  "h": 267,
   "ppu": 256,
-  "w": 553
+  "w": 144
  },
  "guildhall_gold": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 66.8,
+  "ay": 228.96,
   "file": "assets/isles/pieces/guildhall_gold.webp",
-  "h": 604,
+  "h": 267,
   "ppu": 256,
-  "w": 553
+  "w": 144
  },
  "guildhall_home_blue": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 66.8,
+  "ay": 228.96,
   "file": "assets/isles/pieces/guildhall_home_blue.webp",
-  "h": 604,
+  "h": 267,
   "ppu": 256,
-  "w": 553
+  "w": 144
  },
  "guildhall_home_gold": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 66.8,
+  "ay": 228.96,
   "file": "assets/isles/pieces/guildhall_home_gold.webp",
-  "h": 604,
+  "h": 267,
   "ppu": 256,
-  "w": 553
+  "w": 144
  },
  "guildhall_home_ivory": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 66.8,
+  "ay": 228.96,
   "file": "assets/isles/pieces/guildhall_home_ivory.webp",
-  "h": 604,
+  "h": 267,
   "ppu": 256,
-  "w": 553
+  "w": 144
  },
  "guildhall_home_red": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 66.8,
+  "ay": 228.96,
   "file": "assets/isles/pieces/guildhall_home_red.webp",
-  "h": 604,
+  "h": 267,
   "ppu": 256,
-  "w": 553
+  "w": 144
  },
  "guildhall_ivory": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 66.8,
+  "ay": 228.96,
   "file": "assets/isles/pieces/guildhall_ivory.webp",
-  "h": 604,
+  "h": 267,
   "ppu": 256,
-  "w": 553
+  "w": 144
  },
  "guildhall_red": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 66.8,
+  "ay": 228.96,
   "file": "assets/isles/pieces/guildhall_red.webp",
-  "h": 604,
+  "h": 267,
   "ppu": 256,
-  "w": 553
+  "w": 144
  },
  "inn_blue": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 52.8,
+  "ay": 167.96,
   "file": "assets/isles/pieces/inn_blue.webp",
-  "h": 604,
+  "h": 208,
   "ppu": 256,
-  "w": 553
+  "w": 121
  },
  "inn_gold": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 52.8,
+  "ay": 167.96,
   "file": "assets/isles/pieces/inn_gold.webp",
-  "h": 604,
+  "h": 208,
   "ppu": 256,
-  "w": 553
+  "w": 121
  },
  "inn_home_blue": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 54.8,
+  "ay": 167.96,
   "file": "assets/isles/pieces/inn_home_blue.webp",
-  "h": 604,
+  "h": 208,
   "ppu": 256,
-  "w": 553
+  "w": 123
  },
  "inn_home_gold": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 54.8,
+  "ay": 167.96,
   "file": "assets/isles/pieces/inn_home_gold.webp",
-  "h": 604,
+  "h": 208,
   "ppu": 256,
-  "w": 553
+  "w": 123
  },
  "inn_home_ivory": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 54.8,
+  "ay": 167.96,
   "file": "assets/isles/pieces/inn_home_ivory.webp",
-  "h": 604,
+  "h": 208,
   "ppu": 256,
-  "w": 553
+  "w": 123
  },
  "inn_home_red": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 54.8,
+  "ay": 167.96,
   "file": "assets/isles/pieces/inn_home_red.webp",
-  "h": 604,
+  "h": 208,
   "ppu": 256,
-  "w": 553
+  "w": 123
  },
  "inn_ivory": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 52.8,
+  "ay": 167.96,
   "file": "assets/isles/pieces/inn_ivory.webp",
-  "h": 604,
+  "h": 208,
   "ppu": 256,
-  "w": 553
+  "w": 121
  },
  "inn_red": {
-  "ax": 276.5,
-  "ay": 476.09,
+  "ax": 52.8,
+  "ay": 167.96,
   "file": "assets/isles/pieces/inn_red.webp",
-  "h": 604,
+  "h": 208,
   "ppu": 256,
-  "w": 553
+  "w": 121
+ },
+ "junction_blue": {
+  "ax": 21.8,
+  "ay": 37.96,
+  "file": "assets/isles/pieces/junction_blue.webp",
+  "h": 52,
+  "ppu": 256,
+  "w": 44
+ },
+ "junction_gold": {
+  "ax": 21.8,
+  "ay": 37.96,
+  "file": "assets/isles/pieces/junction_gold.webp",
+  "h": 52,
+  "ppu": 256,
+  "w": 44
+ },
+ "junction_ivory": {
+  "ax": 21.8,
+  "ay": 37.96,
+  "file": "assets/isles/pieces/junction_ivory.webp",
+  "h": 52,
+  "ppu": 256,
+  "w": 44
+ },
+ "junction_red": {
+  "ax": 21.8,
+  "ay": 37.96,
+  "file": "assets/isles/pieces/junction_red.webp",
+  "h": 52,
+  "ppu": 256,
+  "w": 44
+ },
+ "p_10_0": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_10_0.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_10_1": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_10_1.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_10_2": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_10_2.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_11_0": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_11_0.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_11_1": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_11_1.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_11_2": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_11_2.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_12_0": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_12_0.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_12_1": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_12_1.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_12_2": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_12_2.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_2_0": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_2_0.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_2_1": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_2_1.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_2_2": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_2_2.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_3_0": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_3_0.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_3_1": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_3_1.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_3_2": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_3_2.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_4_0": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_4_0.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_4_1": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_4_1.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_4_2": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_4_2.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_5_0": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_5_0.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_5_1": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_5_1.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_5_2": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_5_2.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_6_0": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_6_0.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_6_1": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_6_1.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_6_2": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_6_2.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_8_0": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_8_0.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_8_1": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_8_1.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_8_2": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_8_2.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_9_0": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_9_0.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_9_1": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_9_1.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
+ },
+ "p_9_2": {
+  "ax": 192.0,
+  "ay": 192.0,
+  "file": "assets/isles/plaques/p_9_2.webp",
+  "h": 384,
+  "ppu": 439.359,
+  "w": 384
  },
  "passage150_blue": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 82.65,
+  "ay": 42.82,
   "file": "assets/isles/pieces/passage150_blue.webp",
-  "h": 307,
+  "h": 76,
   "ppu": 256,
-  "w": 282
+  "w": 165
  },
  "passage150_gold": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 82.65,
+  "ay": 42.82,
   "file": "assets/isles/pieces/passage150_gold.webp",
-  "h": 307,
+  "h": 76,
   "ppu": 256,
-  "w": 282
+  "w": 165
  },
  "passage150_ivory": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 82.65,
+  "ay": 42.82,
   "file": "assets/isles/pieces/passage150_ivory.webp",
-  "h": 307,
+  "h": 76,
   "ppu": 256,
-  "w": 282
+  "w": 165
  },
  "passage150_red": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 82.65,
+  "ay": 42.82,
   "file": "assets/isles/pieces/passage150_red.webp",
-  "h": 307,
+  "h": 76,
   "ppu": 256,
-  "w": 282
+  "w": 165
  },
  "passage30_blue": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 80.95,
+  "ay": 42.82,
   "file": "assets/isles/pieces/passage30_blue.webp",
-  "h": 307,
+  "h": 76,
   "ppu": 256,
-  "w": 282
+  "w": 162
  },
  "passage30_gold": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 80.95,
+  "ay": 42.82,
   "file": "assets/isles/pieces/passage30_gold.webp",
-  "h": 307,
+  "h": 76,
   "ppu": 256,
-  "w": 282
+  "w": 162
  },
  "passage30_ivory": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 80.95,
+  "ay": 42.82,
   "file": "assets/isles/pieces/passage30_ivory.webp",
-  "h": 307,
+  "h": 76,
   "ppu": 256,
-  "w": 282
+  "w": 162
  },
  "passage30_red": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 80.95,
+  "ay": 42.82,
   "file": "assets/isles/pieces/passage30_red.webp",
-  "h": 307,
+  "h": 76,
   "ppu": 256,
-  "w": 282
+  "w": 162
  },
  "passage90_blue": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 18.5,
+  "ay": 64.39,
   "file": "assets/isles/pieces/passage90_blue.webp",
-  "h": 307,
+  "h": 118,
   "ppu": 256,
-  "w": 282
+  "w": 37
  },
  "passage90_gold": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 18.5,
+  "ay": 64.39,
   "file": "assets/isles/pieces/passage90_gold.webp",
-  "h": 307,
+  "h": 118,
   "ppu": 256,
-  "w": 282
+  "w": 37
  },
  "passage90_ivory": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 18.5,
+  "ay": 64.39,
   "file": "assets/isles/pieces/passage90_ivory.webp",
-  "h": 307,
+  "h": 118,
   "ppu": 256,
-  "w": 282
+  "w": 37
  },
  "passage90_red": {
-  "ax": 141.0,
-  "ay": 191.96,
+  "ax": 18.5,
+  "ay": 64.39,
   "file": "assets/isles/pieces/passage90_red.webp",
-  "h": 307,
+  "h": 118,
   "ppu": 256,
-  "w": 282
- },
- "plaque": {
-  "ax": 77.0,
-  "ay": 76.63,
-  "file": "assets/isles/pieces/plaque.webp",
-  "h": 143,
-  "ppu": 256,
-  "w": 154
- },
- "plaque_hot": {
-  "ax": 77.0,
-  "ay": 76.63,
-  "file": "assets/isles/pieces/plaque_hot.webp",
-  "h": 143,
-  "ppu": 256,
-  "w": 154
+  "w": 37
  },
  "quarry_ash": {
   "ax": 256.0,
@@ -424,12 +680,12 @@
   "w": 512
  },
  "ruin": {
-  "ax": 128.0,
-  "ay": 128.1,
+  "ax": 56.8,
+  "ay": 39.96,
   "file": "assets/isles/pieces/ruin.webp",
-  "h": 205,
+  "h": 76,
   "ppu": 256,
-  "w": 256
+  "w": 113
  },
  "sea": {
   "ax": 1280.0,
@@ -440,11 +696,11 @@
   "w": 2560
  },
  "totem": {
-  "ax": 179.0,
-  "ay": 320.07,
+  "ax": 62.67,
+  "ay": 138.29,
   "file": "assets/isles/pieces/totem.webp",
-  "h": 410,
+  "h": 143,
   "ppu": 256,
-  "w": 358
+  "w": 71
  }
 }

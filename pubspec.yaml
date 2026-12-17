@@ -35,6 +35,7 @@ flutter:
     - assets/isles/pieces/
     - assets/isles/board/
     - assets/isles/icons/
+    - assets/isles/plaques/
   fonts:
     - family: Roboto
       fonts:
