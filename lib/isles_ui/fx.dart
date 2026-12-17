@@ -389,18 +389,16 @@ class _WeatherPainter extends CustomPainter {
   bool shouldRepaint(_WeatherPainter old) => old.t != t;
 }
 
-/// Behind a match: a rendered dusk over the open sea, and far off a volcano smouldering under
-/// its plume (tools/art/scenery.py). Over the picture only the crater lives: its glow breathes
-/// and now and then it spits a few sparks. No rain: the island must read clearly.
-class MatchBackdrop extends StatefulWidget {
+/// Behind a match: the 3D board's night sea, its haze and the far islands, seen from low over
+/// the water (tools/art/board3d/shots_2d.mjs, tools/art/board2d_from_3d.py). Still: the island
+/// must read clearly.
+class MatchBackdrop extends StatelessWidget {
   const MatchBackdrop({super.key});
 
-  /// Where the crater is on the picture, 0..1 across and down (printed by scenery.py).
-  static const crater = Offset(0.1235, 0.2327);
   static const picture = Size(1920, 1080);
 
-  /// How the picture is laid over a [box]: covering it, the volcano kept in view on tall screens.
-  static Alignment alignFor(Size box) => box.width >= box.height ? Alignment.center : const Alignment(-0.82, 0);
+  /// How the picture is laid over a [box]: covering it.
+  static Alignment alignFor(Size box) => Alignment.center;
 
   /// Where the sea meets the sky on the picture, 0..1 down.
   static const horizon = 0.286;
@@ -412,100 +410,23 @@ class MatchBackdrop extends StatefulWidget {
     return dy + horizon * picture.height * k;
   }
 
-  @override
-  State<MatchBackdrop> createState() => _MatchBackdropState();
-}
-
-class _MatchBackdropState extends State<MatchBackdrop> with SingleTickerProviderStateMixin {
-  late final _t = AnimationController(vsync: this, duration: _eruptionLoop)..repeat();
+  /// The night haze, where the picture runs out.
+  static const haze = Color(0xFF070B12);
 
   @override
-  void dispose() {
-    _t.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (calm) _t.stop();
-    return LayoutBuilder(
-      builder: (context, box) {
-        final align = MatchBackdrop.alignFor(box.biggest);
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            const ColoredBox(color: Color(0xFF05080C)),
-            Image.asset(
-              'assets/isles/board/scenery.webp',
-              fit: BoxFit.cover,
-              alignment: align,
-              filterQuality: FilterQuality.medium,
-              errorBuilder: (_, _, _) => const SizedBox(),
-            ),
-            RepaintBoundary(
-              child: CustomPaint(painter: _CraterPainter(calm ? const AlwaysStoppedAnimation(0.5) : _t, align)),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-const _eruptionLoop = Duration(seconds: 9);
-
-/// The crater's breathing glow and its sparks, over the picture.
-class _CraterPainter extends CustomPainter {
-  _CraterPainter(this.t, this.align) : super(repaint: t);
-  final Animation<double> t;
-  final Alignment align;
-
-  static double _hash(int i) {
-    final x = math.sin(i * 12.9898 + 4.1) * 43758.5453;
-    return x - x.floorToDouble();
-  }
-
-  @override
-  void paint(Canvas c, Size size) {
-    const pic = MatchBackdrop.picture;
-    final k = math.max(size.width / pic.width, size.height / pic.height);
-    final dx = (size.width - pic.width * k) * (align.x + 1) / 2;
-    final dy = (size.height - pic.height * k) * (align.y + 1) / 2;
-    final at = Offset(dx + MatchBackdrop.crater.dx * pic.width * k, dy + MatchBackdrop.crater.dy * pic.height * k);
-    final v = t.value;
-    final unit = pic.width * k / 100; // a hundredth of the picture's width
-    final breath = 0.6 + 0.25 * math.sin(v * math.pi * 2 * 3) + 0.15 * math.sin(v * math.pi * 2 * 7.3);
-    final r = unit * 4.5;
-    c.drawCircle(
-      at,
-      r,
-      Paint()
-        ..blendMode = BlendMode.plus
-        ..shader = RadialGradient(
-          colors: [
-            const Color(0xFFFF7A2A).withValues(alpha: 0.28 * breath),
-            const Color(0x00FF4A10),
-          ],
-        ).createShader(Rect.fromCircle(center: at, radius: r)),
-    );
-    // a burst of sparks early in each loop: thrown up, falling back
-    for (var i = 0; i < 14; i++) {
-      final launch = _hash(i + 40) * 0.12;
-      final s = (v - launch) / 0.16;
-      if (s <= 0 || s >= 1) continue;
-      final dir = (_hash(i + 60) - 0.5) * 1.4;
-      final up = unit * (3 + 4 * _hash(i + 80));
-      final p = at + Offset(dir * unit * 3 * s, -up * 4 * s * (1 - s));
-      c.drawCircle(
-        p,
-        math.max(1.0, unit * 0.12),
-        Paint()
-          ..color = Color.lerp(const Color(0xFFFFE6A0), const Color(0xFFE0401A), s)!.withValues(alpha: 1 - s * 0.6),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_CraterPainter old) => old.t != t || old.align != align;
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Stack(
+      fit: StackFit.expand,
+      children: [
+        const ColoredBox(color: haze),
+        Image.asset(
+          'assets/isles/board/scenery.webp',
+          fit: BoxFit.cover,
+          alignment: alignFor(box.biggest),
+          filterQuality: FilterQuality.medium,
+          errorBuilder: (_, _, _) => const SizedBox(),
+        ),
+      ],
+    ),
+  );
 }
