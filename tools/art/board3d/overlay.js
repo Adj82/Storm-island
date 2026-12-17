@@ -63,8 +63,8 @@ function wardTexture() {
 // modelled, so it needs no new export; about the size of an Inn as the pieces draw it.
 function ruinTemplate() {
   const g = new THREE.Group();
-  const stone = new THREE.MeshStandardMaterial({ color: 0x6b655c, roughness: 0.95 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x3a3632, roughness: 1 });
+  const stone = new THREE.MeshStandardMaterial({ color: 0x9a9286, roughness: 0.95 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x575049, roughness: 1 });
   const char = new THREE.MeshStandardMaterial({ color: 0x1d1814, roughness: 1 });
   const wall = (w, h, x, z, ry) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.018), stone);
@@ -87,6 +87,12 @@ function ruinTemplate() {
     g.add(m);
   }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  // the scorched ground where it burned, so the ruin reads from the top view
+  const scorch = new THREE.Mesh(new THREE.CircleGeometry(0.085, 28).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x0b0806, transparent: true, opacity: 0.55, depthWrite: false }));
+  scorch.position.y = 0.004;
+  scorch.renderOrder = 1;
+  g.add(scorch);
   return g;
 }
 
@@ -163,7 +169,7 @@ export function makeOverlay(scene) {
         const s = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: wardTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
         s.renderOrder = 13;
         s.userData.at = new THREE.Vector3(w.x + 0.1, w.y + 0.3, w.z);
-        s.userData.size = 0.15;
+        s.userData.size = 0.2;
         wards.add(r, s);
         billboards.push({ group: wards, obj: s });
       }
@@ -197,7 +203,7 @@ export function makeOverlay(scene) {
         const o = ruinT.clone(true);
         o.position.set(r.x, r.y, r.z);
         o.rotation.y = r.rot || 0;
-        o.scale.setScalar(1.6);
+        o.scale.setScalar(2.4);
         ruins.add(o);
       }
     },

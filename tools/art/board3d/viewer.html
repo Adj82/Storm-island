@@ -870,7 +870,7 @@ function applyTargets() {
 
 // a click: the nearest target under the cursor, sent back as the JSON it arrived in
 function clickTarget(e) {
-  if (!ready || !match) return;
+  if (!match || !copies.length) return;         // not `ready`: that drops while shaders re-warm
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
   const li = pcs ? pcs.pick(ray) : -1, it = shown[li];
@@ -902,7 +902,7 @@ const toScreen = (p) => { const v = p.clone().project(camera); return { x: Math.
 // hover: the tile under the cursor (or null) and its centre on screen, for the game's peek card
 let hovered = null;
 function sendHover(e) {
-  if (!ready || !match) return;
+  if (!match || !copies.length) return;         // not `ready`: that drops while shaders re-warm
   let t = null;
   if (e) {
     const ray = new THREE.Raycaster(), hit = new THREE.Vector3();
