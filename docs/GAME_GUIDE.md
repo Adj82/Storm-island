@@ -91,7 +91,7 @@ Stone ore.
 | Passage | 1 Wood + 1 Clay | 0 | 15 per player | Road |
 | Inn | 1 Wood + 1 Clay + 1 Wheat + 1 Fish | 1 | 5 per player | Settlement |
 | Guildhall (upgrades an Inn) | 3 Stone + 2 Wheat | 2 | 4 per player | City |
-| Lore card | 1 Stone + 1 Fish + 1 Wheat | – | 24 in the deck | Development card |
+| Lore card | 1 Stone + 1 Fish + 1 Wheat | – | 34 in the deck | Development card |
 
 ### 3.3 Setup
 1. Order is a **reversed snake** (Dec 14, 2026, for fairness): with 4 players, 4-3-2-1 then 1-2-3-4. The last seat
@@ -262,26 +262,38 @@ follows it.
 ### 3.13 Lore cards (development cards)
 
 Added Dec 12, 2026 (Adhiraj): Catan's development cards, with far fewer Totem Calls than Catan has Knights and
-the Storm Ward in their place. One shuffled deck of 24; buy the top card for 1 Stone + 1 Fish + 1 Wheat.
+the Storm Ward in their place. Since Dec 18, 2026 (Adhiraj: "implement what you think is best" on the
+[lore card concepts](https://claude.ai/artifact/ArjqRh743MdCNKCi8eeFMR)) the deck has 34 cards in five
+families, and six new cards play with the storm clock. Buy the top card for 1 Stone + 1 Fish + 1 Wheat.
 
-| Card | In the deck | What it does | Catan's |
-|---|---|---|---|
-| Storm Ward | 7 | Guard one of your buildings, Guildhalls included (a Home Inn needs none: it never falls; a Home Inn raised to a Guildhall can be guarded, since it would crumble). The next Reckoning leaves it as it is: a Guildhall stays a Guildhall, an Inn stands. Play it **before** the Reckoning strikes; it is spent when it strikes. One card guards one building, once. | – |
-| Totem Call | 6 | Move the totem as on a 7 and take 1 resource from a rival there. May be played before rolling. | Knight (14) |
-| Ancient Relic | 4 | 1 point, hidden from rivals until the end. Never played. | Victory Point (5) |
-| Masons | 2 | Build 2 Passages for free this turn. | Road Building |
-| Bounty | 3 | Take any 2 resources from the bank. | Year of Plenty |
-| Tribute | 2 | Name a resource: every rival hands you all of it. | Monopoly |
+| Card | Family | In the deck | What it does | Catan's |
+|---|---|---|---|---|
+| Storm Ward | Storm | 7 | Guard one of your buildings, Guildhalls included (a Home Inn needs none: it never falls; a Home Inn raised to a Guildhall can be guarded, since it would crumble). The next Reckoning leaves it as it is: a Guildhall stays a Guildhall, an Inn stands. Play it **before** the Reckoning strikes; it is spent when it strikes. One card guards one building, once. | – |
+| Earthshaker | Storm | 2 | **Warning round of a Volcano only:** move the crater to a land tile next to it. Everything it will hit moves with it (the totem's tile is still added). | – |
+| Tide Turner | Storm | 2 | **Warning round of a Flood or Volcano only:** pick a resource tile it will hit. When it strikes, that tile gets the Rich pattern (×2, ×2, ×1, ×1, ×1) instead of its own. If the totem moves so the tile is no longer hit, nothing happens. | – |
+| Storm Harvest | Storm | 2 | **Warning round of a Flood or Volcano only.** When it strikes, take 1 of each hit tile's resource for every Inn of yours on its corners, 2 for every Guildhall, at most 5 in all. | – |
+| Rise from Ash | Storm | 2 | Build an Inn for free where an Inn could go, or on any free ruin (a corner where the Reckoning brought a building down), even with no Passage to it. | – |
+| Totem Call | Spirit | 5 | Move the totem as on a 7 and take 1 resource from a rival there. May be played before rolling. | Knight (14) |
+| Masons | Earth | 2 | Build 2 Passages for free this turn. | Road Building |
+| Secret Passage | Earth | 2 | Build a Passage for free. It may continue your network through a corner with a rival's building, and your Passages may pass that corner from then on. The rival's building still cuts your Great Passage line. | – |
+| Bounty | Sea | 2 | Take any 2 resources from the bank. | Year of Plenty |
+| Tribute | Sea | 2 | Name a resource: every rival hands you all of it. | Monopoly |
+| Hidden Cove | Sea | 2 | Found a 2:1 harbour for a resource you choose on a coast side with no harbour and one of your buildings on a corner. Anyone with a building on its corners can use it, like any harbour. | – |
+| Ancient Relic | Relic | 4 | 1 point, hidden from rivals until the end. Never played. The four are named the Ember Crown, the Drowned Bell, the Tide Idol and the Storm Horn, in the order they are drawn. | Victory Point (5) |
 
 - At most **one lore card a turn**, and never one bought that same turn.
-- Your lore cards show in your hand; tap one to read it and play it. A guarded building wears a pale shield.
+- Your lore cards show in your hand; tap one to read it and play it. Cards that need a spot (Storm Ward,
+  Earthshaker, Tide Turner, Rise from Ash, Secret Passage, Hidden Cove) light up the places you may tap.
+- A card's family shows in the gems at its corners: Storm ember, Spirit teal, Earth clay, Sea blue, Relic gold.
+- A guarded building wears a pale shield. A tile a Tide Turner will turn shows a golden sun (2D) or a gold ×2
+  (3D) inside the warning outline. A Hidden Cove's pier appears on the 3D board as soon as it is founded.
 
 ### 3.14 Awards (like Longest Road and Largest Army)
 
 | Award | Points | Who holds it |
 |---|---|---|
 | **Great Passage** | 2 | The longest unbroken line of your Passages, at least 5. A rival's building on a corner cuts the line. |
-| **Island Warden** | 2 | The most Totem Calls and Storm Wards played, at least 3 (13 such cards in the deck, about Catan's 14 Knights). |
+| **Island Warden** | 2 | The most Storm and Spirit lore cards played (Storm Ward, Earthshaker, Tide Turner, Storm Harvest, Rise from Ash, Totem Call), at least 3 (22 such cards in the deck). |
 
 The holder keeps an award on a tie; someone must do strictly better to take it. If the holder drops below the
 minimum, or ties with someone after losing the lead, nobody holds it. Awards show on the player's corner card.

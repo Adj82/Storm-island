@@ -182,6 +182,8 @@ class Bot {
     if (g.cardPlayed) return null;
     final me = g.players[seat];
     bool can(DevCard c) => me.playable(c) > 0;
+    final storm = _stormCard(g, can);
+    if (storm != null) return storm;
     // Guard the best building when the Reckoning is coming.
     if (can(DevCard.ward) && g.next?.kind == EventKind.reckoning) {
       final mine = [
@@ -196,6 +198,33 @@ class Bot {
     }
     if (can(DevCard.masons) && g.innSpots(seat).isEmpty && g.validate(PlayCard(seat, DevCard.masons)) == null) {
       return PlayCard(seat, DevCard.masons);
+    }
+    // A free Inn, unless the Reckoning is about to take it again.
+    if (can(DevCard.riseFromAsh) && g.next?.kind != EventKind.reckoning && g.inns(seat) < Rules.maxInns) {
+      final spots = g.riseSpots(seat)..sort((x, y) => _value(g, y).compareTo(_value(g, x)));
+      if (spots.isNotEmpty) return PlayCard(seat, DevCard.riseFromAsh, at: spots.first);
+    }
+    if (can(DevCard.secretPassage) && g.innSpots(seat).isEmpty && g.passageCount(seat) < Rules.maxPassages) {
+      final e = _bestPassage(g, g.secretSpots(seat));
+      if (e != null) return PlayCard(seat, DevCard.secretPassage, side: e);
+    }
+    // A harbour for what the bot makes most, if it has no 2:1 for it yet.
+    if (can(DevCard.hiddenCove)) {
+      final sides = g.coveSides(seat);
+      final made = {for (final r in Resource.values) r: 0.0};
+      for (final MapEntry(key: v, value: b) in g.buildings.entries) {
+        if (b.owner != seat) continue;
+        for (final h in v.hexes) {
+          final t = g.tiles[h];
+          if (t?.terrain.resource == null || t!.number == null) continue;
+          made[t.terrain.resource!] = made[t.terrain.resource!]! + Rules.pips(t.number!) * (b.guildhall ? 2 : 1);
+        }
+      }
+      final kinds = Resource.values.where((r) => g.tradeRate(seat, r) > Rules.specialHarbourRate).toList()
+        ..sort((x, y) => made[y]!.compareTo(made[x]!));
+      if (sides.isNotEmpty && kinds.isNotEmpty && made[kinds.first]! >= 5) {
+        return PlayCard(seat, DevCard.hiddenCove, side: sides.first, picks: [kinds.first]);
+      }
     }
     final need = _need(g);
     if (can(DevCard.bounty) && need.total > 0) {
@@ -234,6 +263,73 @@ class Bot {
       if (best != null && rivalsHold >= 4) return PlayCard(seat, DevCard.tribute, picks: [best]);
     }
     return null;
+  }
+
+  /// The Storm cards, played in the warning round before a Flood or Volcano.
+  PlayCard? _stormCard(Game g, bool Function(DevCard) can) {
+    final next = g.next;
+    if (next == null || next.kind == EventKind.reckoning) return null;
+    // Move the crater where it hurts rivals most and the bot least.
+    if (can(DevCard.earthshaker) && next.kind == EventKind.volcano) {
+      double hurt(Hex crater) => _strikeScore(g, {...Rules.volcanoTiles(crater), ?g.totem}, next.kind);
+      final now = hurt(next.crater!);
+      final moves = g.craterMoves()..sort((x, y) => hurt(y).compareTo(hurt(x)));
+      if (moves.isNotEmpty && hurt(moves.first) > now + 2)
+        return PlayCard(seat, DevCard.earthshaker, tile: moves.first);
+    }
+    // Turn the hit tile where the bot loses most into a Rich one.
+    if (can(DevCard.tideTurner)) {
+      double gain(Hex h) {
+        final t = g.tiles[h]!;
+        final boxes = Rules.effects[next.kind]![t.terrain.resource!]!.boxes;
+        final lost = Pattern.rich.boxes.fold(0, (a, b) => a + b) - boxes.fold(0, (a, b) => a + b);
+        return lost * _stake(g, h, mineOnly: true);
+      }
+
+      final tiles = g.turnableTiles()..sort((x, y) => gain(y).compareTo(gain(x)));
+      if (tiles.isNotEmpty && gain(tiles.first) >= 6) return PlayCard(seat, DevCard.tideTurner, tile: tiles.first);
+    }
+    // A Storm Harvest when at least 2 of the bot's buildings (or a Guildhall) stand in the storm.
+    if (can(DevCard.stormHarvest) && !g.harvesting.contains(seat)) {
+      var n = 0;
+      for (final h in g.nextTiles) {
+        if (g.tiles[h]?.terrain.resource == null) continue;
+        for (final v in h.corners) {
+          final b = g.buildings[v];
+          if (b != null && b.owner == seat) n += b.guildhall ? 2 : 1;
+        }
+      }
+      if (n >= 2) return PlayCard(seat, DevCard.stormHarvest);
+    }
+    return null;
+  }
+
+  /// The bot's buildings on [h] minus everyone else's, weighted by the tile's dice odds
+  /// (Guildhalls count double). With [mineOnly], only the bot's.
+  double _stake(Game g, Hex h, {bool mineOnly = false}) {
+    final t = g.tiles[h];
+    if (t?.number == null) return 0;
+    var s = 0.0;
+    for (final v in h.corners) {
+      final b = g.buildings[v];
+      if (b == null || (mineOnly && b.owner != seat)) continue;
+      final w = Rules.pips(t!.number!) * (b.guildhall ? 2.0 : 1.0);
+      s += b.owner == seat ? w : -w;
+    }
+    return s;
+  }
+
+  /// How good a disaster of [kind] on [tiles] is for the bot: what it gains minus what it loses,
+  /// against its rivals.
+  double _strikeScore(Game g, Set<Hex> tiles, EventKind kind) {
+    var s = 0.0;
+    for (final h in tiles) {
+      final r = g.tiles[h]?.terrain.resource;
+      if (r == null) continue;
+      final boxes = (g.turned.contains(h) ? Pattern.rich : Rules.effects[kind]![r]!).boxes;
+      s += (boxes.fold(0, (a, b) => a + b) - boxes.length) * _stake(g, h);
+    }
+    return s;
   }
 
   // ---- Setup --------------------------------------------------------------------------------

@@ -291,6 +291,23 @@ class _TableState extends State<_Table> {
       );
     }
     _event = g.lastEvent;
+    // the Storm cards and the cards that change the island are told to everyone
+    for (final a in actions) {
+      if (a is! PlayCard) continue;
+      final who = g.players[a.player].name;
+      final (String, String)? said = switch (a.card) {
+        DevCard.earthshaker => ('THE EARTH SHAKES', '$who moves the crater: the marked tiles are hit'),
+        DevCard.tideTurner => ('THE TIDE TURNS', '$who blesses a tile: it turns Rich when the storm strikes'),
+        DevCard.stormHarvest => ('STORM HARVEST', '$who will gather from the storm'),
+        DevCard.riseFromAsh => ('RISE FROM ASH', '$who raises a free Inn'),
+        DevCard.secretPassage => ('SECRET PASSAGE', '$who digs past a rival'),
+        DevCard.hiddenCove => ('A HIDDEN COVE', '$who founds a ${a.picks.first.label} harbour'),
+        _ => null,
+      };
+      if (said != null) call(said.$1, said.$2, loreHue(a.card), duration: 2.4, edges: true);
+    }
+    // the crater moved: the shaking above says so, not a second warning
+    if (actions.any((a) => a is PlayCard && a.card == DevCard.earthshaker)) _warned = g.next;
     // a new warning: told plainly, after anything that just struck
     if (!identical(g.next, _warned) && g.next != null) {
       final next = g.next!;
@@ -1360,6 +1377,11 @@ String? _hint(TableCubit t, TableState s) {
     Tool.guildhall => 'Tap one of your Inns to raise it into a Guildhall.',
     Tool.expedition => 'Tap a tile: the number shows what it gives this round.',
     Tool.ward => 'Tap one of your buildings to guard it with the Storm Ward.',
+    Tool.crater => 'Earthshaker: tap a tile next to the crater to move the Volcano there.',
+    Tool.tide => 'Tide Turner: tap a tile the disaster will hit to turn it Rich.',
+    Tool.rise => 'Rise from Ash: tap a glowing corner for your free Inn.',
+    Tool.secret => 'Secret Passage: tap a glowing side. It may run past a rival\'s building.',
+    Tool.cove => 'Hidden Cove: tap a glowing coast side for your ${t.coveKind.label} harbour.',
     Tool.none when g.finalRound =>
       'FINAL ROUND: ${g.players[g.reached.first].name} reached ${Rules.targetPoints} points. '
           'Highest score when the round ends wins.',
@@ -1488,29 +1510,23 @@ class _HandCard extends StatelessWidget {
   );
 }
 
-/// Why [me] cannot play [c] now, or null if they can.
+/// Why [me] cannot play [c] now, or null if they can (its target is picked afterwards).
 String? _loreBlock(Game g, int me, DevCard c) {
   if (c == DevCard.relic) return 'An Ancient Relic counts 1 point by itself.';
   if (g.actor != me || g.phase != Phase.play) return 'Lore cards are played on your own turn.';
-  final probe = switch (c) {
-    DevCard.ward => PlayCard(
-      me,
-      c,
-      at: [
-        for (final e in g.buildings.entries)
-          if (e.value.owner == me && (!e.value.home || e.value.guildhall) && !e.value.warded) e.key,
-      ].firstOrNull,
-    ),
-    DevCard.bounty => PlayCard(me, c, picks: const [Resource.wood, Resource.wood]),
-    DevCard.tribute => PlayCard(me, c, picks: const [Resource.wood]),
-    _ => PlayCard(me, c),
-  };
-  final why = g.validate(probe);
-  if (why == 'Pick one of your buildings to guard.') {
-    return 'You have no building to guard yet (your Home Inn is safe already).';
-  }
-  return why;
+  return g.validate(PlayCard(me, c), anyTarget: true);
 }
+
+/// The board tool that picks where a lore card goes, for the cards that need one.
+Tool? _loreTool(DevCard c) => switch (c) {
+  DevCard.ward => Tool.ward,
+  DevCard.earthshaker => Tool.crater,
+  DevCard.tideTurner => Tool.tide,
+  DevCard.riseFromAsh => Tool.rise,
+  DevCard.secretPassage => Tool.secret,
+  DevCard.hiddenCove => Tool.cove,
+  _ => null,
+};
 
 /// A lore card in close-up: what it does, and playing it.
 class _LoreDialog extends StatefulWidget {
@@ -1542,16 +1558,19 @@ class _LoreDialogState extends State<_LoreDialog> {
         block == null &&
         switch (c) {
           DevCard.bounty => chosen.length == Rules.bountyTake,
-          DevCard.tribute => named != null,
+          DevCard.tribute || DevCard.hiddenCove => named != null,
           _ => true,
         };
     void play() {
       final String? error;
+      if (_loreTool(c) case final tool?) {
+        // the card is played once its spot on the board is tapped
+        if (c == DevCard.hiddenCove) t.coveKind = named!;
+        Navigator.pop(context);
+        if (t.state.tool != tool) t.setTool(tool);
+        return;
+      }
       switch (c) {
-        case DevCard.ward:
-          Navigator.pop(context);
-          if (t.state.tool != Tool.ward) t.setTool(Tool.ward);
-          return;
         case DevCard.bounty:
           error = t.act(PlayCard(me, c, picks: chosen));
         case DevCard.tribute:
@@ -1559,7 +1578,7 @@ class _LoreDialogState extends State<_LoreDialog> {
         case DevCard.masons:
           error = t.act(PlayCard(me, c));
           if (error == null && t.state.tool != Tool.passage) t.setTool(Tool.passage);
-        case DevCard.totem || DevCard.relic:
+        default:
           error = t.act(PlayCard(me, c));
       }
       if (error == null) Navigator.pop(context);
@@ -1599,6 +1618,13 @@ class _LoreDialogState extends State<_LoreDialog> {
                       Text('You hold ${g.players[me].has(c)}', style: const TextStyle(color: Colors.white54)),
                       const SizedBox(height: 10),
                       Text(c.text, style: const TextStyle(color: Colors.white70, height: 1.35)),
+                      const SizedBox(height: 8),
+                      Text(
+                        c == DevCard.relic && g.players[me].relics.isNotEmpty
+                            ? 'Yours: ${g.players[me].relics.join(', ')}.'
+                            : '${c.family.label} card · ${c.family.text}.',
+                        style: TextStyle(color: familyHue(c.family), fontSize: 12),
+                      ),
                     ],
                   ),
                 ),
@@ -1612,7 +1638,14 @@ class _LoreDialogState extends State<_LoreDialog> {
                 onChanged: (b) => setState(() => picks = b.total <= Rules.bountyTake ? b : picks),
               ),
             ],
-            if (c == DevCard.tribute && block == null) ...[
+            if ((c == DevCard.tribute || c == DevCard.hiddenCove) && block == null) ...[
+              if (c == DevCard.hiddenCove) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'The harbour trades 2 of this for 1 of anything',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+              ],
               const SizedBox(height: 12),
               Wrap(
                 spacing: 6,
@@ -1634,7 +1667,13 @@ class _LoreDialogState extends State<_LoreDialog> {
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: ready ? play : null,
-                    child: Text(c == DevCard.ward ? 'Choose a building' : 'Play'),
+                    child: Text(switch (c) {
+                      DevCard.ward => 'Choose a building',
+                      DevCard.earthshaker || DevCard.tideTurner => 'Choose a tile',
+                      DevCard.riseFromAsh => 'Choose a corner',
+                      DevCard.secretPassage || DevCard.hiddenCove => 'Choose a side',
+                      _ => 'Play',
+                    }),
                   ),
                 ],
               ],
@@ -2104,6 +2143,11 @@ class _Board extends StatelessWidget {
             if (e.value.owner == p && (!e.value.home || e.value.guildhall) && !e.value.warded) e.key,
         },
       ),
+      Tool.crater => BoardTargets(tiles: {for (final h in g.craterMoves()) h: ''}),
+      Tool.tide => BoardTargets(tiles: {for (final h in g.turnableTiles()) h: '×2'}),
+      Tool.rise => BoardTargets(corners: g.riseSpots(p).toSet()),
+      Tool.secret => BoardTargets(sides: g.secretSpots(p).toSet()),
+      Tool.cove => BoardTargets(sides: g.coveSides(p).toSet()),
       Tool.none => BoardTargets.none,
     };
   }
@@ -2146,6 +2190,8 @@ class _Board extends StatelessWidget {
       t.act(BuildGuildhall(p, v));
     } else if (s.tool == Tool.ward) {
       t.act(PlayCard(p, DevCard.ward, at: v));
+    } else if (s.tool == Tool.rise) {
+      t.act(PlayCard(p, DevCard.riseFromAsh, at: v));
     }
   }
 
@@ -2154,12 +2200,24 @@ class _Board extends StatelessWidget {
       t.act(PlacePassage(p, e));
     } else if (s.tool == Tool.passage) {
       t.act(BuildPassage(p, e));
+    } else if (s.tool == Tool.secret) {
+      t.act(PlayCard(p, DevCard.secretPassage, side: e));
+    } else if (s.tool == Tool.cove) {
+      t.act(PlayCard(p, DevCard.hiddenCove, side: e, picks: [t.coveKind]));
     }
   }
 
   void _tile(BuildContext context, int p, Hex h) {
     if (g.placingTotem) {
       _placeTotem(context, p, h);
+      return;
+    }
+    if (s.tool == Tool.crater) {
+      t.act(PlayCard(p, DevCard.earthshaker, tile: h));
+      return;
+    }
+    if (s.tool == Tool.tide) {
+      t.act(PlayCard(p, DevCard.tideTurner, tile: h));
       return;
     }
     final from = _freeGuildhalls(p).where((v) => v.hexes.contains(h));

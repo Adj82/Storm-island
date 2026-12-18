@@ -136,6 +136,13 @@ class PlayerState {
   /// How many of each card this player has played.
   final Map<DevCard, int> played = {};
 
+  /// The names of the Ancient Relics in hand (see [Rules.relicNames]), hidden like the cards.
+  final List<String> relics = [];
+
+  /// Corners with a rival's building that this player's Passages may pass, opened by a
+  /// Secret Passage.
+  final Set<Vertex> secretCorners = {};
+
   int has(DevCard c) => cards.where((x) => x == c).length;
 
   /// How many [c] can be played now: those not bought this turn.
@@ -191,6 +198,15 @@ class Game {
 
   /// Trade offers the current player has made this turn (see [Rules.offersPerTurn]).
   int offersMade = 0;
+
+  /// How many Ancient Relics have been drawn, for their names.
+  int relicsDrawn = 0;
+
+  /// Tiles a Tide Turner will make Rich when the announced Flood or Volcano strikes them.
+  final Set<Hex> turned = {};
+
+  /// Players whose Storm Harvest pays out when the announced Flood or Volcano strikes.
+  final Set<int> harvesting = {};
 
   final Map<Hex, Tile> tiles = {};
   final Map<Vertex, Building> buildings = {};
@@ -311,8 +327,11 @@ class Game {
     return best;
   }
 
-  /// Totem Calls and Storm Wards [p] has played: what the Island Warden counts.
-  int wardenScore(int p) => (players[p].played[DevCard.totem] ?? 0) + (players[p].played[DevCard.ward] ?? 0);
+  /// The Storm and Spirit cards [p] has played: what the Island Warden counts.
+  int wardenScore(int p) => [
+    for (final MapEntry(key: c, value: n) in players[p].played.entries)
+      if (c.forWarden) n,
+  ].fold(0, (a, b) => a + b);
 
   int awardScore(Award a, int p) => switch (a) {
     Award.passage => longestPassage(p),
@@ -342,11 +361,60 @@ class Game {
     for (final end in e.ends) {
       final b = buildings[end];
       if (b != null && b.owner == p) return true;
-      if (b != null) continue;
+      if (b != null && !players[p].secretCorners.contains(end)) continue;
       if (end.edges.any((o) => o != e && passages[o] == p)) return true;
     }
     return false;
   }
+
+  /// Like [passageConnects], but a rival's building does not block: where a Secret Passage may go.
+  bool secretConnects(Edge e, int p) {
+    for (final end in e.ends) {
+      if (buildings[end]?.owner == p) return true;
+      if (end.edges.any((o) => o != e && passages[o] == p)) return true;
+    }
+    return false;
+  }
+
+  /// Where [p] may dig a Secret Passage.
+  List<Edge> secretSpots(int p) => [
+    for (final e in allEdges)
+      if (!passages.containsKey(e) && secretConnects(e, p)) e,
+  ];
+
+  /// Where Rise from Ash may build [p] an Inn: anywhere an Inn could go, and on any free corner
+  /// where the Reckoning brought a building down.
+  List<Vertex> riseSpots(int p) => [
+    for (final v in allVertices)
+      if (spotFree(v) && (touchesOwnPassage(v, p) || ruins.contains(v))) v,
+  ];
+
+  /// Where a Hidden Cove of [p]'s may be founded: a coast side with no harbour, by one of
+  /// [p]'s buildings.
+  List<Edge> coveSides(int p) {
+    final taken = {for (final h in harbours) h.side};
+    return [
+      for (final e in coastSides)
+        if (!taken.contains(e) && e.ends.any((v) => buildings[v]?.owner == p)) e,
+    ];
+  }
+
+  /// Where an Earthshaker may move the announced Volcano's crater: a land tile next to it.
+  List<Hex> craterMoves() {
+    final n = next;
+    if (n == null || n.kind != EventKind.volcano) return const [];
+    return [
+      for (final h in n.crater!.neighbors)
+        if (tiles.containsKey(h)) h,
+    ];
+  }
+
+  /// The tiles a Tide Turner may turn: resource tiles the announced disaster will hit, not
+  /// turned already.
+  List<Hex> turnableTiles() => [
+    for (final h in nextTiles)
+      if (tiles[h]?.terrain.resource != null && !turned.contains(h)) h,
+  ];
 
   List<Edge> passageSpots(int p) => [
     for (final e in allEdges)
@@ -393,8 +461,9 @@ class Game {
 
   // ---- Validation ---------------------------------------------------------------------------
 
-  /// Why [a] is not allowed now, or null if it is.
-  String? validate(Action a) {
+  /// Why [a] is not allowed now, or null if it is. With [anyTarget], a lore card is checked
+  /// without its target (corner, tile, side or resources): only that it has one to pick from.
+  String? validate(Action a, {bool anyTarget = false}) {
     if (isOver) return 'The game is over.';
     if (a.player < 0 || a.player >= playerCount) return 'No such player.';
     final p = a.player;
@@ -501,7 +570,7 @@ class Game {
         if (deck.isEmpty) return 'The lore deck is empty.';
         return hand.covers(Rules.cardCost) ? null : 'You need ${hand.shortfall(Rules.cardCost)} more.';
       case PlayCard():
-        return _validateCard(a);
+        return _validateCard(a, anyTarget);
       case CancelOffer():
         return 'There is no offer to cancel.';
       case EndTurn():
@@ -520,7 +589,7 @@ class Game {
   String? _afford(Bag hand, BuildKind k) =>
       hand.covers(Rules.cost(k)) ? null : 'You need ${hand.shortfall(Rules.cost(k))} more.';
 
-  String? _validateCard(PlayCard a) {
+  String? _validateCard(PlayCard a, bool anyTarget) {
     final p = a.player;
     final me = players[p];
     final c = a.card;
@@ -529,6 +598,11 @@ class Game {
     if (me.playable(c) == 0) return 'A card bought this turn can be played from your next turn.';
     if (cardPlayed) return 'Only one lore card a turn.';
     switch (c) {
+      case DevCard.ward when anyTarget:
+        final ok = buildings.values.any((b) => b.owner == p && (!b.home || b.guildhall) && !b.warded);
+        return ok ? null : 'You have no building to guard yet (your Home Inn is safe already).';
+      case (DevCard.bounty || DevCard.tribute) when anyTarget:
+        return null;
       case DevCard.ward:
         final b = a.at == null ? null : buildings[a.at];
         if (b == null || b.owner != p) return 'Pick one of your buildings to guard.';
@@ -546,6 +620,34 @@ class Game {
         return a.picks.length == 1 ? null : 'Name one resource.';
       case DevCard.totem || DevCard.relic:
         return null;
+      case DevCard.earthshaker:
+        if (next?.kind != EventKind.volcano) return 'Play it while a Volcano is announced.';
+        if (anyTarget) return null;
+        return craterMoves().contains(a.tile) ? null : 'Move the crater to a tile next to it.';
+      case DevCard.tideTurner:
+        if (next == null || next!.kind == EventKind.reckoning) return 'Play it while a Flood or Volcano is announced.';
+        if (turnableTiles().isEmpty) return 'Every tile it will hit is turned already.';
+        if (anyTarget) return null;
+        return turnableTiles().contains(a.tile) ? null : 'Pick a resource tile the disaster will hit.';
+      case DevCard.stormHarvest:
+        if (next == null || next!.kind == EventKind.reckoning) return 'Play it while a Flood or Volcano is announced.';
+        if (harvesting.contains(p)) return 'Your Storm Harvest is already waiting for this one.';
+        return null;
+      case DevCard.riseFromAsh:
+        if (inns(p) >= Rules.maxInns) return 'You have no Inns left.';
+        if (riseSpots(p).isEmpty) return 'There is no free corner for an Inn.';
+        if (anyTarget) return null;
+        return riseSpots(p).contains(a.at) ? null : 'Pick a free corner by your Passages or a ruin.';
+      case DevCard.secretPassage:
+        if (passageCount(p) >= Rules.maxPassages) return 'You have no Passages left.';
+        if (secretSpots(p).isEmpty) return 'There is nowhere to build a Passage.';
+        if (anyTarget) return null;
+        return secretSpots(p).contains(a.side) ? null : 'Pick a side next to your Passages or buildings.';
+      case DevCard.hiddenCove:
+        if (coveSides(p).isEmpty) return 'You need a building on a coast side with no harbour.';
+        if (anyTarget) return null;
+        if (a.picks.length != 1) return 'Name the harbour\'s resource.';
+        return coveSides(p).contains(a.side) ? null : 'Pick a free coast side by one of your buildings.';
     }
   }
 
@@ -689,6 +791,7 @@ class Game {
         me.hand.subtract(Rules.cardCost);
         final c = deck.removeLast();
         me.cards.add(c);
+        if (c == DevCard.relic) me.relics.add(Rules.relicNames[relicsDrawn++ % Rules.relicNames.length]);
         me.fresh.add(c);
         log.add('${me.name} buys a lore card.');
       case PlayCard():
@@ -749,6 +852,37 @@ class Game {
         log.add('${me.name} plays a Tribute: every rival hands over their ${r.label} ($n in all).');
       case DevCard.relic:
         break;
+      case DevCard.earthshaker:
+        final from = next!.crater!;
+        next = Announcement(EventKind.volcano, next!.round, crater: a.tile);
+        log.add(
+          '${me.name} plays an Earthshaker: the crater moves from the ${_place(from)} to the ${_place(a.tile!)}.',
+        );
+      case DevCard.tideTurner:
+        turned.add(a.tile!);
+        log.add(
+          '${me.name} plays a Tide Turner: the ${_place(a.tile!)} will turn Rich when the ${next!.kind.label} strikes.',
+        );
+      case DevCard.stormHarvest:
+        harvesting.add(p);
+        log.add('${me.name} plays a Storm Harvest, waiting for the ${next!.kind.label}.');
+      case DevCard.riseFromAsh:
+        final onRuin = ruins.contains(a.at) && !touchesOwnPassage(a.at!, p);
+        buildings[a.at!] = Building(p, home: false);
+        ruins.remove(a.at);
+        log.add('${me.name} plays Rise from Ash: a free Inn${onRuin ? ' rises from the ruins' : ''}.');
+      case DevCard.secretPassage:
+        final e = a.side!;
+        passages[e] = p;
+        for (final end in e.ends) {
+          final b = buildings[end];
+          if (b != null && b.owner != p) me.secretCorners.add(end);
+        }
+        log.add('${me.name} plays a Secret Passage and digs a Passage for free.');
+      case DevCard.hiddenCove:
+        final r = a.picks.single;
+        harbours.add(Harbour(a.side!, r));
+        log.add('${me.name} plays a Hidden Cove: a new ${r.label} harbour, 2 for 1.');
     }
   }
 
@@ -948,6 +1082,9 @@ class Game {
   void _strike(Announcement e) {
     next = null;
     lastEvent = e;
+    final turnedNow = Set.of(turned), harvestNow = Set.of(harvesting);
+    turned.clear();
+    harvesting.clear();
     if (e.kind == EventKind.reckoning) {
       eventsSinceReckoning = 0;
       hadReckoning = true;
@@ -975,11 +1112,12 @@ class Game {
     eventsSinceReckoning++;
     lastTotem = totem;
     final effects = Rules.effects[e.kind]!;
-    for (final h in e.tilesWith(totem)) {
+    final hit = e.tilesWith(totem);
+    for (final h in hit) {
       final t = tiles[h];
       final r = t?.terrain.resource;
       if (t == null || r == null) continue;
-      t.effect = TileEffect(e.kind, effects[r]!, round);
+      t.effect = TileEffect(e.kind, turnedNow.contains(h) ? Pattern.rich : effects[r]!, round);
     }
     final t = totem;
     final alsoTotem = t != null && !e.tiles.contains(t) ? ' The totem draws it to the ${_place(t)} too.' : '';
@@ -988,6 +1126,29 @@ class Game {
           ? 'The Flood strikes the whole coast.$alsoTotem'
           : 'The Volcano erupts on the ${_place(e.crater!)}, burying the tiles around it.$alsoTotem',
     );
+    for (final h in turnedNow) {
+      if (hit.contains(h)) log.add('The Tide Turner holds: the ${_place(h)} turns Rich.');
+    }
+    // Storm Harvests: 1 of a hit tile's resource per Inn on it, 2 per Guildhall
+    for (final p in harvestNow.toList()..sort()) {
+      final got = Bag();
+      for (final h in [...hit]..sort()) {
+        final r = tiles[h]?.terrain.resource;
+        if (r == null) continue;
+        for (final v in h.corners) {
+          final b = buildings[v];
+          if (b == null || b.owner != p) continue;
+          final n = math.min(b.guildhall ? 2 : 1, Rules.harvestCap - got.total);
+          if (n > 0) got[r] = got[r] + n;
+        }
+      }
+      players[p].hand.add(got);
+      log.add(
+        got.isEmpty
+            ? '${players[p].name}\'s Storm Harvest finds nothing to gather.'
+            : '${players[p].name}\'s Storm Harvest gathers $got.',
+      );
+    }
   }
 
   // ---- The island ---------------------------------------------------------------------------

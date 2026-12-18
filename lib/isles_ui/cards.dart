@@ -19,6 +19,21 @@ Color loreHue(DevCard c) => switch (c) {
   DevCard.masons => const Color(0xFFD08A4E),
   DevCard.bounty => const Color(0xFFE8B23A),
   DevCard.tribute => const Color(0xFFC98BE0),
+  DevCard.earthshaker => const Color(0xFFE5533A),
+  DevCard.tideTurner => const Color(0xFF56D4E8),
+  DevCard.stormHarvest => const Color(0xFFB8D86A),
+  DevCard.riseFromAsh => const Color(0xFFF2A65A),
+  DevCard.secretPassage => const Color(0xFF9C8CF0),
+  DevCard.hiddenCove => const Color(0xFF3FA7D6),
+};
+
+/// Each family of lore cards has its own colour: the gems in the card's corners.
+Color familyHue(LoreFamily f) => switch (f) {
+  LoreFamily.storm => const Color(0xFFFF8A50),
+  LoreFamily.spirit => const Color(0xFF4DD9B5),
+  LoreFamily.earth => const Color(0xFFC9874A),
+  LoreFamily.sea => const Color(0xFF5AA8F0),
+  LoreFamily.relic => const Color(0xFFF0C35A),
 };
 
 /// One card, [count] in the corner (none when null), dimmed when [dim].
@@ -203,7 +218,8 @@ void paintCard(Canvas c, Rect box, {Resource? resource, DevCard? lore, double al
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.max(0.6, w * 0.008),
   );
-  final gem = Paint()..color = a(const Color(0xFFE8C27A));
+  // a lore card's corner gems show its family
+  final gem = Paint()..color = a(lore == null ? const Color(0xFFE8C27A) : familyHue(lore.family));
   for (final p in [
     box.topLeft + Offset(w * 0.07, w * 0.07),
     box.topRight + Offset(-w * 0.07, w * 0.07),
@@ -261,6 +277,12 @@ String _shortName(DevCard c) => switch (c) {
   DevCard.masons => 'Masons',
   DevCard.bounty => 'Bounty',
   DevCard.tribute => 'Tribute',
+  DevCard.earthshaker => 'Shaker',
+  DevCard.tideTurner => 'Tide',
+  DevCard.stormHarvest => 'Harvest',
+  DevCard.riseFromAsh => 'Rise',
+  DevCard.secretPassage => 'Secret',
+  DevCard.hiddenCove => 'Cove',
 };
 
 void _text(
@@ -518,5 +540,175 @@ void _loreEmblem(Canvas c, Offset at, double s, DevCard card, Color hue, double 
           Paint()..color = a(const Color(0xFFFFD86A)),
         );
       }
+    case DevCard.earthshaker:
+      // a smoking cone on cracked ground, its fire leaning aside
+      final cone = Path()
+        ..moveTo(at.dx - s * 0.42, at.dy + s * 0.3)
+        ..lineTo(at.dx - s * 0.1, at.dy - s * 0.2)
+        ..lineTo(at.dx + s * 0.1, at.dy - s * 0.2)
+        ..lineTo(at.dx + s * 0.42, at.dy + s * 0.3)
+        ..close();
+      c
+        ..drawPath(cone.shift(Offset(0, s * 0.03)), Paint()..color = a(Colors.black54))
+        ..drawPath(cone, fill(const [Color(0xFF6A4A3A), Color(0xFF2A1A12)], box))
+        ..drawPath(cone, line(const Color(0xFFB07A50), s * 0.025));
+      final lava = Path()
+        ..moveTo(at.dx - s * 0.1, at.dy - s * 0.2)
+        ..lineTo(at.dx - s * 0.04, at.dy + s * 0.02)
+        ..lineTo(at.dx + s * 0.02, at.dy - s * 0.08)
+        ..lineTo(at.dx + s * 0.06, at.dy + s * 0.1)
+        ..lineTo(at.dx + s * 0.1, at.dy - s * 0.2)
+        ..close();
+      c.drawPath(lava, fill(const [Color(0xFFFFE08A), Color(0xFFFF5A1F)], box));
+      // the plume, bent towards its new home
+      for (final (dx, dy, r) in [(0.02, -0.3, 0.08), (0.14, -0.38, 0.09), (0.28, -0.4, 0.07)]) {
+        c.drawCircle(at + Offset(s * dx, s * dy), s * r, Paint()..color = a(const Color(0xFF5A4A44)));
+      }
+      c.drawPath(
+        Path()
+          ..moveTo(at.dx - s * 0.46, at.dy + s * 0.38)
+          ..lineTo(at.dx - s * 0.2, at.dy + s * 0.34)
+          ..lineTo(at.dx - s * 0.08, at.dy + s * 0.42)
+          ..lineTo(at.dx + s * 0.1, at.dy + s * 0.35)
+          ..lineTo(at.dx + s * 0.22, at.dy + s * 0.43)
+          ..lineTo(at.dx + s * 0.46, at.dy + s * 0.37),
+        line(const Color(0xFFFF7A3A), s * 0.035),
+      );
+    case DevCard.tideTurner:
+      // a golden sun rising behind a curling wave
+      c.drawCircle(at + Offset(0, -s * 0.06), s * 0.24, Paint()..color = a(const Color(0xFFFFD36A)));
+      c.drawCircle(at + Offset(0, -s * 0.06), s * 0.24, line(const Color(0xFFFFF1C0), s * 0.02));
+      final wave = Path()
+        ..moveTo(at.dx - s * 0.46, at.dy + s * 0.4)
+        ..lineTo(at.dx - s * 0.46, at.dy + s * 0.14)
+        ..quadraticBezierTo(at.dx - s * 0.3, at.dy - s * 0.04, at.dx - s * 0.06, at.dy + s * 0.02)
+        ..quadraticBezierTo(at.dx + s * 0.2, at.dy + s * 0.08, at.dx + s * 0.16, at.dy - s * 0.12)
+        ..quadraticBezierTo(at.dx + s * 0.36, at.dy - s * 0.04, at.dx + s * 0.46, at.dy + s * 0.16)
+        ..lineTo(at.dx + s * 0.46, at.dy + s * 0.4)
+        ..close();
+      c
+        ..drawPath(wave, fill(const [Color(0xFF3FB8D0), Color(0xFF0E3C58)], box))
+        ..drawPath(wave, line(const Color(0xFFDDF6FF), s * 0.03));
+      for (var i = 0; i < 4; i++) {
+        final p = Offset(at.dx - s * 0.3 + i * s * 0.18, at.dy + s * 0.22 + (i.isEven ? 0 : s * 0.06));
+        c.drawCircle(p, s * 0.03, Paint()..color = a(const Color(0xFFFFE08A)));
+      }
+    case DevCard.stormHarvest:
+      // a lightning bolt behind a bound sheaf of wheat
+      c.drawPath(
+        Path()
+          ..moveTo(at.dx + s * 0.22, at.dy - s * 0.44)
+          ..lineTo(at.dx + s * 0.04, at.dy - s * 0.08)
+          ..lineTo(at.dx + s * 0.2, at.dy - s * 0.08)
+          ..lineTo(at.dx + s * 0.0, at.dy + s * 0.3),
+        line(const Color(0xFFFFF4C8), s * 0.05),
+      );
+      for (var i = -3; i <= 3; i++) {
+        final top = at + Offset(i * s * 0.07, -s * 0.3 + i.abs() * s * 0.03);
+        final foot = at + Offset(i * s * 0.035, s * 0.4);
+        c.drawLine(foot, top, line(const Color(0xFFC9A040), s * 0.025));
+        c.drawOval(
+          Rect.fromCenter(center: top, width: s * 0.07, height: s * 0.16),
+          Paint()..color = a(const Color(0xFFF2CF5A)),
+        );
+      }
+      c.drawLine(
+        at + Offset(-s * 0.14, s * 0.12),
+        at + Offset(s * 0.14, s * 0.12),
+        line(const Color(0xFF7A4E20), s * 0.06),
+      );
+    case DevCard.riseFromAsh:
+      // a flame rising from a heap of ash, an Inn's roof in its heart
+      c.drawOval(
+        Rect.fromCenter(center: at + Offset(0, s * 0.36), width: s * 0.8, height: s * 0.16),
+        Paint()..color = a(const Color(0xFF4A4440)),
+      );
+      final flame = Path()
+        ..moveTo(at.dx, at.dy - s * 0.46)
+        ..quadraticBezierTo(at.dx + s * 0.4, at.dy - s * 0.1, at.dx + s * 0.26, at.dy + s * 0.34)
+        ..lineTo(at.dx - s * 0.26, at.dy + s * 0.34)
+        ..quadraticBezierTo(at.dx - s * 0.4, at.dy - s * 0.1, at.dx, at.dy - s * 0.46)
+        ..close();
+      c
+        ..drawPath(flame, fill(const [Color(0xFFFFF0A0), Color(0xFFFF9A3A), Color(0xFFB8361A)], box))
+        ..drawPath(flame, line(const Color(0xFFFFE6B0), s * 0.02));
+      final inn = Path()
+        ..moveTo(at.dx - s * 0.16, at.dy + s * 0.3)
+        ..lineTo(at.dx - s * 0.16, at.dy + s * 0.08)
+        ..lineTo(at.dx, at.dy - s * 0.08)
+        ..lineTo(at.dx + s * 0.16, at.dy + s * 0.08)
+        ..lineTo(at.dx + s * 0.16, at.dy + s * 0.3)
+        ..close();
+      c
+        ..drawPath(inn, Paint()..color = a(const Color(0xFF3A1E10)))
+        ..drawRect(
+          Rect.fromCenter(center: at + Offset(0, s * 0.22), width: s * 0.08, height: s * 0.14),
+          Paint()..color = a(const Color(0xFFFFD36A)),
+        );
+    case DevCard.secretPassage:
+      // a passage running under a rival's house: the house above, a lit tunnel below
+      final house = Path()
+        ..moveTo(at.dx - s * 0.2, at.dy - s * 0.06)
+        ..lineTo(at.dx - s * 0.2, at.dy - s * 0.24)
+        ..lineTo(at.dx, at.dy - s * 0.4)
+        ..lineTo(at.dx + s * 0.2, at.dy - s * 0.24)
+        ..lineTo(at.dx + s * 0.2, at.dy - s * 0.06)
+        ..close();
+      c
+        ..drawPath(house, fill(const [Color(0xFF8A7A9A), Color(0xFF3A3248)], box))
+        ..drawPath(house, line(const Color(0xFFD8D0F0), s * 0.02))
+        ..drawLine(
+          at + Offset(-s * 0.46, -s * 0.04),
+          at + Offset(s * 0.46, -s * 0.04),
+          line(const Color(0xFF6A5A40), s * 0.03),
+        );
+      final tunnel = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: at + Offset(0, s * 0.2), width: s * 0.86, height: s * 0.2),
+        Radius.circular(s * 0.1),
+      );
+      c
+        ..drawRRect(tunnel, Paint()..color = a(const Color(0xFF140E1E)))
+        ..drawRRect(tunnel, line(const Color(0xFF9C8CF0), s * 0.025));
+      for (var i = 0; i < 5; i++) {
+        c.drawLine(
+          at + Offset(-s * 0.34 + i * s * 0.17, s * 0.2),
+          at + Offset(-s * 0.26 + i * s * 0.17, s * 0.2),
+          line(const Color(0xFFE6D8FF), s * 0.035),
+        );
+      }
+      c.drawCircle(at + Offset(s * 0.34, s * 0.2), s * 0.04, Paint()..color = a(const Color(0xFFFFD36A)));
+    case DevCard.hiddenCove:
+      // a sheltered bay between two cliffs, a small sail at anchor
+      final water = Rect.fromCenter(center: at + Offset(0, s * 0.22), width: s * 0.9, height: s * 0.36);
+      c.drawOval(water, fill(const [Color(0xFF2E8AC0), Color(0xFF0C2E48)], water));
+      for (final side in [-1.0, 1.0]) {
+        final cliff = Path()
+          ..moveTo(at.dx + side * s * 0.46, at.dy + s * 0.4)
+          ..lineTo(at.dx + side * s * 0.46, at.dy - s * 0.2)
+          ..quadraticBezierTo(at.dx + side * s * 0.3, at.dy - s * 0.3, at.dx + side * s * 0.18, at.dy + s * 0.06)
+          ..lineTo(at.dx + side * s * 0.24, at.dy + s * 0.4)
+          ..close();
+        c.drawPath(cliff, fill(const [Color(0xFF6A7A5A), Color(0xFF2A2E22)], box));
+      }
+      final mast = at + Offset(0, s * 0.18);
+      c
+        ..drawLine(mast, mast + Offset(0, -s * 0.36), line(const Color(0xFF5A3A1E), s * 0.025))
+        ..drawPath(
+          Path()
+            ..moveTo(mast.dx + s * 0.01, mast.dy - s * 0.34)
+            ..lineTo(mast.dx + s * 0.16, mast.dy - s * 0.06)
+            ..lineTo(mast.dx + s * 0.01, mast.dy - s * 0.06)
+            ..close(),
+          Paint()..color = a(const Color(0xFFF4ECD8)),
+        )
+        ..drawPath(
+          Path()
+            ..moveTo(mast.dx - s * 0.14, mast.dy - s * 0.02)
+            ..lineTo(mast.dx + s * 0.14, mast.dy - s * 0.02)
+            ..lineTo(mast.dx + s * 0.1, mast.dy + s * 0.04)
+            ..lineTo(mast.dx - s * 0.1, mast.dy + s * 0.04)
+            ..close(),
+          Paint()..color = a(const Color(0xFF6A4320)),
+        );
   }
 }

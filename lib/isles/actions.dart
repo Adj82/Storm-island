@@ -59,6 +59,8 @@ sealed class Action {
         p,
         DevCard.values.byName(_current(j['card'] as String)),
         at: j['at'] == null ? null : v(),
+        tile: j['tile'] == null ? null : Hex.fromJson(j['tile'] as List<dynamic>),
+        side: j['side'] == null ? null : Edge.fromJson(j['side'] as List<dynamic>),
         picks: [for (final r in (j['picks'] as List<dynamic>? ?? const [])) Resource.values.byName(r as String)],
       ),
       'endTurn' => EndTurn(p),
@@ -244,10 +246,15 @@ class BuyCard extends Action {
 /// Play a lore card from your hand: at most one a turn, and not one bought this turn.
 /// A Storm Ward names the building it guards in [at]; a Bounty names its 2 resources in
 /// [picks], a Tribute its 1. A Totem Call may be played before rolling.
+/// The Storm cards: an Earthshaker names the new crater in [tile], a Tide Turner the tile it
+/// turns; Rise from Ash names its corner in [at]; a Secret Passage its side in [side]; a Hidden
+/// Cove its coast side in [side] and its resource in [picks].
 class PlayCard extends Action {
-  const PlayCard(super.player, this.card, {this.at, this.picks = const []});
+  const PlayCard(super.player, this.card, {this.at, this.tile, this.side, this.picks = const []});
   final DevCard card;
   final Vertex? at;
+  final Hex? tile;
+  final Edge? side;
   final List<Resource> picks;
   @override
   String get type => 'playCard';
@@ -257,6 +264,8 @@ class PlayCard extends Action {
     'player': player,
     'card': card.name,
     if (at != null) 'at': at!.toJson(),
+    if (tile != null) 'tile': tile!.toJson(),
+    if (side != null) 'side': side!.toJson(),
     if (picks.isNotEmpty) 'picks': [for (final r in picks) r.name],
   };
 }

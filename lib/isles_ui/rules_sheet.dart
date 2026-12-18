@@ -464,6 +464,11 @@ class _RulebookState extends State<_Rulebook> {
         'Like development cards: buy them, keep them hidden, play at most one per turn and never on the turn you '
         'bought it. A Totem Call may be played before you roll.',
       ),
+      _p(
+        'Each card belongs to a family, shown by the gems in its corners. Storm cards bend the storm clock: '
+        'the Earthshaker, the Tide Turner and the Storm Harvest are played in the warning round, after a Flood '
+        'or Volcano is announced and before it strikes.',
+      ),
       const SizedBox(height: 10),
       for (final c in DevCard.values)
         Padding(
@@ -481,7 +486,7 @@ class _RulebookState extends State<_Rulebook> {
                       children: [
                         Flexible(child: Text(c.label, style: _sub)),
                         const SizedBox(width: 8),
-                        Text('${c.count} in the deck', style: _small),
+                        Text('${c.family.label} · ${c.count} in the deck', style: _small),
                       ],
                     ),
                     const SizedBox(height: 4),

@@ -233,10 +233,13 @@ abstract final class Lessons {
       Icons.auto_stories_rounded,
       'Lore cards',
       [
-        'A lore card costs 1 Stone + 1 Fish + 1 Wheat and is drawn from a deck of 24:',
+        'A lore card costs 1 Stone + 1 Fish + 1 Wheat and is drawn from a deck of ${DevCard.values.fold(0, (n, c) => n + c.count)}:',
         'Storm Ward: guard a building from the next Reckoning.  Totem Call: move the totem and rob, like a 7.  '
             'Ancient Relic: a hidden point.  Masons: 2 free Passages.  Bounty: take any 2 resources.  '
             'Tribute: every rival hands you all of one resource.',
+        'Storm cards bend the storm itself. Earthshaker: move a Volcano\'s crater.  Tide Turner: a tile it will hit '
+            'turns Rich instead.  Storm Harvest: gather from your buildings in the storm.  Rise from Ash: a free Inn, '
+            'even on ruins.  Secret Passage: a free Passage past a rival.  Hidden Cove: found your own harbour.',
         'Play at most one a turn, and not on the turn you bought it.',
       ],
       (g, me) => _myMove(g, me) && g.rolled && (g.round >= 3 || g.players[me].cards.isNotEmpty),
@@ -312,7 +315,7 @@ abstract final class Lessons {
       [
         'Two awards are worth 2 points each and can change hands:',
         'Great Passage: the longest unbroken line of Passages (at least ${Rules.greatPassageMin}).  Island Warden: the most '
-            'Totem Calls and Storm Wards played (at least ${Rules.wardenMin}).',
+            'Storm and Spirit lore cards played (at least ${Rules.wardenMin}).',
       ],
       (g, me) =>
           g.phase == Phase.play && [for (var p = 0; p < g.playerCount; p++) g.longestPassage(p)].any((n) => n >= 4),

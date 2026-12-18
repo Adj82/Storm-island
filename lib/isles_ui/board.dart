@@ -548,6 +548,7 @@ class _BoardPainter extends CustomPainter {
     final next = g.next;
     if (next == null || next.kind == EventKind.reckoning) return;
     final colour = Look.event(next.kind);
+    _turnedMarks(c);
     for (final h in g.nextTiles) {
       final centre = l.hex(h);
       final inner = [for (final p in l.outline(h)) centre + (p - centre) * 0.86];
@@ -790,6 +791,25 @@ class _BoardPainter extends CustomPainter {
   void _text(Canvas c, String text, Offset at, double size, Color colour) {
     final tp = _painter(text, size, colour);
     tp.paint(c, at - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  /// A golden sun on each tile a Tide Turner will make Rich when the disaster strikes.
+  void _turnedMarks(Canvas c) {
+    for (final h in g.turned) {
+      if (!g.nextTiles.contains(h)) continue;
+      final at = l.onHex(h, 0.42, 0.18);
+      c
+        ..drawCircle(at, u * 0.19, Paint()..color = Colors.black87)
+        ..drawCircle(
+          at,
+          u * 0.19,
+          Paint()
+            ..color = const Color(0xFFFFD36A)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.03,
+        );
+      _icon(c, Icons.wb_sunny_rounded, at, u * 0.26, const Color(0xFFFFD36A));
+    }
   }
 
   void _icon(Canvas c, IconData icon, Offset at, double size, Color colour) {
@@ -1266,6 +1286,7 @@ class _ArtBoardPainter extends _BoardPainter {
     final next = g.next;
     if (next == null || next.kind == EventKind.reckoning) return;
     final colour = Look.event(next.kind);
+    _turnedMarks(c);
     for (final h in g.nextTiles) {
       // the coming disaster seeps in from the tile's edges
       final shape = _path(l.outline(h));
