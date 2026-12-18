@@ -93,19 +93,10 @@ class IslesBoard extends StatefulWidget {
     this.onCorner,
     this.onSide,
     this.onTile,
-    this.preview = false,
-    this.floating = false,
     this.inset = EdgeInsets.zero,
   });
 
   final Game game;
-
-  /// A still picture of the island, as on the landing page: its weather moves, but it makes
-  /// no sound (no ambience, thunder or game sounds).
-  final bool preview;
-
-  /// The island floats over a backdrop: the sea fades out at the edges to show what is behind.
-  final bool floating;
 
   /// The part of the board's box that the island keeps clear of (the sea still fills it).
   final EdgeInsets inset;
@@ -132,7 +123,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     _fx.removeWhere((f) => f.done(_clock.value));
     // thunder rolls in a moment after each flash of lightning
     final bolt = FxPainter.lightningAt(_clock.value);
-    if (!_calm && !widget.preview && before < bolt && _clock.value >= bolt) {
+    if (!_calm && before < bolt && _clock.value >= bolt) {
       SoundFx.later('isles_thunder', 1.3, volume: 0.3);
     }
   });
@@ -165,10 +156,8 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _seen = BoardSnapshot.of(widget.game);
-    if (!widget.preview) {
-      SoundFx.loop('isles_ambience', volume: 0.3);
-      SoundFx.startMusic();
-    }
+    SoundFx.loop('isles_ambience', volume: 0.3);
+    SoundFx.startMusic();
     _art.addListener(_artChanged);
     _artChanged();
   }
@@ -185,10 +174,8 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     if (old.version != widget.version || !identical(old.game, widget.game)) {
       if (identical(old.game, widget.game)) {
         if (_art.ready) _fx.addAll(_seen.changesTo(widget.game, _clock.value));
-        if (!widget.preview) {
-          for (final (name, delay) in _seen.soundsTo(widget.game)) {
-            SoundFx.later(name, delay);
-          }
+        for (final (name, delay) in _seen.soundsTo(widget.game)) {
+          SoundFx.later(name, delay);
         }
       }
       _seen = BoardSnapshot.of(widget.game);
@@ -198,10 +185,8 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   @override
   void dispose() {
     _art.removeListener(_artChanged);
-    if (!widget.preview) {
-      SoundFx.stopLoop();
-      SoundFx.stopMusic();
-    }
+    SoundFx.stopLoop();
+    SoundFx.stopMusic();
     _ticker.dispose();
     _clock.dispose();
     super.dispose();
@@ -219,12 +204,10 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
         final peek = _peek;
         final peekTile = peek == null ? null : g.tiles[peek];
         return MouseRegion(
-          onHover: widget.preview
-              ? null
-              : (e) {
-                  final h = _struckNear(layout, e.localPosition);
-                  if (h != _peek) setState(() => _peek = h);
-                },
+          onHover: (e) {
+            final h = _struckNear(layout, e.localPosition);
+            if (h != _peek) setState(() => _peek = h);
+          },
           onExit: (_) {
             if (_peek != null) setState(() => _peek = null);
           },
@@ -237,15 +220,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
                   child: CustomPaint(
                     size: size,
                     painter: ready
-                        ? _ArtBoardPainter(
-                            g,
-                            widget.version,
-                            widget.targets,
-                            layout,
-                            _art,
-                            floating: widget.preview || widget.floating,
-                            inScene: widget.floating && !widget.preview,
-                          )
+                        ? _ArtBoardPainter(g, widget.version, widget.targets, layout, _art)
                         : _BoardPainter(g, widget.version, widget.targets, layout),
                   ),
                 ),
@@ -253,7 +228,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
                   IgnorePointer(
                     child: CustomPaint(
                       size: size,
-                      painter: FxPainter(game: g, l: layout, clock: _clock, fx: _fx, weather: !calm && !widget.preview),
+                      painter: FxPainter(game: g, l: layout, clock: _clock, fx: _fx, weather: !calm),
                     ),
                   ),
                 if (peekTile != null && peekTile.activeEffect(g.round) != null) _peekCard(layout, size, peekTile),
@@ -791,26 +766,12 @@ class _BoardPainter extends CustomPainter {
 /// The island in its rendered art, seen from the art's camera: the sea, the tiles in their
 /// current state, then everything standing on them, painted from the back (north) forwards.
 class _ArtBoardPainter extends _BoardPainter {
-  _ArtBoardPainter(
-    super.g,
-    super.version,
-    super.targets,
-    super.l,
-    this.art, {
-    this.floating = false,
-    this.inScene = false,
-  });
+  _ArtBoardPainter(super.g, super.version, super.targets, super.l, this.art);
 
+  /// The island stands in its own water over the scene behind the board (MatchBackdrop): the
+  /// sea melts away round the island, and the tiles show only their faces, the rendered coast
+  /// forming their sides.
   final IslesArt art;
-
-  /// A preview floating on a page: the sea melts away to nothing at its edges instead of
-  /// filling a dark box.
-  final bool floating;
-
-  /// The island stands in its own water over a scene behind the board (the table's dusk):
-  /// the sea melts away round the island rather than at the box's edges, and the tiles show
-  /// only their faces, the rendered coast forming their sides.
-  final bool inScene;
 
   static final _smooth = Paint()
     ..filterQuality = FilterQuality.medium
@@ -849,14 +810,9 @@ class _ArtBoardPainter extends _BoardPainter {
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
     // the rendered sea is shown as rendered; the tiles and pieces are lifted to daylight
-    if (!floating || inScene) _seaArt(canvas, size);
+    _seaArt(canvas);
     final tiles = g.tiles.values.toList()..sort((a, b) => l.hex(a.hex).dy.compareTo(l.hex(b.hex).dy));
-    if (floating && !inScene) {
-      canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
-      _seaArt(canvas, size);
-      canvas.restore();
-    }
-    // the tiles are the 3D board's own (tools/art/tile_sprites.py): shown in its colours, not lifted
+    // the tiles are the 3D board's own (tools/art/board2d_from_3d.py): shown in its colours, not lifted
     for (final t in tiles) {
       _tileArt(canvas, t);
     }
@@ -885,7 +841,11 @@ class _ArtBoardPainter extends _BoardPainter {
     // Pieces, nearest the camera last.
     final pieces = <(double, VoidCallback)>[
       for (final MapEntry(key: e, value: p) in g.passages.entries) (l.side(e).dy, () => _passageArt(canvas, e, p)),
-      for (final (v, owner) in _junctions()) (l.corner(v).dy, () => _sprite(canvas, 'junction_${IslesArt.colours[owner % IslesArt.colours.length]}', l.corner(v))),
+      for (final (v, owner) in _junctions())
+        (
+          l.corner(v).dy,
+          () => _sprite(canvas, 'junction_${IslesArt.colours[owner % IslesArt.colours.length]}', l.corner(v)),
+        ),
       for (final MapEntry(key: v, value: b) in g.buildings.entries) (l.corner(v).dy, () => _buildingArt(canvas, v, b)),
       for (final v in g.ruins) (l.corner(v).dy, () => _sprite(canvas, 'ruin', l.corner(v))),
       if (g.totem case final h?) (l.onHex(h, _totemAt.dx, _totemAt.dy).dy, () => _totemArt(canvas, h)),
@@ -928,49 +888,10 @@ class _ArtBoardPainter extends _BoardPainter {
     return true;
   }
 
-  void _seaArt(Canvas c, Size size) {
-    const deep = Color(0xFF070B12); // the 3D board's night haze
-    final s = art.sprites['sea'];
-    if (inScene) {
-      // the island's coast, piers and surf in the 3D board's sea, fading out round it: the
-      // backdrop's own sea and far islands show beyond
-      if (s != null) _sprite(c, 'sea', l.center);
-      return;
-    }
-    if (floating) {
-      if (s == null) return;
-      // fade over the box itself: the sea picture is larger than the box and would be cut by it
-      final rect = Offset.zero & size;
-      c.saveLayer(rect, Paint());
-      _sprite(c, 'sea', l.center);
-      c.drawRect(
-        rect,
-        Paint()
-          ..blendMode = BlendMode.dstIn
-          ..shader = RadialGradient(
-            radius: 0.52,
-            colors: [Colors.white, Colors.white.withValues(alpha: 0.75), Colors.white.withValues(alpha: 0)],
-            stops: const [0, 0.55, 1],
-          ).createShader(rect),
-      );
-      c.restore();
-      return;
-    }
-    c.drawRect(Offset.zero & size, Paint()..color = deep);
-    if (s == null) return;
-    final k = u / s.ppu;
-    final rect = Rect.fromLTWH(l.center.dx - s.ax * k, l.center.dy - s.ay * k, s.image.width * k, s.image.height * k);
-    _sprite(c, 'sea', l.center);
-    // melt the picture's edges into the deep water around it
-    c.drawRect(
-      rect,
-      Paint()
-        ..shader = RadialGradient(
-          radius: 0.62,
-          colors: [deep.withValues(alpha: 0), deep.withValues(alpha: 0), deep],
-          stops: const [0, 0.72, 1],
-        ).createShader(rect),
-    );
+  /// The island's coast, piers and surf in the 3D board's sea, fading out round it: the
+  /// backdrop's own sea and far islands show beyond.
+  void _seaArt(Canvas c) {
+    if (art.sprites.containsKey('sea')) _sprite(c, 'sea', l.center);
   }
 
   /// Which picture of a tile to show: flooded or under ash while its disaster is fresh.
@@ -983,87 +904,38 @@ class _ArtBoardPainter extends _BoardPainter {
     };
   }
 
-  /// Finishes a tile like a cut board-game piece: a dark seam round it, a bevel catching the
-  /// light along its top edges, and a faint glow of its terrain's colour just inside the edge,
-  /// so each tile reads as one piece and its kind shows from afar.
+  /// The fields are set into the rock like the slabs of one board: a dark groove where one
+  /// meets the next.
   void _tileFinish(Canvas c, Tile t) {
-    final centre = l.hex(t.hex);
-    final edge = l.outline(t.hex);
-    if (inScene) {
-      // the fields are set into the rock like the slabs of one board: a dark groove where
-      // one meets the next
-      c.drawPath(
-        _path(edge),
-        Paint()
-          ..color = const Color(0xFF0B0805).withValues(alpha: 0.8)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.024,
-      );
-      return;
-    }
-    Path inset(double k) => _path([for (final p in edge) centre + (p - centre) * k]);
-    final box = _path(edge).getBounds();
-    final hue = Look.terrain(t.terrain);
-    c
-      ..save()
-      ..clipPath(_path(edge))
-      ..drawPath(
-        inset(0.97),
-        Paint()
-          ..color = hue.withValues(alpha: 0.28)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.12
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.05),
-      )
-      ..drawPath(
-        inset(0.975),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.035
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              const Color(0xFFFFF1D0).withValues(alpha: 0.45),
-              const Color(0xFFFFF1D0).withValues(alpha: 0.05),
-              Colors.black.withValues(alpha: 0.35),
-            ],
-          ).createShader(box),
-      )
-      ..restore()
-      ..drawPath(
-        _path(edge),
-        Paint()
-          ..color = const Color(0xFF1A120B).withValues(alpha: 0.85)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.022,
-      );
+    c.drawPath(
+      _path(l.outline(t.hex)),
+      Paint()
+        ..color = const Color(0xFF0B0805).withValues(alpha: 0.8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = u * 0.024,
+    );
   }
 
   void _tileArt(Canvas c, Tile t) {
-    if (floating && !inScene) {
-      _sprite(c, _tileSprite(t), l.hex(t.hex));
-    } else {
-      // the tile without its slab: cut along its southern edges (the rendered island below
-      // gives the land its cliffs and shore), but keep all that stands up from it (trees, the
-      // mountain), which may rise past its northern edges
-      final face = _path(l.outline(t.hex));
-      final box = face.getBounds();
-      final above = Path.combine(
-        PathOperation.union,
-        face,
-        Path()..addRect(Rect.fromLTRB(box.left, box.top - u * 3, box.right, box.center.dy)),
-      );
-      c
-        ..save()
-        ..clipPath(face)
-        ..drawPaint(Paint()..color = const Color(0xFF2A2A1C))
-        ..restore()
-        ..save()
-        ..clipPath(above);
-      _sprite(c, _tileSprite(t), l.hex(t.hex));
-      c.restore();
-    }
+    // the tile without its slab: cut along its southern edges (the rendered island below
+    // gives the land its cliffs and shore), but keep all that stands up from it (trees, the
+    // mountain), which may rise past its northern edges
+    final face = _path(l.outline(t.hex));
+    final box = face.getBounds();
+    final above = Path.combine(
+      PathOperation.union,
+      face,
+      Path()..addRect(Rect.fromLTRB(box.left, box.top - u * 3, box.right, box.center.dy)),
+    );
+    c
+      ..save()
+      ..clipPath(face)
+      ..drawPaint(Paint()..color = const Color(0xFF2A2A1C))
+      ..restore()
+      ..save()
+      ..clipPath(above);
+    _sprite(c, _tileSprite(t), l.hex(t.hex));
+    c.restore();
     if (IslesArt.scar(g, t) == EventKind.flood) {
       // the storm sky's cold light lying on the water, so a flooded tile reads as water
       final shape = _path(l.outline(t.hex));
@@ -1273,24 +1145,6 @@ class _ArtBoardPainter extends _BoardPainter {
     }
   }
 
-  TextPainter _carved(String text, double size, Color ink, {bool glow = false}) => TextPainter(
-    text: TextSpan(
-      text: text,
-      style: TextStyle(
-        fontFamily: 'Cinzel',
-        fontSize: size,
-        height: 1,
-        fontWeight: FontWeight.w700,
-        color: ink,
-        shadows: [
-          Shadow(color: Colors.black.withValues(alpha: 0.9), offset: Offset(0, size * 0.05), blurRadius: size * 0.06),
-          if (glow) Shadow(color: const Color(0xFFFF7A1A).withValues(alpha: 0.8), blurRadius: size * 0.35),
-        ],
-      ),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
-
   void _harbourBadge(Canvas c, Harbour h) {
     final rel = art.badges[h.side];
     final Offset at;
@@ -1302,13 +1156,6 @@ class _ArtBoardPainter extends _BoardPainter {
       at = l.side(h.side) + (l.hex(sea) - l.side(h.side)) * 0.55 + l.lift(-0.1);
     }
     final r = u * 0.2;
-    // two plank bridges, one to each corner the harbour serves, like a Catan port (in the
-    // scene the rendered pier stands there instead)
-    for (final v in inScene ? const <Vertex>[] : h.side.ends) {
-      final end = l.corner(v);
-      final from = at + (end - at) * (r / (end - at).distance);
-      _bridge(c, from, end);
-    }
     c
       ..drawCircle(at + Offset(0, r * 0.12), r * 1.08, Paint()..color = Colors.black.withValues(alpha: 0.5))
       ..drawCircle(
@@ -1338,95 +1185,6 @@ class _ArtBoardPainter extends _BoardPainter {
       _text(c, '2:1', at + Offset(0, r * 0.5), r * 0.5, const Color(0xFFEDE3CB));
     } else {
       _text(c, '3:1', at, r * 0.72, const Color(0xFFEDE3CB));
-    }
-  }
-
-  /// A hanging rope bridge from a harbour's quay to a corner it serves: weathered planks
-  /// slung between two ropes that sag towards the middle, a post at each end, and its shadow
-  /// on the water below.
-  void _bridge(Canvas c, Offset a, Offset b) {
-    final d = b - a;
-    final len = d.distance;
-    if (len < 1) return;
-    final n = Offset(-d.dy, d.dx) / len;
-    final w = u * 0.06;
-    final sag = u * 0.05;
-    // a point on the deck, [t] from a to b, [side] across (-1 to 1): it sags in the middle
-    Offset deck(double t, double side) => a + d * t + n * (w * side) + Offset(0, sag * 4 * t * (1 - t));
-    // its shadow, cast down onto the water
-    final shadow = Path()..moveTo(a.dx, a.dy + w * 1.6);
-    for (var i = 0; i <= 12; i++) {
-      final p = deck(i / 12, 1) + Offset(0, w * 1.6 + sag * 0.6);
-      shadow.lineTo(p.dx, p.dy);
-    }
-    for (var i = 12; i >= 0; i--) {
-      final p = deck(i / 12, -1) + Offset(0, w * 1.6 + sag * 0.6);
-      shadow.lineTo(p.dx, p.dy);
-    }
-    c.drawPath(
-      shadow..close(),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.35)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.4),
-    );
-    // planks: each its own shade of old wood, with gaps between
-    final count = math.max(4, (len / (w * 0.62)).floor());
-    for (var i = 0; i < count; i++) {
-      final t0 = (i + 0.12) / count, t1 = (i + 0.88) / count;
-      final plank = Path()
-        ..moveTo(deck(t0, -1).dx, deck(t0, -1).dy)
-        ..lineTo(deck(t0, 1).dx, deck(t0, 1).dy)
-        ..lineTo(deck(t1, 1).dx, deck(t1, 1).dy)
-        ..lineTo(deck(t1, -1).dx, deck(t1, -1).dy)
-        ..close();
-      final shade = ((i * 37 + len.round()) % 5) / 5;
-      c
-        ..drawPath(plank, Paint()..color = Color.lerp(const Color(0xFF6E4C2A), const Color(0xFF9A7446), shade)!)
-        ..drawPath(
-          plank,
-          Paint()
-            ..color = const Color(0xFF2A1A0C)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.max(0.8, u * 0.005),
-        );
-    }
-    // the two hand ropes, a little above the deck, and the posts they hang from
-    final rope = Paint()
-      ..color = const Color(0xFFC9AE7C)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(1.0, u * 0.011)
-      ..strokeCap = StrokeCap.round;
-    final up = l.lift(0.07);
-    for (final side in [-1.15, 1.15]) {
-      final r = Path()..moveTo((deck(0, side) + up).dx, (deck(0, side) + up).dy);
-      for (var i = 1; i <= 12; i++) {
-        final p = deck(i / 12, side) + up;
-        r.lineTo(p.dx, p.dy);
-      }
-      c.drawPath(r, rope);
-      for (final t in [0.0, 1.0]) {
-        final foot = deck(t, side);
-        c
-          ..drawLine(
-            foot,
-            foot + up + l.lift(0.02),
-            Paint()
-              ..color = const Color(0xFF3B2614)
-              ..strokeWidth = math.max(1.5, u * 0.022)
-              ..strokeCap = StrokeCap.round,
-          )
-          ..drawCircle(foot + up + l.lift(0.02), math.max(1.0, u * 0.012), Paint()..color = const Color(0xFF5A3C20));
-      }
-    }
-    // the hangers from each rope down to the deck, every other plank
-    final hanger = Paint()
-      ..color = const Color(0xFFB39466).withValues(alpha: 0.8)
-      ..strokeWidth = math.max(0.6, u * 0.004);
-    for (var i = 1; i < count; i += 2) {
-      final t = i / count;
-      for (final side in [-1.15, 1.15]) {
-        c.drawLine(deck(t, side), deck(t, side) + up, hanger);
-      }
     }
   }
 

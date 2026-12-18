@@ -230,8 +230,8 @@ often as Inns.
 
 ## 13. What the art needs to show
 
-The screens currently use colours and icons as placeholders. The art brief (`docs/ART_BRIEF.md`) was written for
-the old design and needs updating. What the new game draws:
+The board, its pieces and the home page's island come from the 3D board (`tools/art/board3d`); the 2D board's
+pictures are photographs of it (`tools/art/board2d_from_3d.py`). What the game draws:
 
 - **6 tiles:** Fields, Forest, Quarry, Fishing grounds, Clay pit, Desert.
 - **5 resource icons:** Wheat, Wood, Stone, Fish, Clay.

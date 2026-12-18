@@ -1,14 +1,14 @@
-// Photographs the island for the home page (assets/isles/board/home_island.webp): the whole 3D
+// Photographs the island for the home page and the menus (assets/isles/board/island.webp): the whole 3D
 // board, low over the water from the south (15 degrees up), lanterns lit, without numbers, at
 // 3200 x 1800 so the home page's dive into it stays sharp.
 //
 //   cd tools/art && python -m http.server 8765            # in another terminal
 //   cd <any scratch folder> && npm i puppeteer-core        # once; it is loaded from the folder you run in
 //   node <repo>/tools/art/board3d/home_shot.mjs <out.png> [chrome path]
-//   python3 -c "from PIL import Image; Image.open('<out.png>').convert('RGB').save('assets/isles/board/home_island.webp', quality=84, method=6)"
+//   python3 -c "from PIL import Image; Image.open('<out.png>').convert('RGB').save('assets/isles/board/island.webp', quality=84, method=6)"
 //
-// The home page (lib/isles_ui/home_scene.dart) knows where the island stands on the picture
-// (HomeScene.island): move the camera here and that must change too.
+// The game (lib/isles_ui/island_scene.dart) knows where the island stands on the picture
+// (IslandPicture.island): move the camera here and that must change too.
 import path from 'path';
 import { createRequire } from 'module';
 

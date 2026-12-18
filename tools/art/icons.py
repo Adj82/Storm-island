@@ -9,7 +9,7 @@ import random
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 import isle_art as A
 import tiles as T

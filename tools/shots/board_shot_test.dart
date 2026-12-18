@@ -180,7 +180,7 @@ void main() {
         MaterialApp(debugShowCheckedModeBanner: false, theme: stormboundTheme(), home: const IslesHomeScreen()),
       );
       final ctx = tester.element(find.byType(IslesHomeScreen));
-      await tester.runAsync(() => precacheImage(const AssetImage('assets/isles/board/title.webp'), ctx));
+      await tester.runAsync(() => precacheImage(const AssetImage('assets/isles/board/island.webp'), ctx));
       await shootWidget(tester, 'start_${size.width.round()}', size, const IslesHomeScreen());
     }
     final mid = played(5, 160);
@@ -306,7 +306,7 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(
-      () => precacheImage(const AssetImage('assets/isles/board/title.webp'), tester.binding.rootElement!),
+      () => precacheImage(const AssetImage('assets/isles/board/island.webp'), tester.binding.rootElement!),
     );
     await shootWidget(
       tester,
