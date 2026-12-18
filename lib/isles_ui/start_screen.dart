@@ -88,7 +88,6 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
 
   final roomCode = TextEditingController();
   final daily = _islandOfTheDay();
-  late final Game dailyIsland = Game(GameConfig(seed: daily, names: const ['a', 'b', 'c']));
 
   SavedTable? saved;
   Game? savedGame;
@@ -492,7 +491,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
       body: Stack(
         children: [
           Positioned.fill(
-            child: HomeScene(game: dailyIsland, drift: storm, launch: launch),
+            child: HomeScene(drift: storm, launch: launch),
           ),
           Positioned.fill(child: StormWeather(animation: storm)),
           Positioned.fill(

@@ -414,6 +414,7 @@ async function layout() {
   if (id !== layoutId) return;
   auto.reset(qMode === 'auto' ? 'high' : qMode);
   if (qMode === 'auto') applyQuality();
+  if (EMBED && introWanted) startIntro();
   ready = true;
   busy('');
   if (EMBED) { bridge.send('ready'); sendView(true); }
@@ -975,6 +976,7 @@ function applySettings(st) {
   if (st.numbers && ['auto', 'always', 'off'].includes(st.numbers)) { numMode = st.numbers; play(); }
   if (typeof st.sound === 'boolean' && st.sound !== soundWanted) { soundWanted = st.sound; if (soundWanted) sound.start(); else sound.stop(); }
   if (typeof st.motion === 'boolean') motion = st.motion;
+  if (st.intro === true) introWanted = true;
 }
 
 const tilesOf = (list) => (list || []).map((h) => { const c = hexXZ(h[0], h[1]); return { x: c.x, y: 0.05, z: c.z }; });
@@ -1081,10 +1083,11 @@ document.getElementById('turn').onclick = () => {
 };
 
 function orbit(dx, dy) {               // dx, dy in screen pixels: right turns the board right, up tilts lower
+  intro = null;                        // the player takes the camera: the intro stops where it is
   view.tAz -= dx * 0.3;
   view.tEl = clamp(view.tEl + dy * 0.25, MIN_EL, MAX_EL);
 }
-function zoom(factor) { view.tDist = clamp(view.tDist * factor, view.homeDist * 0.3, view.homeDist * 1.4); }
+function zoom(factor) { intro = null; view.tDist = clamp(view.tDist * factor, view.homeDist * 0.3, view.homeDist * 1.4); }
 function pan(dx, dy) {                 // the board follows the fingers
   const az = THREE.MathUtils.degToRad(view.az);
   const right = new THREE.Vector3(Math.cos(az), 0, -Math.sin(az));
@@ -1209,7 +1212,31 @@ renderer.domElement.addEventListener('touchend', (e) => {
 // Eases toward the target view by time, not by frame: the same glide at 30, 60 or 144 fps
 // (k = 0.14 a frame at 60 fps, as before). dt 0 places the camera without moving it.
 const EASE = 9;
+
+// The first time a match's board appears (settings.intro, from the home page's dive into the
+// island): the camera starts low over the water from the south, as the home page shows the
+// island, and rises slowly to the table's view. Once only; Motion off skips it.
+const INTRO = { el: 15, zoom: 1.3, seconds: 3.4 };
+let introWanted = false, intro = null;
+function startIntro() {
+  introWanted = false;
+  if (!motion) return;
+  intro = { t: 0, to: { el: view.tEl, az: view.tAz, dist: view.tDist } };
+  view.el = INTRO.el; view.az = intro.to.az; view.dist = view.homeDist / INTRO.zoom;
+  view.tEl = view.el; view.tAz = view.az; view.tDist = view.dist;
+  placeCamera(0);
+}
+function stepIntro(dt) {
+  intro.t += dt;
+  const u = Math.min(1, intro.t / INTRO.seconds);
+  const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;        // ease in and out
+  view.el = view.tEl = INTRO.el + (intro.to.el - INTRO.el) * e;
+  view.dist = view.tDist = view.homeDist / INTRO.zoom + (intro.to.dist - view.homeDist / INTRO.zoom) * e;
+  if (u >= 1) intro = null;
+}
+
 function placeCamera(dt) {
+  if (intro && dt > 0) stepIntro(Math.min(dt, 0.1));
   const k = 1 - Math.exp(-EASE * dt);
   view.az += (view.tAz - view.az) * k;
   view.el += (view.tEl - view.el) * k;
