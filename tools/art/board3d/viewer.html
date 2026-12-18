@@ -550,7 +550,8 @@ sBtn.onclick = (e) => {
   if (soundWanted) sound.start(); else sound.stop();
   showSound();
 };
-const wake = () => { if (soundWanted && !sound.on) sound.start(); };
+// (also when the game turned sound on before any click here: the browser kept it silent)
+const wake = () => { if (soundWanted && !sound.running) sound.start(); };
 addEventListener('pointerdown', wake, true);
 addEventListener('keydown', wake, true);
 let mills = [];

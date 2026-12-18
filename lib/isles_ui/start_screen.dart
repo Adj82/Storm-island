@@ -17,6 +17,7 @@ import 'island_scene.dart';
 import 'look.dart';
 import 'online_play.dart';
 import 'rules_sheet.dart';
+import 'sounds.dart';
 import 'table.dart';
 import 'table_screen.dart';
 import 'tutorial.dart';
@@ -635,16 +636,26 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
           ),
         ),
         AccountButton(wide: wide, onTap: () => _open(const AccountScreen())),
-        ValueListenableBuilder<bool>(
-          valueListenable: Prefs.sound,
-          builder: (context, on, _) => IconButton(
-            tooltip: on ? 'Sound on' : 'Sound off',
-            onPressed: () => Prefs.sound.value = !on,
-            icon: Icon(
-              on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-              color: Look.parchment.withValues(alpha: 0.7),
-            ),
-          ),
+        // all the game's sound, effects and music together (the match and Settings split them);
+        // a chime when it comes on, so the tap is heard
+        ListenableBuilder(
+          listenable: Listenable.merge([Prefs.sound, Prefs.music]),
+          builder: (context, _) {
+            final on = Prefs.sound.value || Prefs.music.value;
+            return IconButton(
+              key: const Key('homeSound'),
+              tooltip: on ? 'Sound on' : 'Sound off',
+              onPressed: () {
+                Prefs.sound.value = !on;
+                Prefs.music.value = !on;
+                if (!on) unawaited(SoundFx.play('isles_turn', volume: 0.6));
+              },
+              icon: Icon(
+                on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                color: Look.parchment.withValues(alpha: 0.7),
+              ),
+            );
+          },
         ),
         IconButton(
           tooltip: 'How to play',

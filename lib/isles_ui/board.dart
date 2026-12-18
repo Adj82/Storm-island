@@ -84,6 +84,55 @@ class BoardTargets {
   int get hashCode => Object.hash(corners.length, sides.length, tiles.length);
 }
 
+/// The match's music and the game's sound cues (dice, building, ruin, a 7...), for as long as
+/// the match is on screen, whichever board shows it: the 2D board is only there while the 3D
+/// board loads, so it must not own them.
+class MatchSounds extends StatefulWidget {
+  const MatchSounds({super.key, required this.game, required this.version, required this.child});
+
+  final Game game;
+
+  /// Changes whenever [game] does.
+  final int version;
+  final Widget child;
+
+  @override
+  State<MatchSounds> createState() => _MatchSoundsState();
+}
+
+class _MatchSoundsState extends State<MatchSounds> {
+  late BoardSnapshot _seen;
+
+  @override
+  void initState() {
+    super.initState();
+    _seen = BoardSnapshot.of(widget.game);
+    SoundFx.startMusic();
+  }
+
+  @override
+  void didUpdateWidget(MatchSounds old) {
+    super.didUpdateWidget(old);
+    if (old.version != widget.version || !identical(old.game, widget.game)) {
+      if (identical(old.game, widget.game)) {
+        for (final (name, delay) in _seen.soundsTo(widget.game)) {
+          SoundFx.later(name, delay);
+        }
+      }
+      _seen = BoardSnapshot.of(widget.game);
+    }
+  }
+
+  @override
+  void dispose() {
+    SoundFx.stopMusic();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 class IslesBoard extends StatefulWidget {
   const IslesBoard({
     super.key,
@@ -156,8 +205,8 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _seen = BoardSnapshot.of(widget.game);
+    // the 2D board's own sea; the music and the game's cues are [MatchSounds]'
     SoundFx.loop('isles_ambience', volume: 0.3);
-    SoundFx.startMusic();
     _art.addListener(_artChanged);
     _artChanged();
   }
@@ -174,9 +223,6 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     if (old.version != widget.version || !identical(old.game, widget.game)) {
       if (identical(old.game, widget.game)) {
         if (_art.ready) _fx.addAll(_seen.changesTo(widget.game, _clock.value));
-        for (final (name, delay) in _seen.soundsTo(widget.game)) {
-          SoundFx.later(name, delay);
-        }
       }
       _seen = BoardSnapshot.of(widget.game);
     }
@@ -186,7 +232,6 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   void dispose() {
     _art.removeListener(_artChanged);
     SoundFx.stopLoop();
-    SoundFx.stopMusic();
     _ticker.dispose();
     _clock.dispose();
     super.dispose();

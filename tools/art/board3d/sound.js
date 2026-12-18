@@ -114,6 +114,8 @@ export function makeSound() {
 
   return {
     get on() { return on; },
+    // on and actually heard: a page told to start before any click is held silent by the browser
+    get running() { return on && !!ctx && ctx.state === 'running'; },
     // from a click or key press
     start() {
       if (!ctx) build();
