@@ -195,14 +195,10 @@ class SectionLabel extends StatelessWidget {
 /// Behind every menu: the island under its storm (the title art), darkened so text reads over
 /// it, with rain, drifting mist and lightning far out at sea.
 class StormBackdrop extends StatefulWidget {
-  const StormBackdrop({super.key, this.animation, this.islandRight = false});
+  const StormBackdrop({super.key, this.animation});
 
   /// Drive it from an existing loop; otherwise it runs its own.
   final Animation<double>? animation;
-
-  /// On a wide screen, draw the title art smaller with its island in the right half of the
-  /// screen (beside a headline on the left), its edges melting into the dark.
-  final bool islandRight;
 
   @override
   State<StormBackdrop> createState() => _StormBackdropState();
@@ -222,70 +218,56 @@ class _StormBackdropState extends State<StormBackdrop> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
-    final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return DecoratedBox(
       decoration: const BoxDecoration(color: Look.deepSea),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          LayoutBuilder(
-            builder: (context, box) {
-              final art = Image.asset(
-                'assets/isles/board/title.webp',
-                fit: BoxFit.cover,
-                alignment: const Alignment(0, 0.3),
-                filterQuality: FilterQuality.medium,
-                errorBuilder: (_, _, _) => const SizedBox(),
-              );
-              final size = box.biggest;
-              if (!widget.islandRight || size.width < 900) return art;
-              // the title art with its sea and sky carried on round it (tools/art/widen_title.py),
-              // covering the screen, with the island moved over into the right half
-              const pic = Size(4020, 2080);
-              const island = Offset(0.682, 0.555); // where the island stands on it
-              final k = math.max(size.width / pic.width, size.height / pic.height);
-              final w = pic.width * k, h = pic.height * k;
-              final dx = (size.width * 0.72 - island.dx * w).clamp(size.width - w, 0.0);
-              final dy = (size.height * 0.56 - island.dy * h).clamp(size.height - h, 0.0);
-              return Stack(
-                children: [
-                  Positioned(
-                    left: dx.roundToDouble(),
-                    top: dy.roundToDouble(),
-                    width: w.ceilToDouble() + 1,
-                    height: h.ceilToDouble() + 1,
-                    child: Image.asset(
-                      'assets/isles/board/title_wide.webp',
-                      fit: BoxFit.fill,
-                      filterQuality: FilterQuality.medium,
-                      errorBuilder: (_, _, _) => art,
-                    ),
-                  ),
-                ],
-              );
-            },
+          Image.asset(
+            'assets/isles/board/title.webp',
+            fit: BoxFit.cover,
+            alignment: const Alignment(0, 0.3),
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, _, _) => const SizedBox(),
           ),
           // darker at the top and bottom, and a little everywhere, so the menus read over it
-          DecoratedBox(
+          const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: widget.islandRight
-                    ? const [Color(0x8804070A), Color(0x1A04070A), Color(0x1A04070A), Color(0xAA04070A)]
-                    : const [Color(0xD904070A), Color(0xA604070A), Color(0xB804070A), Color(0xF204070A)],
-                stops: const [0, 0.35, 0.65, 1],
+                colors: [Color(0xD904070A), Color(0xA604070A), Color(0xB804070A), Color(0xF204070A)],
+                stops: [0, 0.35, 0.65, 1],
               ),
             ),
           ),
-          if (!widget.islandRight)
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(radius: 1.1, colors: [Color(0x0004070A), Color(0xB304070A)], stops: [0.45, 1]),
-              ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(radius: 1.1, colors: [Color(0x0004070A), Color(0xB304070A)], stops: [0.45, 1]),
             ),
-          RepaintBoundary(child: CustomPaint(painter: _WeatherPainter(calm ? const AlwaysStoppedAnimation(0.3) : _t))),
+          ),
+          StormWeather(animation: _t),
         ],
+      ),
+    );
+  }
+}
+
+/// Rain, mist and far lightning over whatever is behind it, on [animation]'s loop.
+class StormWeather extends StatelessWidget {
+  const StormWeather({super.key, required this.animation});
+
+  final Animation<double> animation;
+
+  @override
+  Widget build(BuildContext context) {
+    final calm = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: Size.infinite,
+          painter: _WeatherPainter(calm ? const AlwaysStoppedAnimation(0.3) : animation),
+        ),
       ),
     );
   }
