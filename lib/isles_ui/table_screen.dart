@@ -2185,11 +2185,24 @@ class _Board extends StatelessWidget {
         onTile: (h) => _tile(context, p, h),
       ),
     );
-    if (!board3dSupported || view3d == null) return flat(key: boardKey);
-    return ValueListenableBuilder<bool>(
-      valueListenable: Prefs.board3d,
-      builder: (context, on, _) {
-        if (!on) return flat(key: boardKey);
+    Widget board;
+    if (!board3dSupported || view3d == null) {
+      board = flat(key: boardKey);
+    } else {
+      board = _board3d(flat);
+    }
+    return MatchSounds(game: g, version: version, child: board);
+  }
+
+  Widget _board3d(Widget Function({Key? key}) flat) {
+    final p = t.me ?? 0;
+    final version = s.version * 10 + s.tool.index;
+    final targets = _targets();
+    // the sound setting too: the 3D board makes its own sea and wind
+    return ListenableBuilder(
+      listenable: Listenable.merge([Prefs.board3d, Prefs.sound]),
+      builder: (context, _) {
+        if (!Prefs.board3d.value) return flat(key: boardKey);
         // the 3D board has its own camera: no InteractiveViewer round it
         return Board3D(
           key: boardKey,
