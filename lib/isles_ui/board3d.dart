@@ -146,14 +146,19 @@ class _Board3DState extends State<Board3D> {
     'motion': !(MediaQuery.maybeDisableAnimationsOf(context) ?? false),
   };
 
+  /// The camera's rise from low over the water to the table's view plays once, the first time the
+  /// board appears (not after a reload or for a rematch).
+  bool _introSent = false;
+
   void _sendAll() {
     final g = widget.game;
     _frame.send('init', {
       ...board3dInit(g),
       'state': board3dState(g),
       'targets': board3dTargets(widget.targets, widget.player),
-      'settings': _settings,
+      'settings': {..._settings, if (!_introSent) 'intro': true},
     });
+    _introSent = true;
     _snap = BoardSnapshot.of(g);
   }
 
