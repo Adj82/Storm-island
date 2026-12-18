@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide Action;
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 
@@ -16,10 +17,12 @@ import 'art.dart';
 import 'board.dart';
 import 'board3d.dart';
 import 'cards.dart';
+import 'chronicle.dart';
 import 'dice.dart';
 import 'fx.dart' show ForgeButton, MatchBackdrop, Metal;
 import 'island_scene.dart';
 import 'look.dart';
+import 'match_settings.dart';
 import 'rules_sheet.dart';
 import 'quick_chat.dart';
 import 'table.dart';
@@ -177,7 +180,7 @@ class _TableState extends State<_Table> {
     final fresh = h.sublist(_seen);
     _seen = h.length;
     if (fresh.isEmpty || fresh.length > 8) return;
-    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return;
+    if ((MediaQuery.maybeDisableAnimationsOf(context) ?? false) || Prefs.calm.value) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _launch(t, g, fresh);
     });
@@ -361,65 +364,113 @@ class _TableState extends State<_Table> {
         WidgetsBinding.instance.addPostFrameCallback((_) => _measureSlot());
         return _Incoming(
           _incoming(),
-          child: Scaffold(
-            body: Stack(
-              children: [
-                // the dusk sea and the volcano far off, then the island in its own water,
-                // under the bars and the players' cards
-                const Positioned.fill(child: MatchBackdrop()),
-                Positioned.fill(
-                  child: SizedBox.expand(
-                    key: _sea,
-                    child: _Board(
-                      t,
-                      s,
-                      boardKey: _board,
-                      inset: _inset,
-                      view3d: _view3d,
-                      interactive: !t.mustPass && !t.game.isOver && t.tutor?.showing == null,
-                    ),
-                  ),
-                ),
-                SafeArea(
-                  child: Stack(
-                    key: _stack,
-                    children: [
-                      Positioned.fill(
-                        child: LayoutBuilder(
-                          builder: (context, box) {
-                            final wide = box.maxWidth >= 900 && box.maxWidth >= box.maxHeight * 1.2;
-                            return wide ? _wide(t, s) : _narrow(t, s);
-                          },
+          child: CallbackShortcuts(
+            bindings: _keys(context, t),
+            child: Focus(
+              autofocus: true,
+              child: Scaffold(
+                body: Stack(
+                  children: [
+                    // the dusk sea and the volcano far off, then the island in its own water,
+                    // under the bars and the players' cards
+                    const Positioned.fill(child: MatchBackdrop()),
+                    Positioned.fill(
+                      child: SizedBox.expand(
+                        key: _sea,
+                        child: _Board(
+                          t,
+                          s,
+                          boardKey: _board,
+                          inset: _inset,
+                          view3d: _view3d,
+                          interactive: !t.mustPass && !t.game.isOver && t.tutor?.showing == null,
                         ),
                       ),
-                      Positioned.fill(child: _FlightLayer(_flights, _callouts, _clock, _landed)),
-                      if (t.online != null) Positioned.fill(child: _Bubbles(t, _seats, _stack)),
-                      if (t.mustPass) _PassCurtain(t),
-                      if (t.game.isOver) _GameOver(t),
-                      if (t.tutor?.showing != null) ...[
-                        const Positioned.fill(child: ModalBarrier(color: Color(0x66000000), dismissible: false)),
-                        Positioned(
-                          left: 12,
-                          right: 12,
-                          top: 64,
-                          child: Center(
-                            child: CoachCard(
-                              tutor: t.tutor!,
-                              onDone: t.lessonDone,
-                              onSkip: () => t.lessonDone(skipAll: true),
+                    ),
+                    SafeArea(
+                      child: Stack(
+                        key: _stack,
+                        children: [
+                          Positioned.fill(
+                            child: LayoutBuilder(
+                              builder: (context, box) {
+                                final wide = box.maxWidth >= 900 && box.maxWidth >= box.maxHeight * 1.2;
+                                return wide ? _wide(t, s) : _narrow(t, s);
+                              },
                             ),
                           ),
-                        ),
-                      ],
-                    ],
-                  ),
+                          Positioned.fill(child: _FlightLayer(_flights, _callouts, _clock, _landed)),
+                          if (t.online != null) Positioned.fill(child: _Bubbles(t, _seats, _stack)),
+                          if (t.mustPass) _PassCurtain(t),
+                          if (t.game.isOver) _GameOver(t),
+                          if (t.tutor?.showing != null) ...[
+                            const Positioned.fill(child: ModalBarrier(color: Color(0x66000000), dismissible: false)),
+                            Positioned(
+                              left: 12,
+                              right: 12,
+                              top: 64,
+                              child: Center(
+                                child: CoachCard(
+                                  tutor: t.tutor!,
+                                  onDone: t.lessonDone,
+                                  onSkip: () => t.lessonDone(skipAll: true),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );
       },
     );
+  }
+
+  /// The match's keyboard shortcuts (see [matchShortcuts]).
+  Map<ShortcutActivator, VoidCallback> _keys(BuildContext context, TableCubit t) {
+    final g = t.game;
+    final me = t.me;
+    bool free() => me != null && t.myMove && g.phase == Phase.play && g.offer == null && g.discarding.isEmpty;
+    void roll() {
+      if (free() && !g.rolled && !g.placingTotem) t.act(Roll(me!));
+    }
+
+    void endTurn() {
+      if (free() && g.rolled && !g.placingTotem) t.act(EndTurn(me!));
+    }
+
+    void tool(Tool k) {
+      if (free() && g.rolled && !g.placingTotem) t.setTool(k);
+    }
+
+    void trade() {
+      if (free() && g.rolled && !g.placingTotem) {
+        showDialog<void>(context: context, builder: (_) => _TradeDialog(t, me!));
+      }
+    }
+
+    return {
+      const SingleActivator(LogicalKeyboardKey.space): roll,
+      const CharacterActivator('r'): roll,
+      const CharacterActivator('e'): endTurn,
+      const SingleActivator(LogicalKeyboardKey.enter): endTurn,
+      const CharacterActivator('1'): () => tool(Tool.passage),
+      const CharacterActivator('2'): () => tool(Tool.inn),
+      const CharacterActivator('3'): () => tool(Tool.guildhall),
+      const CharacterActivator('x'): () => tool(Tool.expedition),
+      const CharacterActivator('t'): trade,
+      const SingleActivator(LogicalKeyboardKey.escape): () {
+        if (t.state.tool != Tool.none) t.setTool(t.state.tool);
+      },
+      const CharacterActivator('c'): () => showChronicle(context, t),
+      const CharacterActivator('s'): () => showMatchSettings(context, t),
+      const CharacterActivator('?'): () => showDialog<void>(context: context, builder: (_) => const ShortcutsCard()),
+    };
   }
 
   /// The resource cards still flying to each seat.
@@ -469,7 +520,14 @@ class _TableState extends State<_Table> {
               Positioned(top: 6, right: 10, width: w, child: _seat(t, 1, compact: false)),
               Positioned(bottom: 6, right: 10, width: w, child: _seat(t, 2, compact: false)),
               Positioned(bottom: 6, left: 10, width: w, child: _seat(t, 3, compact: false)),
-              Positioned(bottom: 8, left: w + 30, right: w + 30, child: _hud(_Banner(t, s))),
+              Positioned(bottom: 8, left: w + 30, right: w + 30, child: _hud(_Banner(t, s, events: false))),
+              Positioned(
+                left: 10,
+                width: w,
+                top: 0,
+                bottom: 0,
+                child: Center(child: _hud(ChronicleFeed(t.game, onOpen: () => showChronicle(context, t)))),
+              ),
             ],
           ),
         ),
@@ -904,7 +962,7 @@ class _SeatCard extends StatelessWidget {
         for (final a in awards) _AwardBadge(a, compact: compact),
       ],
     );
-    return AnimatedContainer(
+    final card = AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       padding: EdgeInsets.fromLTRB(compact ? 6 : 10, compact ? 5 : 8, compact ? 8 : 12, compact ? 5 : 8),
       margin: EdgeInsets.symmetric(vertical: compact ? 3 : 0),
@@ -960,11 +1018,97 @@ class _SeatCard extends StatelessWidget {
                   Text(status, style: const TextStyle(fontSize: 11, color: Colors.white54)),
                 const SizedBox(height: 3),
                 stats,
+                SizedBox(height: compact ? 4 : 6),
+                _PointsTrack(shown, colour, compact: compact),
               ],
             ),
           ),
         ],
       ),
+    );
+    return active ? _Breathe(colour: colour, radius: compact ? 14 : 20, child: card) : card;
+  }
+}
+
+/// Points toward the target as a row of small gems: lit up to the score, gold past it.
+class _PointsTrack extends StatelessWidget {
+  const _PointsTrack(this.points, this.colour, {required this.compact});
+  final int points;
+  final Color colour;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = compact ? 5.0 : 7.0;
+    return Row(
+      children: [
+        for (var i = 0; i < Rules.targetPoints; i++)
+          Expanded(
+            child: Container(
+              height: size,
+              margin: EdgeInsets.only(right: i == Rules.targetPoints - 1 ? 0 : 2),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(size / 2),
+                gradient: i < points
+                    ? LinearGradient(
+                        colors: [Color.lerp(colour, Colors.white, 0.35)!, colour],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      )
+                    : null,
+                color: i < points ? null : Colors.white.withValues(alpha: 0.08),
+                boxShadow: [if (i < points) BoxShadow(color: colour.withValues(alpha: 0.5), blurRadius: 4)],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A slow glow that swells and fades round [child]: whose turn it is, what to press.
+class _Breathe extends StatefulWidget {
+  const _Breathe({required this.child, required this.colour, this.radius = 14});
+  final Widget child;
+  final Color colour;
+  final double radius;
+
+  @override
+  State<_Breathe> createState() => _BreatheState();
+}
+
+class _BreatheState extends State<_Breathe> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (Prefs.calm.value || (MediaQuery.maybeDisableAnimationsOf(context) ?? false)) return widget.child;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, child) {
+        final k = Curves.easeInOut.transform(_c.value);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(widget.radius),
+            boxShadow: [
+              BoxShadow(
+                color: widget.colour.withValues(alpha: 0.18 + 0.3 * k),
+                blurRadius: 10 + 16 * k,
+                spreadRadius: k * 2,
+              ),
+            ],
+          ),
+          child: child,
+        );
+      },
+      child: widget.child,
     );
   }
 }
@@ -1072,36 +1216,99 @@ IconData _awardIcon(Award a) => switch (a) {
 
 /// A hint for the player on the device, or else the latest thing that happened.
 class _Banner extends StatelessWidget {
-  const _Banner(this.t, this.s);
+  const _Banner(this.t, this.s, {this.events = true});
   final TableCubit t;
   final TableState s;
+
+  /// Show the latest event when there is no hint (off when the chronicle feed shows it).
+  final bool events;
 
   @override
   Widget build(BuildContext context) {
     final g = t.game;
-    final hint = _hint(t, s);
-    final text = hint ?? (g.log.isEmpty ? '' : g.log.last);
-    return IgnorePointer(
-      child: Center(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 400),
-          child: Container(
-            key: ValueKey(text),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: hint != null ? Look.bronze : Colors.white70, fontSize: 13.5),
+    return ValueListenableBuilder<bool>(
+      valueListenable: Prefs.hints,
+      builder: (context, hints, _) {
+        final hint = hints ? _hint(t, s) : null;
+        final last = g.log.isEmpty ? '' : g.log.last;
+        if (hint == null && (!events || last.isEmpty)) return const SizedBox.shrink();
+        final yours = hint != null && t.myMove;
+        final Widget body;
+        if (hint != null) {
+          body = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                yours ? Icons.touch_app_rounded : Icons.hourglass_top_rounded,
+                size: 18,
+                color: yours ? Look.ember : Colors.white54,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  hint,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: yours ? const Color(0xFFFFE1B8) : Colors.white70,
+                    fontSize: 13.5,
+                    fontWeight: yours ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          );
+        } else {
+          body = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ChronicleSeal(ChronicleKind.of(last), size: 22),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text.rich(
+                  chronicleSpan(last, g, const TextStyle(color: Colors.white, fontSize: 13.5), icon: 17),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          );
+        }
+        return IgnorePointer(
+          child: Center(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              transitionBuilder: (child, a) => FadeTransition(
+                opacity: a,
+                child: SlideTransition(
+                  position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(a),
+                  child: child,
+                ),
+              ),
+              child: Container(
+                key: ValueKey(hint ?? last),
+                padding: const EdgeInsets.fromLTRB(12, 7, 16, 7),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: yours
+                        ? const [Color(0xE63A2210), Color(0xE61C1008)]
+                        : [Colors.black.withValues(alpha: 0.62), Colors.black.withValues(alpha: 0.5)],
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: yours ? Look.ember.withValues(alpha: 0.75) : Colors.white.withValues(alpha: 0.08),
+                  ),
+                  boxShadow: [if (yours) BoxShadow(color: Look.ember.withValues(alpha: 0.25), blurRadius: 16)],
+                ),
+                child: body,
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -1140,7 +1347,12 @@ String? _hint(TableCubit t, TableState s) {
     return 'Tap any tile to move the totem there and take 1 resource from a rival on it. '
         'The next Flood or Volcano also hits the totem\'s tile.';
   }
-  if (!g.rolled) return 'Your turn: roll the dice.';
+  if (!g.rolled) {
+    final n = g.players[me].hand.total;
+    return n > Rules.handLimit
+        ? 'Your turn: roll the dice. You hold $n cards, so a 7 makes you discard ${n ~/ 2}.'
+        : 'Your turn: roll the dice.';
+  }
   return switch (s.tool) {
     Tool.passage =>
       g.freePassages > 0 ? 'Tap a glowing side to build a free Passage.' : 'Tap a glowing side to build a Passage.',
@@ -1149,7 +1361,7 @@ String? _hint(TableCubit t, TableState s) {
     Tool.expedition => 'Tap a tile: the number shows what it gives this round.',
     Tool.ward => 'Tap one of your buildings to guard it with the Storm Ward.',
     Tool.none when g.finalRound =>
-      'FINAL ROUND: ${g.players[g.reached.first].name} has ${Rules.targetPoints} points. '
+      'FINAL ROUND: ${g.players[g.reached.first].name} reached ${Rules.targetPoints} points. '
           'Highest score when the round ends wins.',
     Tool.none =>
       g.freePassages > 0
@@ -1445,6 +1657,25 @@ class _Moves extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final me = t.me;
+    // an offer of mine waits for its answer: it can be withdrawn while they think
+    if (g.offer case final o? when me != null && o.from == me && !g.isOver && !t.timedOut) {
+      return Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _OfferCard(g, o, mine: true),
+          ForgeButton(
+            key: const Key('withdrawOffer'),
+            metal: Metal.iron,
+            icon: Icons.undo_rounded,
+            label: 'Withdraw',
+            onTap: () => t.act(CancelOffer(me)),
+          ),
+        ],
+      );
+    }
     if (g.isOver || !t.myMove || me == null || g.phase == Phase.setup) return const SizedBox(height: 4);
 
     Widget wrap(List<Widget> children) => Wrap(
@@ -1479,45 +1710,61 @@ class _Moves extends StatelessWidget {
       if (o.to == me) {
         final left = Rules.maxCounters - o.counters;
         return wrap([
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('You get ', style: TextStyle(color: Colors.white60)),
-              BagChips(o.give, size: 18),
-              const Text('   for   ', style: TextStyle(color: Colors.white60)),
-              BagChips(o.get, size: 18),
-            ],
+          _OfferCard(g, o),
+          Tooltip(
+            message: g.validate(AnswerOffer(me, accept: true)) ?? 'Take the trade',
+            child: ForgeButton(
+              key: const Key('acceptOffer'),
+              icon: Icons.handshake_rounded,
+              label: 'Accept',
+              onTap: g.validate(AnswerOffer(me, accept: true)) == null
+                  ? () => t.act(AnswerOffer(me, accept: true))
+                  : null,
+            ),
           ),
-          FilledButton(
-            onPressed: g.validate(AnswerOffer(me, accept: true)) == null
-                ? () => t.act(AnswerOffer(me, accept: true))
-                : null,
-            child: const Text('Accept'),
+          ForgeButton(
+            metal: Metal.iron,
+            icon: Icons.close_rounded,
+            label: 'Decline',
+            onTap: () => t.act(AnswerOffer(me, accept: false)),
           ),
-          OutlinedButton(onPressed: () => t.act(AnswerOffer(me, accept: false)), child: const Text('Decline')),
           Tooltip(
             message: 'Send back a changed offer. $left more on this trade.',
-            child: OutlinedButton.icon(
-              onPressed: o.canCounter
+            child: ForgeButton(
+              metal: Metal.iron,
+              icon: Icons.reply_rounded,
+              label: o.canCounter ? 'Counter ($left)' : 'No counters left',
+              onTap: o.canCounter
                   ? () => showDialog<void>(context: context, builder: (_) => _CounterDialog(t, me, o))
                   : null,
-              icon: const Icon(Icons.reply, size: 18),
-              label: Text(o.canCounter ? 'Counter ($left left)' : 'No counters left'),
             ),
           ),
         ]);
       }
-      return wrap([OutlinedButton(onPressed: () => t.act(CancelOffer(me)), child: const Text('Withdraw the offer'))]);
+      return wrap([
+        _OfferCard(g, o, mine: true),
+        ForgeButton(
+          metal: Metal.iron,
+          icon: Icons.undo_rounded,
+          label: 'Withdraw',
+          onTap: () => t.act(CancelOffer(me)),
+        ),
+      ]);
     }
 
     if (!g.rolled) {
       return wrap([
-        ForgeButton(
-          metal: Metal.ember,
-          big: true,
-          icon: Icons.casino,
-          label: 'Roll the dice',
-          onTap: g.placingTotem ? null : () => t.act(Roll(me)),
+        _Breathe(
+          colour: Look.ember,
+          radius: 12,
+          child: ForgeButton(
+            metal: Metal.ember,
+            big: true,
+            key: const Key('roll'),
+            icon: Icons.casino_rounded,
+            label: 'Roll the dice',
+            onTap: g.placingTotem ? null : () => t.act(Roll(me)),
+          ),
         ),
       ]);
     }
@@ -1557,6 +1804,7 @@ class _Moves extends StatelessWidget {
           cost: k == BuildKind.passage && g.freePassages > 0 ? null : Rules.cost(k),
           why: blocked(k),
           selected: s.tool == tk,
+          keyHint: '${tk.index}',
           onTap: () => t.setTool(tk),
         ),
       _MoveButton(
@@ -1573,16 +1821,93 @@ class _Moves extends StatelessWidget {
           icon: Icons.explore,
           title: 'Expedition ×${free.length}',
           selected: s.tool == Tool.expedition,
+          keyHint: 'X',
           onTap: () => t.setTool(Tool.expedition),
         ),
       _MoveButton(
         icon: Icons.swap_horiz,
         title: 'Trade',
         selected: false,
+        keyHint: 'T',
         onTap: () => showDialog<void>(context: context, builder: (_) => _TradeDialog(t, me)),
       ),
-      ForgeButton(icon: Icons.hourglass_bottom, label: 'End turn', onTap: () => t.act(EndTurn(me))),
+      Tooltip(
+        message: 'Pass the turn on · Key E',
+        child: ForgeButton(
+          key: const Key('endTurn'),
+          metal: Metal.ember,
+          icon: Icons.hourglass_bottom_rounded,
+          label: 'End turn',
+          onTap: () => t.act(EndTurn(me)),
+        ),
+      ),
     ]);
+  }
+}
+
+/// A trade on the table, as a card with the offerer's seal: what each side gets.
+class _OfferCard extends StatelessWidget {
+  const _OfferCard(this.g, this.o, {this.mine = false});
+  final Game g;
+  final Offer o;
+
+  /// The player on the device made it and waits for the answer.
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    const note = TextStyle(color: Colors.white60, fontSize: 12);
+    final from = g.players[o.from].name;
+    final to = g.players[o.to].name;
+    final colour = Look.player(mine ? o.to : o.from);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 7, 16, 7),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color.lerp(const Color(0xFF1E1813), colour, 0.18)!, const Color(0xF0110D0A)],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colour.withValues(alpha: 0.8), width: 1.4),
+        boxShadow: [BoxShadow(color: colour.withValues(alpha: 0.3), blurRadius: 16)],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Sigil(mine ? o.to : o.from, mine ? to : from, size: 36),
+          const SizedBox(width: 10),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                mine
+                    ? 'Waiting for $to${o.waiting.isEmpty ? '' : ' (then ${o.waiting.length} more)'}'
+                    : o.counters == 0
+                    ? '$from offers a trade'
+                    : '$from counters',
+                style: const TextStyle(fontFamily: 'Cinzel', fontWeight: FontWeight.w700, color: Look.parchment),
+              ),
+              const SizedBox(height: 3),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(mine ? 'You give ' : 'You get ', style: note),
+                  BagChips(o.give, size: 20),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Icon(Icons.swap_horiz_rounded, size: 18, color: Look.bronze),
+                  ),
+                  Text(mine ? 'You get ' : 'You give ', style: note),
+                  BagChips(o.get, size: 20),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -1595,8 +1920,12 @@ class _MoveButton extends StatefulWidget {
     this.cost,
     this.why,
     this.note,
+    this.keyHint,
   });
   final IconData icon;
+
+  /// The key that picks this move, shown on desktop.
+  final String? keyHint;
   final String title;
   final Bag? cost;
 
@@ -1621,7 +1950,10 @@ class _MoveButtonState extends State<_MoveButton> {
     final chosen = widget.selected;
     final edge = chosen ? Look.ember : Look.bronze.withValues(alpha: on ? (hover ? 0.9 : 0.5) : 0.15);
     return Tooltip(
-      message: widget.why ?? widget.note ?? widget.title,
+      message: [
+        widget.why ?? widget.note ?? widget.title,
+        if (widget.keyHint != null) 'Key ${widget.keyHint}',
+      ].join(' · '),
       child: MouseRegion(
         cursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
         onEnter: (_) => setState(() => hover = true),
@@ -1630,6 +1962,7 @@ class _MoveButtonState extends State<_MoveButton> {
           onTap: on ? widget.onTap : null,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
+            transform: Matrix4.translationValues(0, hover && on && !chosen ? -2 : 0, 0),
             padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -1926,47 +2259,34 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = t.game;
-    void showLog() => showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Look.panel,
-      builder: (_) => SafeArea(
-        child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: _Log(g)),
+    final phone = MediaQuery.sizeOf(context).width < 600;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 4, 8, 4),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.black.withValues(alpha: 0.55), Colors.black.withValues(alpha: 0)],
+        ),
       ),
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
       child: Row(
         children: [
-          IconButton(
+          _BarButton(
             tooltip: t.online != null ? 'Leave the match' : 'Leave (the match is saved)',
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => Navigator.of(context).maybePop(),
+            icon: Icons.arrow_back_rounded,
+            onTap: () => Navigator.of(context).maybePop(),
           ),
-          Text(
-            g.phase == Phase.setup ? 'Setting up' : 'Round ${g.round}',
-            style: const TextStyle(
-              fontFamily: 'Cinzel',
-              fontSize: 19,
-              fontWeight: FontWeight.w700,
-              color: Look.parchment,
-            ),
-          ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
+          _RoundPlate(g),
+          const SizedBox(width: 10),
           if (t.online != null && !g.isOver) _TurnTimer(t),
           Expanded(child: _EventChip(g)),
-          if (!g.isOver && (t.online == null || (t.online!.isHost && !t.online!.endedEarly)))
-            IconButton(
-              key: const Key('endMatch'),
-              tooltip: 'End match',
-              icon: const Icon(Icons.stop_circle_outlined, color: Color(0xFFE0806A)),
-              onPressed: () => endMatch(context, t),
-            ),
           if (t.online != null && t.me != null)
-            IconButton(
+            _BarButton(
               key: const Key('chat'),
               tooltip: 'Quick chat',
-              icon: const Icon(Icons.chat_bubble_outline_rounded),
-              onPressed: () => showModalBottomSheet<void>(
+              icon: Icons.chat_bubble_outline_rounded,
+              onTap: () => showModalBottomSheet<void>(
                 context: context,
                 backgroundColor: Look.panel,
                 builder: (sheet) => ChatPicker(
@@ -1977,61 +2297,167 @@ class _TopBar extends StatelessWidget {
                 ),
               ),
             ),
-          // a phone has no room for every button: the story and the sound go in a menu
-          if (MediaQuery.sizeOf(context).width < 600)
-            PopupMenuButton<String>(
-              tooltip: 'More',
-              icon: const Icon(Icons.more_vert_rounded),
-              onSelected: (v) => switch (v) {
-                'log' => showLog(),
-                'music' => Prefs.music.value = !Prefs.music.value,
-                'board3d' => Prefs.board3d.value = !Prefs.board3d.value,
-                _ => Prefs.sound.value = !Prefs.sound.value,
-              },
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'log', child: Text('What happened')),
-                CheckedPopupMenuItem(value: 'music', checked: Prefs.music.value, child: const Text('Music')),
-                CheckedPopupMenuItem(value: 'sound', checked: Prefs.sound.value, child: const Text('Sound effects')),
-                if (board3dSupported)
-                  CheckedPopupMenuItem(value: 'board3d', checked: Prefs.board3d.value, child: const Text('3D board')),
-              ],
-            )
-          else ...[
-            IconButton(tooltip: 'What happened', icon: const Icon(Icons.history_edu), onPressed: showLog),
-            ValueListenableBuilder<bool>(
-              valueListenable: Prefs.music,
-              builder: (context, on, _) => IconButton(
-                key: const Key('musicToggle'),
-                tooltip: on ? 'Music on' : 'Music off',
-                icon: Icon(on ? Icons.music_note_rounded : Icons.music_off_rounded),
-                onPressed: () => Prefs.music.value = !on,
-              ),
+          if (!phone)
+            _BarButton(
+              key: const Key('rules'),
+              tooltip: 'Rulebook',
+              icon: Icons.menu_book_rounded,
+              onTap: () => showRulesSheet(context),
             ),
-            ValueListenableBuilder<bool>(
-              valueListenable: Prefs.sound,
-              builder: (context, on, _) => IconButton(
-                tooltip: on ? 'Sound effects on' : 'Sound effects off',
-                icon: Icon(on ? Icons.volume_up_rounded : Icons.volume_off_rounded),
-                onPressed: () => Prefs.sound.value = !on,
-              ),
-            ),
-            if (board3dSupported)
-              ValueListenableBuilder<bool>(
-                valueListenable: Prefs.board3d,
-                builder: (context, on, _) => IconButton(
-                  key: const Key('board3dToggle'),
-                  tooltip: on ? '3D board: on' : '3D board: off',
-                  isSelected: on,
-                  icon: Icon(on ? Icons.view_in_ar_rounded : Icons.view_in_ar_outlined),
-                  onPressed: () => Prefs.board3d.value = !on,
-                ),
-              ),
-          ],
-          IconButton(tooltip: 'Rules', icon: const Icon(Icons.menu_book), onPressed: () => showRulesSheet(context)),
+          _BarButton(
+            key: const Key('chronicle'),
+            tooltip: 'The Chronicle: what happened (C)',
+            icon: Icons.history_edu_rounded,
+            onTap: () => showChronicle(context, t),
+          ),
+          _BarButton(
+            key: const Key('settings'),
+            tooltip: 'Settings (S)',
+            icon: Icons.settings_rounded,
+            glow: true,
+            onTap: () => showMatchSettings(context, t),
+          ),
         ],
       ),
     );
   }
+}
+
+/// The round, on a small bronze-edged plate; during the final round it burns gold.
+class _RoundPlate extends StatelessWidget {
+  const _RoundPlate(this.g);
+  final Game g;
+
+  @override
+  Widget build(BuildContext context) {
+    final gold = g.finalRound;
+    final text = g.phase == Phase.setup ? 'Setting up' : 'Round ${g.round}';
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 400),
+      padding: const EdgeInsets.fromLTRB(12, 5, 14, 5),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: gold ? const [Color(0xFF5A4214), Color(0xFF2A1E08)] : const [Color(0xFF2E261E), Color(0xFF17120E)],
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: (gold ? const Color(0xFFF2C14E) : Look.bronze).withValues(alpha: 0.7)),
+        boxShadow: [
+          const BoxShadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 3)),
+          if (gold) BoxShadow(color: const Color(0xFFF2C14E).withValues(alpha: 0.35), blurRadius: 16),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            gold ? Icons.flag_rounded : Icons.wb_twilight_rounded,
+            size: 16,
+            color: gold ? const Color(0xFFF2C14E) : Look.bronze,
+          ),
+          const SizedBox(width: 7),
+          Text(
+            text,
+            style: const TextStyle(
+              fontFamily: 'Cinzel',
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: Look.parchment,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A round bronze-rimmed button for the top bar.
+class _BarButton extends StatefulWidget {
+  const _BarButton({super.key, required this.tooltip, required this.icon, required this.onTap, this.glow = false});
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool glow;
+
+  @override
+  State<_BarButton> createState() => _BarButtonState();
+}
+
+class _BarButtonState extends State<_BarButton> {
+  bool hover = false;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: widget.tooltip,
+    child: Semantics(
+      button: true,
+      label: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => hover = true),
+        onExit: (_) => setState(() => hover = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            width: 40,
+            height: 40,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                center: const Alignment(-0.3, -0.5),
+                colors: hover
+                    ? const [Color(0xFF4A3B28), Color(0xFF1E1812)]
+                    : const [Color(0xFF332A20), Color(0xFF15110D)],
+              ),
+              border: Border.all(color: Look.bronze.withValues(alpha: hover ? 0.95 : (widget.glow ? 0.7 : 0.45))),
+              boxShadow: [
+                const BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
+                if (hover || widget.glow)
+                  BoxShadow(color: Look.bronze.withValues(alpha: hover ? 0.4 : 0.15), blurRadius: 12),
+              ],
+            ),
+            child: Icon(widget.icon, size: 20, color: hover ? Look.parchment : const Color(0xFFE2C48E)),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Opens the chronicle beside the table; it keeps up with the match while open.
+void showChronicle(BuildContext context, TableCubit t) => showSidePanel(
+  context,
+  builder: (_, close) => BlocProvider.value(
+    value: t,
+    child: BlocBuilder<TableCubit, TableState>(builder: (_, _) => ChroniclePanel(t.game, onClose: close)),
+  ),
+);
+
+/// Opens the in-match settings.
+void showMatchSettings(BuildContext context, TableCubit t) {
+  final g = t.game;
+  final canEnd = !g.isOver && (t.online == null || (t.online!.isHost && !t.online!.endedEarly));
+  final keyboard = switch (Theme.of(context).platform) {
+    TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.fuchsia => MediaQuery.sizeOf(context).width >= 900,
+    _ => true,
+  };
+  showSidePanel(
+    context,
+    builder: (_, close) => MatchSettings(
+      close: close,
+      actions: MatchActions(
+        rules: () => showRulesSheet(context),
+        chronicle: () => showChronicle(context, t),
+        leave: () => Navigator.of(context).maybePop(),
+        endMatch: canEnd ? () => endMatch(context, t) : null,
+        shortcuts: keyboard ? () => showDialog<void>(context: context, builder: (_) => const ShortcutsCard()) : null,
+        hasBots: t.online == null && [for (var i = 0; i < g.playerCount; i++) t.isBot(i)].any((b) => b),
+      ),
+    ),
+  );
 }
 
 /// Online: how long the player to move has left before a bot moves for them.
@@ -2497,7 +2923,11 @@ class _TradeDialogState extends State<_TradeDialog> {
               ),
               const Text('Offer to a player', style: _heading),
               const SizedBox(height: 10),
-              const Text('Pick one or more. Each is asked in turn; the first to accept takes it.', style: _note),
+              Text(
+                'Pick one or more. Each is asked in turn; the first to accept takes it. '
+                '${_offersLeft == 1 ? '1 offer' : '$_offersLeft offers'} left this turn.',
+                style: _note,
+              ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -2508,6 +2938,33 @@ class _TradeDialogState extends State<_TradeDialog> {
                   _everyoneChoice(),
                 ],
               ),
+              if (_wants(hand) case final wants when wants.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text('Ask for what you need:', style: _note),
+                    for (final (name, cost) in wants)
+                      ActionChip(
+                        key: Key('want-$name'),
+                        visualDensity: VisualDensity.compact,
+                        backgroundColor: Look.bronze.withValues(alpha: 0.1),
+                        side: BorderSide(color: Look.bronze.withValues(alpha: 0.5)),
+                        avatar: const Icon(Icons.auto_fix_high_rounded, size: 16, color: Look.bronze),
+                        label: Text('$name (missing ${hand.shortfall(cost)})'),
+                        onPressed: () {
+                          final (give, want) = _fill(hand, cost);
+                          setState(() {
+                            offer = give;
+                            ask = want;
+                          });
+                        },
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               const Text('You give', style: _note),
               BagPicker(value: offer, max: hand, onChanged: (b) => setState(() => offer = b)),
@@ -2518,7 +2975,7 @@ class _TradeDialogState extends State<_TradeDialog> {
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton(
-                  onPressed: (offer.isEmpty && ask.isEmpty) || to.isEmpty
+                  onPressed: (offer.isEmpty && ask.isEmpty) || to.isEmpty || _offersLeft <= 0
                       ? null
                       : () {
                           final order = _order;
@@ -2526,6 +2983,7 @@ class _TradeDialogState extends State<_TradeDialog> {
                           if (widget.t.act(a) == null) Navigator.pop(context);
                         },
                   child: Text(switch (to.length) {
+                    _ when _offersLeft <= 0 => 'No offers left this turn',
                     0 => 'Pick a player',
                     1 => 'Offer to ${g.players[to.single].name}',
                     _ when to.length == g.playerCount - 1 => 'Offer to everyone',
@@ -2538,6 +2996,42 @@ class _TradeDialogState extends State<_TradeDialog> {
         ),
       ),
     );
+  }
+
+  int get _offersLeft => Rules.offersPerTurn - g.offersMade;
+
+  /// What the player is 1 to 3 cards short of, smallest gap first, to ask the table for.
+  List<(String, Bag)> _wants(Bag hand) {
+    final me = widget.me;
+    final all = [
+      if (g.passageSpots(me).isNotEmpty && g.passageCount(me) < Rules.maxPassages)
+        ('Passage', Rules.cost(BuildKind.passage)),
+      if (g.innSpots(me).isNotEmpty && g.inns(me) < Rules.maxInns) ('Inn', Rules.cost(BuildKind.inn)),
+      if (g.guildhalls(me) < Rules.maxGuildhalls && g.buildings.values.any((b) => b.owner == me && !b.guildhall))
+        ('Guildhall', Rules.cost(BuildKind.guildhall)),
+      if (g.deck.isNotEmpty) ('Lore card', Rules.cardCost),
+    ];
+    return [
+      for (final w in all)
+        if (hand.shortfall(w.$2).total case final n when n >= 1 && n <= 3) w,
+    ]..sort((a, b) => hand.shortfall(a.$2).total.compareTo(hand.shortfall(b.$2).total));
+  }
+
+  /// An offer for [cost]'s missing cards: as many spare cards (beyond [cost]) in return,
+  /// taken from what the hand holds most of.
+  (Bag, Bag) _fill(Bag hand, Bag cost) {
+    final ask = hand.shortfall(cost);
+    final spare = Bag({
+      for (final r in Resource.values)
+        if (hand[r] > cost[r]) r: hand[r] - cost[r],
+    });
+    final give = Bag();
+    for (var i = 0; i < ask.total && spare.total > 0; i++) {
+      final r = Resource.values.reduce((a, b) => spare[b] > spare[a] ? b : a);
+      spare[r] = spare[r] - 1;
+      give[r] = give[r] + 1;
+    }
+    return (give, ask);
   }
 
   Widget _row(String label, List<Widget> cards) => Row(
@@ -2676,28 +3170,6 @@ Widget _stat(IconData icon, int n, [String? tooltip]) {
       : Tooltip(message: tooltip, child: w);
 }
 
-class _Log extends StatelessWidget {
-  const _Log(this.g);
-  final Game g;
-
-  @override
-  Widget build(BuildContext context) {
-    final lines = g.log.reversed.take(40).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('What happened', style: TextStyle(color: Colors.white60)),
-        const SizedBox(height: 4),
-        for (var i = 0; i < lines.length; i++)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 1.5),
-            child: Text(lines[i], style: TextStyle(fontSize: 13, color: i == 0 ? Colors.white : Colors.white60)),
-          ),
-      ],
-    );
-  }
-}
-
 // ---- Overlays --------------------------------------------------------------------------------
 
 class _PassCurtain extends StatelessWidget {
@@ -2777,104 +3249,218 @@ class _PassCurtain extends StatelessWidget {
   }
 }
 
-class _GameOver extends StatelessWidget {
+class _GameOver extends StatefulWidget {
   const _GameOver(this.t);
   final TableCubit t;
 
+  @override
+  State<_GameOver> createState() => _GameOverState();
+}
+
+class _GameOverState extends State<_GameOver> {
   static const _ranks = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+
+  /// The panel is folded away so the final island can be looked at.
+  bool _peek = false;
+
+  TableCubit get t => widget.t;
 
   @override
   Widget build(BuildContext context) {
     final g = t.game;
-    final order = [for (var i = 0; i < g.playerCount; i++) i]..sort((a, b) => g.points(b).compareTo(g.points(a)));
     final w = g.winner!;
+    // the winner first (on a tie they got there first), then by points
+    final order = [for (var i = 0; i < g.playerCount; i++) i]
+      ..sort(
+        (a, b) => a == w
+            ? -1
+            : b == w
+            ? 1
+            : g.points(b).compareTo(g.points(a)),
+      );
+    if (_peek) {
+      return Positioned(
+        right: 16,
+        bottom: 16,
+        child: ForgeButton(
+          icon: Icons.emoji_events_rounded,
+          label: 'Show the results',
+          onTap: () => setState(() => _peek = false),
+        ),
+      );
+    }
+    final won = t.me == w;
     return Positioned.fill(
       child: Container(
-        color: Colors.black.withValues(alpha: 0.72),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.all(16),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.fromLTRB(26, 28, 26, 22),
-          decoration: Look.card(radius: 18, glow: 0.12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Sigil(w, g.players[w].name, size: 76),
-              const SizedBox(height: 16),
-              const Text('THE ISLAND IS WON', style: Look.label),
-              const SizedBox(height: 4),
-              Text(
-                g.players[w].name,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Cinzel',
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  color: Look.parchment,
-                  shadows: [Shadow(color: Look.player(w).withValues(alpha: 0.6), blurRadius: 18)],
-                ),
-              ),
-              Text('in round ${g.round}', style: const TextStyle(color: Colors.white54)),
-              const SizedBox(height: 18),
-              const Divider(color: Look.bronzeDark, height: 1),
-              const SizedBox(height: 10),
-              for (final (i, p) in order.indexed)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 34,
-                        child: Text(
-                          _ranks[i],
-                          style: TextStyle(fontFamily: 'Cinzel', color: i == 0 ? Look.bronze : Colors.white38),
-                        ),
-                      ),
-                      CircleAvatar(radius: 6, backgroundColor: Look.player(p)),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text(g.players[p].name, overflow: TextOverflow.ellipsis)),
-                      _stat(Icons.cottage_outlined, g.inns(p)),
-                      _stat(Icons.fort_outlined, g.guildhalls(p)),
-                      const SizedBox(width: 12),
-                      Text(
-                        '${g.points(p)}',
-                        style: const TextStyle(
-                          fontFamily: 'Cinzel',
-                          fontWeight: FontWeight.w800,
-                          fontSize: 20,
-                          color: Look.parchment,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 22),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  OutlinedButton(onPressed: () => Navigator.of(context).maybePop(), child: const Text('Home')),
-                  if (t.online == null) const SizedBox(width: 12),
-                  if (t.online == null)
-                    FilledButton(
-                      onPressed: () => Navigator.of(context).pushReplacement(
-                        MaterialPageRoute<void>(
-                          builder: (_) => TableScreen(
-                            config: GameConfig(
-                              seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
-                              names: g.config.names,
-                            ),
-                            seats: t.seats,
-                          ),
-                        ),
-                      ),
-                      child: const Text('Play again'),
-                    ),
-                ],
-              ),
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            radius: 1.1,
+            colors: [
+              Color.lerp(Colors.black, Look.player(w), 0.16)!.withValues(alpha: 0.72),
+              Colors.black.withValues(alpha: 0.88),
             ],
           ),
         ),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.all(16),
+        child: SingleChildScrollView(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 650),
+            curve: Curves.easeOutBack,
+            builder: (context, k, child) => Opacity(
+              opacity: k.clamp(0, 1),
+              child: Transform.scale(scale: 0.9 + 0.1 * k, child: child),
+            ),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 500),
+              padding: const EdgeInsets.fromLTRB(26, 28, 26, 22),
+              decoration: Look.card(radius: 22, glow: 0.16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Icon(
+                        Icons.emoji_events_rounded,
+                        size: 120,
+                        color: const Color(0xFFF2C14E).withValues(alpha: 0.14),
+                      ),
+                      Sigil(w, g.players[w].name, size: 80),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(won ? 'YOU HAVE WON THE ISLAND' : 'THE ISLAND IS WON', style: Look.label),
+                  const SizedBox(height: 4),
+                  Text(
+                    g.players[w].name,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Cinzel',
+                      fontSize: 36,
+                      fontWeight: FontWeight.w800,
+                      color: Look.parchment,
+                      shadows: [Shadow(color: Look.player(w).withValues(alpha: 0.7), blurRadius: 22)],
+                    ),
+                  ),
+                  Text('with ${g.points(w)} points in round ${g.round}', style: const TextStyle(color: Colors.white54)),
+                  const SizedBox(height: 18),
+                  const Divider(color: Look.bronzeDark, height: 1),
+                  const SizedBox(height: 10),
+                  for (final (i, p) in order.indexed) _row(g, i, p),
+                  const SizedBox(height: 22),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      ForgeButton(
+                        metal: Metal.iron,
+                        icon: Icons.home_rounded,
+                        label: 'Home',
+                        onTap: () => Navigator.of(context).maybePop(),
+                      ),
+                      ForgeButton(
+                        metal: Metal.iron,
+                        icon: Icons.landscape_rounded,
+                        label: 'See the island',
+                        onTap: () => setState(() => _peek = true),
+                      ),
+                      if (t.online == null)
+                        ForgeButton(
+                          key: const Key('playAgain'),
+                          icon: Icons.replay_rounded,
+                          label: 'Play again',
+                          onTap: () => Navigator.of(context).pushReplacement(
+                            MaterialPageRoute<void>(
+                              builder: (_) => TableScreen(
+                                config: GameConfig(
+                                  seed: DateTime.now().millisecondsSinceEpoch & 0x7fffffff,
+                                  names: g.config.names,
+                                ),
+                                seats: t.seats,
+                                levels: t.levels,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// One player's place and where their points came from.
+  Widget _row(Game g, int rank, int p) {
+    final relics = g.players[p].has(DevCard.relic);
+    final held = [
+      for (final a in Award.values)
+        if (g.awards[a] == p) a.label,
+    ];
+    final inns = g.inns(p), halls = g.guildhalls(p);
+    final parts = [
+      if (inns > 0) '$inns Inn${inns == 1 ? '' : 's'}',
+      if (halls > 0) '$halls Guildhall${halls == 1 ? '' : 's'} (${halls * Rules.guildhallPoints})',
+      for (final a in held) '$a (${Rules.awardPoints})',
+      if (relics > 0) '$relics Ancient Relic${relics == 1 ? '' : 's'}',
+    ];
+    final first = rank == 0;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+      decoration: BoxDecoration(
+        color: first ? const Color(0xFFF2C14E).withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: first ? const Color(0xFFF2C14E).withValues(alpha: 0.5) : Colors.white10),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 30,
+            child: Text(
+              _ranks[rank],
+              style: TextStyle(
+                fontFamily: 'Cinzel',
+                fontWeight: FontWeight.w700,
+                color: first ? const Color(0xFFF2C14E) : Colors.white38,
+              ),
+            ),
+          ),
+          Sigil(p, g.players[p].name, size: 30),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  g.players[p].name,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: Look.parchment),
+                ),
+                Text(
+                  parts.isEmpty ? 'No buildings left' : parts.join(' · '),
+                  style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            '${g.points(p)}',
+            style: TextStyle(
+              fontFamily: 'Cinzel',
+              fontWeight: FontWeight.w800,
+              fontSize: 22,
+              color: first ? const Color(0xFFF2C14E) : Look.parchment,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart' hide Action;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stormbound_client/core/prefs.dart';
+import 'package:stormbound_client/isles_ui/chronicle.dart';
 import 'package:stormbound_client/isles/isles.dart';
 import 'package:stormbound_client/isles_ui/start_screen.dart';
 import 'package:stormbound_client/isles_ui/table.dart';
@@ -257,5 +259,62 @@ void main() {
     expect(t.game.history.whereType<Discard>().last.player, 0);
     expect(t.game.players[0].hand.total, before - owed);
     await t.close();
+  });
+
+  testWidgets('the settings gear opens the in-match settings, and the chronicle opens beside the table', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TableScreen(
+          config: config(4),
+          seats: const [Seat.human, Seat.bot, Seat.bot, Seat.bot],
+          autoplay: 120,
+          save: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(ChronicleFeed), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('settings')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Settings'), findsOneWidget);
+    final hints = Prefs.hints.value;
+    await tester.tap(find.byKey(const Key('setHints')));
+    await tester.pump();
+    expect(Prefs.hints.value, !hints);
+    Prefs.hints.value = hints;
+    await tester.tap(find.byKey(const Key('botSpeed-quick')));
+    await tester.pump();
+    expect(Prefs.botSpeed.value, 'quick');
+    Prefs.botSpeed.value = 'normal';
+    await tester.scrollUntilVisible(find.byKey(const Key('endMatch')), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.byKey(const Key('endMatch')), findsOneWidget);
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.byKey(const Key('chronicle')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('The Chronicle'), findsOneWidget);
+    expect(find.textContaining('ROUND '), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('chronicle lines are sorted into kinds', () {
+    expect(ChronicleKind.of('Asha rolls 8.'), ChronicleKind.roll);
+    expect(ChronicleKind.of('Asha gets 2 Wood.'), ChronicleKind.harvest);
+    expect(ChronicleKind.of('Asha builds an Inn.'), ChronicleKind.build);
+    expect(ChronicleKind.of('Ben declines Asha\'s offer.'), ChronicleKind.trade);
+    expect(ChronicleKind.of('Asha plays a Bounty and takes 2 Wood.'), ChronicleKind.lore);
+    expect(ChronicleKind.of('Asha moves the totem to the Forest 8.'), ChronicleKind.totem);
+    expect(ChronicleKind.of('Warning: next round a Flood will cover the whole coast.'), ChronicleKind.warning);
+    expect(ChronicleKind.of('The Flood strikes the whole coast.'), ChronicleKind.disaster);
+    expect(ChronicleKind.of('Asha takes the Great Passage.'), ChronicleKind.award);
+    expect(ChronicleKind.of('Asha wins with 10 points!'), ChronicleKind.finale);
   });
 }

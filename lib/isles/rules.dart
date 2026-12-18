@@ -165,6 +165,10 @@ abstract final class Rules {
   /// must be accepted or declined.
   static const maxCounters = 3;
 
+  /// How many trade offers a player may put to the table in one turn. Keeps a turn moving
+  /// (online, every answer would otherwise restart the turn timer).
+  static const offersPerTurn = 3;
+
   /// Harbours on the coast give a better rate to whoever has a building on one of their
   /// 2 corners: a general harbour takes 3 of anything, a special one 2 of its own resource.
   static const harbourRate = 3;
