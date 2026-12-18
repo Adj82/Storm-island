@@ -577,9 +577,9 @@ void main() {
       expect(Rules.cardCost.toJson(), {'wheat': 1, 'stone': 1, 'fish': 1});
     });
 
-    test('the deck: 24 cards, more Storm Wards than Totem Calls, shuffled by the seed', () {
+    test('the deck: 34 cards, more Storm Wards than Totem Calls, shuffled by the seed', () {
       final g = newGame();
-      expect(g.deck, hasLength(24));
+      expect(g.deck, hasLength(34));
       expect(
         g.deck.where((c) => c == DevCard.ward).length,
         greaterThan(g.deck.where((c) => c == DevCard.totem).length),
@@ -721,22 +721,243 @@ void main() {
       expect(g.awards[Award.passage], isNull);
     });
 
-    test('the Island Warden: 3 Totem Calls and Storm Wards played', () {
+    test('the Island Warden: 3 Storm and Spirit cards played', () {
       final g = afterSetup(players: 3);
       final p = g.current;
       g.players[p].played[DevCard.totem] = 2;
       g.players[p].played[DevCard.ward] = 1;
+      g.players[p].played[DevCard.bounty] = 3; // a Sea card: not counted
       g.apply(Roll(p));
       discardAll(g);
       if (g.placingTotem) g.apply(Bot(p).decide(g));
       expect(g.awards[Award.warden], p);
       final q = (p + 1) % 3;
-      g.players[q].played[DevCard.totem] = 3;
+      g.players[q].played[DevCard.earthshaker] = 1;
+      g.players[q].played[DevCard.totem] = 2;
       g.apply(EndTurn(p));
       expect(g.awards[Award.warden], p, reason: 'a tie leaves it with the holder');
       g.players[q].played[DevCard.ward] = 1;
       g.apply(Roll(q));
       expect(g.awards[Award.warden], q);
+    });
+
+    /// A game in round 4 (a warning round) where player 0 has rolled, with [next] announced.
+    Game warned(Announcement Function(Game) next) {
+      final g = afterSetup();
+      playToRound(g, 4);
+      g.apply(Roll(0));
+      discardAll(g);
+      if (g.placingTotem) g.apply(Bot(0).decide(g));
+      g.next = next(g);
+      return g;
+    }
+
+    test('Storm cards wait for a warning: Earthshaker only for a Volcano', () {
+      final (g, p) = rolled();
+      g.players[p].cards.addAll([DevCard.earthshaker, DevCard.tideTurner, DevCard.stormHarvest]);
+      for (final c in [DevCard.earthshaker, DevCard.tideTurner, DevCard.stormHarvest]) {
+        expect(g.validate(PlayCard(p, c), anyTarget: true), contains('announced'));
+      }
+      g.next = Announcement(EventKind.flood, g.round + 1);
+      expect(g.validate(PlayCard(p, DevCard.earthshaker), anyTarget: true), contains('Volcano'));
+      expect(g.validate(PlayCard(p, DevCard.tideTurner), anyTarget: true), isNull);
+      expect(g.validate(PlayCard(p, DevCard.stormHarvest)), isNull);
+      g.next = Announcement(EventKind.reckoning, g.round + 1);
+      expect(g.validate(PlayCard(p, DevCard.stormHarvest)), contains('Flood or Volcano'));
+    });
+
+    test('an Earthshaker moves the crater one tile, and the Volcano erupts there', () {
+      final g = warned((g) => Announcement(EventKind.volcano, 5, crater: Hex.origin));
+      g.players[0].cards.add(DevCard.earthshaker);
+      final to = g.craterMoves().first;
+      expect(g.craterMoves(), hasLength(6));
+      expect(g.validate(PlayCard(0, DevCard.earthshaker, tile: Hex.origin)), contains('next to it'));
+      g.apply(PlayCard(0, DevCard.earthshaker, tile: to));
+      expect(g.next!.crater, to);
+      expect(g.next!.round, 5);
+      g.totem = null;
+      g.apply(EndTurn(0));
+      playToRound(g, 5);
+      expect(g.lastEvent!.crater, to);
+      for (final h in Rules.volcanoTiles(to)) {
+        if (g.tiles[h]?.terrain.resource != null) expect(g.tiles[h]!.effect?.cause, EventKind.volcano);
+      }
+    });
+
+    test('a Tide Turner makes one hit tile Rich instead of its own pattern', () {
+      final g = warned((g) => Announcement(EventKind.flood, 5));
+      g.totem = null;
+      // a coast tile the Flood would hurt (Wheat or Stone: Shaken)
+      final tile = Rules.floodTiles().firstWhere(
+        (h) => Rules.effects[EventKind.flood]![g.tiles[h]!.terrain.resource] == Pattern.shaken,
+      );
+      g.players[0].cards.add(DevCard.tideTurner);
+      expect(g.validate(PlayCard(0, DevCard.tideTurner, tile: Hex.origin)), contains('will hit'));
+      g.apply(PlayCard(0, DevCard.tideTurner, tile: tile));
+      expect(g.turned, {tile});
+      expect(g.turnableTiles(), isNot(contains(tile)));
+      g.apply(EndTurn(0));
+      playToRound(g, 5);
+      expect(g.tiles[tile]!.effect!.pattern, Pattern.rich);
+      expect(g.tiles[tile]!.multiplier(5), 2);
+      expect(g.turned, isEmpty);
+      expect(g.log.any((l) => l.contains('Tide Turner holds')), isTrue);
+    });
+
+    test('a Storm Harvest pays 1 per Inn and 2 per Guildhall on the hit tiles, at most 5', () {
+      final g = warned((g) => Announcement(EventKind.flood, 5));
+      g.totem = null;
+      // one Inn of player 0 on a coast tile, one Guildhall on another
+      final coast = Rules.floodTiles().where((h) => g.tiles[h]!.terrain.resource != null).toList();
+      g.buildings.removeWhere((v, b) => b.owner == 0 && !b.home);
+      final home = g.buildings.entries.firstWhere((e) => e.value.owner == 0).key;
+      g.buildings.remove(home);
+      final innAt = coast[0].corners.firstWhere((v) => v.hexes.where(g.tiles.containsKey).length == 1);
+      final hallAt = coast[3].corners.firstWhere((v) => v.hexes.where(g.tiles.containsKey).length == 1);
+      g.buildings[innAt] = Building(0, home: true);
+      g.buildings[hallAt] = Building(0, home: false)..guildhall = true;
+      g.players[0].cards.add(DevCard.stormHarvest);
+      g.apply(PlayCard(0, DevCard.stormHarvest));
+      expect(g.harvesting, {0});
+      g.apply(EndTurn(0));
+      // the rest of round 4 may hand player 0 cards from rolls: count the harvest from the log
+      playToRound(g, 5);
+      int gathered(Game g) {
+        final line = g.log.firstWhere((l) => l.contains('Storm Harvest gathers'));
+        return RegExp(r'(\d+) ').allMatches(line.split('gathers').last).fold(0, (a, m) => a + int.parse(m[1]!));
+      }
+
+      expect(gathered(g), 3, reason: '1 for the Inn, 2 for the Guildhall');
+      expect(g.harvesting, isEmpty);
+
+      // the cap: 5 cards at most
+      final h = warned((g) => Announcement(EventKind.flood, 5));
+      h.totem = null;
+      // 3 Guildhalls would bring 6 (few enough points that nobody wins meanwhile)
+      h.buildings.removeWhere((v, b) => b.owner == 0 && !b.home);
+      var halls = 0;
+      for (final t in Rules.floodTiles()) {
+        if (h.tiles[t]!.terrain.resource == null || halls == 3) continue;
+        final v = t.corners.firstWhere((v) => v.hexes.where(h.tiles.containsKey).length == 1);
+        if (!h.spotFree(v)) continue;
+        h.buildings[v] = Building(0, home: false)..guildhall = true;
+        halls++;
+      }
+      expect(halls, 3);
+      h.players[0].cards.add(DevCard.stormHarvest);
+      h.apply(PlayCard(0, DevCard.stormHarvest));
+      h.apply(EndTurn(0));
+      playToRound(h, 5);
+      expect(gathered(h), Rules.harvestCap);
+    });
+
+    test('Rise from Ash builds a free Inn, on a ruin with no Passage after the Reckoning', () {
+      final (g, p) = rolled();
+      g.players[p].cards.add(DevCard.riseFromAsh);
+      final far = g.allVertices.firstWhere((v) => g.spotFree(v) && !g.touchesOwnPassage(v, p));
+      expect(g.validate(PlayCard(p, DevCard.riseFromAsh, at: far)), isNotNull);
+      g.ruins.add(far);
+      expect(g.validate(PlayCard(p, DevCard.riseFromAsh), anyTarget: true), isNull);
+      expect(g.riseSpots(p), contains(far));
+      final inns = g.inns(p);
+      g.apply(PlayCard(p, DevCard.riseFromAsh, at: far));
+      expect(g.inns(p), inns + 1);
+      expect(g.ruins, isNot(contains(far)));
+      expect(g.players[p].hand.isEmpty, isTrue, reason: 'it costs nothing');
+    });
+
+    test('a Secret Passage runs past a rival building, and opens that corner for good', () {
+      final (g, p) = rolled();
+      final q = (p + 1) % g.playerCount;
+      // a Passage of p's ending at a corner with a rival building
+      final mine = g.passages.entries.firstWhere((e) => e.value == p).key;
+      final end = mine.ends.firstWhere((v) => g.buildings[v]?.owner != p);
+      g.buildings[end] = Building(q, home: false);
+      final beyond = end.edges.firstWhere((e) => e != mine && !g.passages.containsKey(e) && g.edgeOnIsland(e));
+      expect(g.passageConnects(beyond, p), isFalse);
+      expect(g.secretSpots(p), contains(beyond));
+      g.players[p].cards.add(DevCard.secretPassage);
+      g.apply(PlayCard(p, DevCard.secretPassage, side: beyond));
+      expect(g.passages[beyond], p);
+      expect(g.players[p].secretCorners, contains(end));
+      // from now on, ordinary Passages may pass that corner too
+      final other = end.edges.where((e) => !g.passages.containsKey(e) && g.edgeOnIsland(e));
+      for (final e in other) {
+        expect(g.passageConnects(e, p), isTrue);
+      }
+      expect(g.players[p].hand.isEmpty, isTrue, reason: 'it costs nothing');
+    });
+
+    test('a Hidden Cove founds a 2:1 harbour by one of your buildings', () {
+      final (g, p) = rolled();
+      // put a building of p's on the coast, away from every harbour
+      final taken = {for (final h in g.harbours) ...h.side.ends};
+      final side = g.coastSides.firstWhere(
+        (e) => e.ends.every((v) => !taken.contains(v) && g.spotFree(v)) && !g.harbours.any((h) => h.side == e),
+      );
+      g.buildings[side.ends.first] = Building(p, home: false);
+      expect(g.coveSides(p), contains(side));
+      g.players[p].cards.add(DevCard.hiddenCove);
+      expect(g.validate(PlayCard(p, DevCard.hiddenCove, side: side)), contains('resource'));
+      final inland = g.allEdges.firstWhere((e) => g.tiles.containsKey(e.a) && g.tiles.containsKey(e.b));
+      expect(g.validate(PlayCard(p, DevCard.hiddenCove, side: inland, picks: [Resource.clay])), contains('coast'));
+      expect(g.tradeRate(p, Resource.clay), greaterThan(2));
+      g.apply(PlayCard(p, DevCard.hiddenCove, side: side, picks: [Resource.clay]));
+      expect(g.harbours, hasLength(10));
+      expect(g.tradeRate(p, Resource.clay), 2);
+      expect(g.coveSides(p), isNot(contains(side)));
+    });
+
+    test('the new cards survive a save: actions round-trip through JSON and replay', () {
+      final actions = [
+        PlayCard(0, DevCard.earthshaker, tile: Hex.origin),
+        PlayCard(1, DevCard.secretPassage, side: Edge(Hex.origin, Hex.origin.neighbors.first)),
+        PlayCard(2, DevCard.hiddenCove, side: Edge(Hex.origin, Hex.origin.neighbors.first), picks: [Resource.fish]),
+        PlayCard(3, DevCard.riseFromAsh, at: Hex.origin.corners.first),
+      ];
+      for (final a in actions) {
+        expect(
+          jsonEncode(Action.fromJson(jsonDecode(jsonEncode(a.toJson())) as Map<String, dynamic>).toJson()),
+          jsonEncode(a.toJson()),
+        );
+      }
+    });
+
+    test('Ancient Relics carry names, in the order they are drawn', () {
+      final (g, p) = rolled();
+      final me = g.players[p];
+      g.deck
+        ..add(DevCard.relic)
+        ..add(DevCard.relic);
+      me.hand.add(Rules.cardCost);
+      me.hand.add(Rules.cardCost);
+      g.apply(BuyCard(p));
+      g.apply(BuyCard(p));
+      expect(me.relics, Rules.relicNames.take(2));
+    });
+
+    test('bots play every new card in bot games', () {
+      final seen = <DevCard>{};
+      for (var seed = 1; seed <= 40 && seen.length < 6; seed++) {
+        final g = newGame(seed: seed);
+        final bots = [for (var i = 0; i < 4; i++) Bot(i)];
+        for (var i = 0; i < 4000 && !g.isOver; i++) {
+          final a = bots[g.actor].decide(g);
+          if (a is PlayCard && a.card.index >= DevCard.earthshaker.index) seen.add(a.card);
+          g.apply(a);
+        }
+      }
+      expect(
+        seen,
+        containsAll([
+          DevCard.earthshaker,
+          DevCard.tideTurner,
+          DevCard.stormHarvest,
+          DevCard.riseFromAsh,
+          DevCard.secretPassage,
+          DevCard.hiddenCove,
+        ]),
+      );
     });
 
     test('hidden Relics count towards the win', () {

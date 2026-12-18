@@ -51,32 +51,90 @@ enum EventKind {
 
 enum BuildKind { passage, inn, guildhall }
 
+/// The five kinds of lore card, each with its own colour on the card's face.
+enum LoreFamily {
+  storm('Storm', 'Bends or reads the Flood, the Volcano and the Reckoning'),
+  spirit('Spirit', 'Moves the totem'),
+  earth('Earth', 'Passages and building'),
+  sea('Sea', 'Trade, harbours and the bank'),
+  relic('Relic', 'Hidden points');
+
+  const LoreFamily(this.label, this.text);
+  final String label;
+  final String text;
+}
+
 /// The island's lore cards, bought from one shuffled deck like Catan's development cards.
-/// Fewer Totem Calls than Catan has Knights; Storm Wards take their place.
+/// Fewer Totem Calls than Catan has Knights; Storm Wards take their place. The Storm cards
+/// (Dec 18, 2026) are played in the warning round, before a Flood or Volcano strikes.
 enum DevCard {
   ward(
     'Storm Ward',
     7,
+    LoreFamily.storm,
     'Guard one of your buildings, Guildhalls included: the next Reckoning leaves it untouched. Play it before the Reckoning strikes.',
   ),
-  totem('Totem Call', 6, 'Move the totem, as on a 7, and take 1 resource from a rival there.'),
-  relic('Ancient Relic', 4, 'Worth 1 point. Kept hidden until the end.'),
-  masons('Masons', 2, 'Build 2 Passages for free.'),
-  bounty('Bounty', 3, 'Take any 2 resources from the bank.'),
-  tribute('Tribute', 2, 'Name a resource: every rival hands you all of theirs.');
+  totem('Totem Call', 5, LoreFamily.spirit, 'Move the totem, as on a 7, and take 1 resource from a rival there.'),
+  relic('Ancient Relic', 4, LoreFamily.relic, 'Worth 1 point. Kept hidden until the end.'),
+  masons('Masons', 2, LoreFamily.earth, 'Build 2 Passages for free.'),
+  bounty('Bounty', 2, LoreFamily.sea, 'Take any 2 resources from the bank.'),
+  tribute('Tribute', 2, LoreFamily.sea, 'Name a resource: every rival hands you all of theirs.'),
+  earthshaker(
+    'Earthshaker',
+    2,
+    LoreFamily.storm,
+    'Play while a Volcano is announced: move its crater to a tile next to it. Everything it will hit moves with it.',
+  ),
+  tideTurner(
+    'Tide Turner',
+    2,
+    LoreFamily.storm,
+    'Play while a Flood or Volcano is announced: pick a tile it will hit. That tile turns Rich instead (double for two rounds).',
+  ),
+  stormHarvest(
+    'Storm Harvest',
+    2,
+    LoreFamily.storm,
+    'Play while a Flood or Volcano is announced. When it strikes, take 1 of each hit tile\'s resource for every Inn of yours on it, 2 for every Guildhall (at most 5).',
+  ),
+  riseFromAsh(
+    'Rise from Ash',
+    2,
+    LoreFamily.storm,
+    'Build an Inn for free. After a Reckoning it may also stand where a building fell, with no Passage to it.',
+  ),
+  secretPassage(
+    'Secret Passage',
+    2,
+    LoreFamily.earth,
+    'Build a Passage for free. It may run past a rival\'s building, and your Passages may pass that corner from now on.',
+  ),
+  hiddenCove(
+    'Hidden Cove',
+    2,
+    LoreFamily.sea,
+    'Found a 2:1 harbour for a resource you choose, on a free coast side by one of your buildings.',
+  );
 
-  const DevCard(this.label, this.count, this.text);
+  const DevCard(this.label, this.count, this.family, this.text);
   final String label;
 
   /// How many are in the deck.
   final int count;
+  final LoreFamily family;
   final String text;
+
+  /// Played only while a Flood or Volcano is announced (the Earthshaker: only a Volcano).
+  bool get warningOnly => this == earthshaker || this == tideTurner || this == stormHarvest;
+
+  /// What the Island Warden counts: the Storm and Spirit cards played.
+  bool get forWarden => family == LoreFamily.storm || family == LoreFamily.spirit;
 }
 
 /// The two titles worth points that move between players, like Longest Road and Largest Army.
 enum Award {
   passage('Great Passage', 'Longest unbroken line of Passages, at least 5'),
-  warden('Island Warden', 'Most Totem Calls and Storm Wards played, at least 3');
+  warden('Island Warden', 'Most Storm and Spirit lore cards played, at least 3');
 
   const Award(this.label, this.text);
   final String label;
@@ -194,6 +252,12 @@ abstract final class Rules {
   static const awardPoints = 2;
   static const greatPassageMin = 5;
   static const wardenMin = 3;
+
+  /// The most a Storm Harvest brings in.
+  static const harvestCap = 5;
+
+  /// The names the Ancient Relics carry, in the order they come out of the deck.
+  static const relicNames = ['the Ember Crown', 'the Drowned Bell', 'the Tide Idol', 'the Storm Horn'];
 
   /// What a Bounty card takes from the bank.
   static const bountyTake = 2;

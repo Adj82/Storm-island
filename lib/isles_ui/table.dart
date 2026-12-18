@@ -18,7 +18,29 @@ import 'tutorial.dart';
 enum Seat { human, bot, remote }
 
 /// What a tap on the board does.
-enum Tool { none, passage, inn, guildhall, expedition, ward }
+enum Tool {
+  none,
+  passage,
+  inn,
+  guildhall,
+  expedition,
+  ward,
+
+  /// Earthshaker: tap the Volcano's new crater.
+  crater,
+
+  /// Tide Turner: tap the tile to turn Rich.
+  tide,
+
+  /// Rise from Ash: tap the corner for the free Inn.
+  rise,
+
+  /// Secret Passage: tap the side.
+  secret,
+
+  /// Hidden Cove: tap the coast side (its resource is [TableCubit.coveKind]).
+  cove,
+}
 
 class TableState {
   const TableState({required this.version, this.tool = Tool.none, this.message});
@@ -256,6 +278,9 @@ class TableCubit extends Cubit<TableState> {
       _afterChange();
     });
   }
+
+  /// The resource of the Hidden Cove being founded (see [Tool.cove]).
+  Resource coveKind = Resource.wheat;
 
   void setTool(Tool t) => emit(TableState(version: state.version, tool: state.tool == t ? Tool.none : t));
 

@@ -174,7 +174,7 @@ export function makeOverlay(scene) {
         billboards.push({ group: wards, obj: s });
       }
     },
-    // the tiles the coming disaster will hit ([{x, y, z}]), in its colour; [] when none is coming
+    // the tiles the coming disaster will hit ([{x, y, z, turned}]), in its colour; [] when none is coming
     setWarning(list, colour) {
       clear(warn);
       billboards = billboards.filter((b) => b.group !== warn);
@@ -185,9 +185,11 @@ export function makeOverlay(scene) {
       warnMats = [band, fill];
       const css = '#' + new THREE.Color(colour).getHexString();
       const badge = new THREE.MeshBasicMaterial({ map: labelTex('!', css), transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
-      badge.userData.own = true;
+      // a tile a Tide Turner will make Rich: a gold ×2 instead of the warning mark
+      const turned = new THREE.MeshBasicMaterial({ map: labelTex('\u00d72', '#ffd36a'), transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
+      badge.userData.own = turned.userData.own = true;
       for (const t of list) {
-        const b = new THREE.Mesh(warnGeo, band), f = new THREE.Mesh(fillGeo, fill), s = new THREE.Mesh(plane, badge);
+        const b = new THREE.Mesh(warnGeo, band), f = new THREE.Mesh(fillGeo, fill), s = new THREE.Mesh(plane, t.turned ? turned : badge);
         b.position.set(t.x, t.y + 0.002, t.z); f.position.set(t.x, t.y, t.z);
         b.renderOrder = 4; f.renderOrder = 3; s.renderOrder = 13;
         s.userData.at = new THREE.Vector3(t.x + 0.34, t.y + 0.2, t.z - 0.12);

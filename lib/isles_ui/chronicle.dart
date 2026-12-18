@@ -36,7 +36,8 @@ enum ChronicleKind {
     if (has('island rises') || has('settlers are ashore') || has(' places ')) return start;
     if (has(' discards ') || has('must discard')) return discard;
     if (has(' takes the ') || has(' loses the ')) return award;
-    if (has(' plays ') || has('lore card')) return lore;
+    if (has('storm harvest gathers') || has('storm harvest finds')) return harvest;
+    if (has(' plays ') || has('lore card') || has('tide turner holds')) return lore;
     if (has('totem') || has('takes a resource')) return totem;
     if (has(' rolls ')) return roll;
     if (has(' gets ') || has('starts with') || has('expedition')) return harvest;

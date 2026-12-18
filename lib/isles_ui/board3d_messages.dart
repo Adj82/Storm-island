@@ -42,7 +42,18 @@ Map<String, Object?> board3dState(Game g) {
         if (t.number != null && t.multiplier(g.round) != 1) {'hex': t.hex.toJson(), 'x': t.multiplier(g.round)},
     ],
     'current': g.current,
-    'next': next == null ? null : {'kind': next.kind.name, 'tiles': [for (final h in g.nextTiles) h.toJson()]},
+    'next': next == null
+        ? null
+        : {
+            'kind': next.kind.name,
+            'tiles': [for (final h in g.nextTiles) h.toJson()],
+            // tiles a Tide Turner will make Rich
+            'turned': [for (final h in g.turned) h.toJson()],
+          },
+    // every harbour, those founded during the match (a Hidden Cove) after the island's own
+    'harbours': [
+      for (final h in g.harbours) {'side': h.side.toJson(), 'resource': h.resource?.name},
+    ],
   };
 }
 
@@ -80,12 +91,17 @@ List<Map<String, Object?>> board3dEvents(BoardSnapshot before, Game g) {
   }
   for (final MapEntry(key: cause, value: tiles) in struck.entries) {
     if (cause == EventKind.reckoning) continue;
-    out.add({'kind': 'strike', 'cause': cause.name, 'tiles': [for (final h in tiles) h.toJson()]});
+    out.add({
+      'kind': 'strike',
+      'cause': cause.name,
+      'tiles': [for (final h in tiles) h.toJson()],
+    });
   }
   final last = g.lastEvent;
   if (last != null && !identical(last, before.last)) {
     if (last.kind == EventKind.reckoning) out.add({'kind': 'reckoning'});
-    if (last.kind == EventKind.volcano && last.crater != null) out.add({'kind': 'eruption', 'crater': last.crater!.toJson()});
+    if (last.kind == EventKind.volcano && last.crater != null)
+      out.add({'kind': 'eruption', 'crater': last.crater!.toJson()});
   }
   if (g.next != null && !identical(g.next, before.next)) out.add({'kind': 'announce', 'what': g.next!.kind.name});
   if (g.phase == Phase.play && before.turn.$2 != g.current && !newRoll) out.add({'kind': 'turn', 'player': g.current});

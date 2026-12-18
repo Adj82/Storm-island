@@ -287,16 +287,22 @@ let copies = [], ticks = [], statics = [], lanterns = [], harbours = [], ready =
 // its side's wall (harbour.py), with the cargo of its trade.
 const HARBOUR_GAPS = [3, 3, 4], HARBOUR_KINDS = ['any', 'any', 'any', 'any', 'wheat', 'wood', 'stone', 'fish', 'clay'];
 const WALL = 0.857;                                              // a tile's centre to its wall face
-function placeHarbours(plan) {
+function placeHarbours(plan, given = null) {
   const T = types.harbour, list = [];
   // embedded: the match's own harbours (their kinds come from the game's shuffle, not this one)
-  const spots = EMBED && match ? harbourSpots(match).map((h) => ({ kind: h.kind,
+  const spots = given ? given : EMBED && match ? harbourSpots(match).map((h) => ({ kind: h.kind,
     side: { mid: new THREE.Vector3(h.mid.x, 0, h.mid.z), dir: new THREE.Vector3(h.dir.x, 0, h.dir.z) } })) : ourHarbours(plan);
   for (const { kind, side } of spots) {
     const obj = T.prep.template.clone(true);
     obj.position.copy(side.mid);
     obj.rotation.y = Math.atan2(-side.dir.z, side.dir.x);          // its +x (out to sea) along the side's outward line
     obj.traverse((o) => { if (o.name.startsWith('cargo_')) o.visible = o.name.startsWith('cargo_' + kind); });
+    if (given) {
+      // a pier added mid-match brings no lights: a new light would recompile every shader
+      const lights = [];
+      obj.traverse((o) => { if (o.isPointLight) lights.push(o); });
+      for (const o of lights) o.parent.remove(o);
+    }
     obj.updateMatrixWorld(true);
     obj.traverse((o) => { if (o.isPointLight) lanterns.push({ light: o, drop: T.drops.get(o.name) ?? 0.06 }); });
     list.push({ obj, type: 'harbour', kind, side });
@@ -869,8 +875,15 @@ function applyState(draw = true) {
   overlay.setWards([...buildings].filter(([, b]) => b.warded).map(([k, b]) => onGround(k, b.at)));
   overlay.setRuins((st.ruins || []).map((v) => { const p = cornerXZ(v); return { ...onGround(ckey(p), p, -0.002), rot: (p.x * 7.3 + p.z * 3.1) % 6.283 }; }));
   const next = st.next;
-  overlay.setWarning(next ? (next.tiles || []).map((h) => { const c = hexXZ(h[0], h[1]); return { x: c.x, y: 0.05, z: c.z }; }) : [],
+  const turned = new Set((next?.turned || []).map((h) => h[0] + ',' + h[1]));
+  overlay.setWarning(next ? (next.tiles || []).map((h) => { const c = hexXZ(h[0], h[1]); return { x: c.x, y: 0.05, z: c.z, turned: turned.has(h[0] + ',' + h[1]) }; }) : [],
     next ? DISASTER[next.kind] ?? 0xffffff : 0xffffff);
+  // harbours founded during the match (a Hidden Cove): piers for the ones not standing yet
+  if (st.harbours && match && types.harbour && harbours.length && st.harbours.length > harbours.length) {
+    const extra = harbourSpots({ tiles: match.tiles, harbours: st.harbours.slice(harbours.length) });
+    harbours = harbours.concat(placeHarbours(null, extra.map((h) => ({ kind: h.kind,
+      side: { mid: new THREE.Vector3(h.mid.x, 0, h.mid.z), dir: new THREE.Vector3(h.dir.x, 0, h.dir.z) } }))));
+  }
   if (draw) { placePieces(); placeNumbers(); }
 }
 
