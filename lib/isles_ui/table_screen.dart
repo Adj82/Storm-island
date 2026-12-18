@@ -18,6 +18,7 @@ import 'board3d.dart';
 import 'cards.dart';
 import 'dice.dart';
 import 'fx.dart' show ForgeButton, MatchBackdrop, Metal;
+import 'island_scene.dart';
 import 'look.dart';
 import 'rules_sheet.dart';
 import 'quick_chat.dart';
@@ -1843,7 +1844,6 @@ class _Board extends StatelessWidget {
       child: IslesBoard(
         key: key,
         inset: inset,
-        floating: true,
         game: g,
         version: version,
         targets: targets,
@@ -1870,9 +1870,9 @@ class _Board extends StatelessWidget {
           onCorner: (v) => _corner(p, v),
           onSide: (e) => _side(p, e),
           onTile: (h) => _tile(context, p, h),
-          onFallback: (why) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(content: Text('Showing the 2D board: $why.'), duration: const Duration(seconds: 4)),
-          ),
+          onFallback: (why) => ScaffoldMessenger.maybeOf(
+            context,
+          )?.showSnackBar(SnackBar(content: Text('Showing the 2D board: $why.'), duration: const Duration(seconds: 4))),
           fallback: flat(),
         );
       },
@@ -2724,14 +2724,7 @@ class _PassCurtain extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Opacity(
-              opacity: 0.35,
-              child: Image.asset(
-                'assets/isles/board/title.webp',
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox(),
-              ),
-            ),
+            Opacity(opacity: 0.35, child: IslandPicture()),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: RadialGradient(radius: 0.9, colors: [Color(0x9904070A), Color(0xF204070A)]),

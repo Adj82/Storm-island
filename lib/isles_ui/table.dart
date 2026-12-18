@@ -319,8 +319,6 @@ class TableCubit extends Cubit<TableState> {
   /// Seconds left for the player to move (online only).
   int get secondsLeft => online?.secondsLeft() ?? 0;
 
-  bool get finishedOnline => online?.room?.status == RoomStatus.over;
-
   void _onRoom() {
     final o = online!;
     if (isClosed) return;

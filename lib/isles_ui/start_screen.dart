@@ -13,7 +13,7 @@ import 'account_screen.dart';
 import 'board3d.dart' show prefetchBoard3D;
 import 'crest.dart';
 import 'fx.dart';
-import 'home_scene.dart';
+import 'island_scene.dart';
 import 'look.dart';
 import 'online_play.dart';
 import 'rules_sheet.dart';

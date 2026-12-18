@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'island_scene.dart';
 import 'look.dart';
 
 /// A dark stone panel edged in bronze. [accent] tints its edge and gives it a faint glow.
@@ -192,8 +193,8 @@ class SectionLabel extends StatelessWidget {
   );
 }
 
-/// Behind every menu: the island under its storm (the title art), darkened so text reads over
-/// it, with rain, drifting mist and lightning far out at sea.
+/// Behind every menu: the island low over the night sea ([IslandPicture], as on the home page),
+/// darkened so text reads over it, with rain, drifting mist and lightning far out at sea.
 class StormBackdrop extends StatefulWidget {
   const StormBackdrop({super.key, this.animation});
 
@@ -223,13 +224,7 @@ class _StormBackdropState extends State<StormBackdrop> with SingleTickerProvider
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            'assets/isles/board/title.webp',
-            fit: BoxFit.cover,
-            alignment: const Alignment(0, 0.3),
-            filterQuality: FilterQuality.medium,
-            errorBuilder: (_, _, _) => const SizedBox(),
-          ),
+          const IslandPicture(),
           // darker at the top and bottom, and a little everywhere, so the menus read over it
           const DecoratedBox(
             decoration: BoxDecoration(

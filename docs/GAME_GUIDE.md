@@ -342,8 +342,10 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
   Stored as `say.{uid}` in the room; firestore.rules only let a player set their own (needs a rules deploy).
 
 ### 5.2 Pass & play screens (`lib/isles_ui`), done (first version)
-- **Home screen:** choose 3 or 4 players; name each seat and set it to **person or bot**; optional island number;
-  **Continue** a saved match; "How to play".
+- **Home screen (Dec 18):** the 3D board's island seen low over the night sea (`island_scene.dart`), the title
+  above it and five ways to play below (Tutorial, Play vs bots, Quick Match, Friends, Pass & play), a saved match
+  as a bar over them. Starting a match dives the camera into the island; the match's 3D board then rises from
+  the same low view to the table's. Pass & play: 3 or 4 seats, each a **person or bot**, optional island number.
 - **Solo against bots** works now: make one seat a person and the rest bots.
 - **Hand-over screen:** when the device must go to another person, the screen is covered by "Pass the device to
   Ben" until Ben taps "I am Ben". Hands are hidden between players. Trade offers to another person go through the
@@ -373,9 +375,8 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
 
 ## 6. What is not built yet
 
-- **Final art** for every piece (the board is rendered; some icons are still Material placeholders).
-  `docs/ART_BRIEF.md` still describes the old game and must be rewritten for the new pieces (list in
-  GAME_DESIGN_DOCUMENT section 13).
+- **Final art** for every piece (the board is rendered; some icons are still Material placeholders; the
+  list is in GAME_DESIGN_DOCUMENT section 13).
 - **Android build and testing** of the new screens.
 - The open game rules in section 8.
 
@@ -441,6 +442,7 @@ This order is a proposal, not a schedule. Steps 1–2 come first.
 | `lib/isles_ui/board_fx.dart`, `dice.dart`, `sounds.dart` | Board animations and weather, the dice, sound effects |
 | `lib/online/` | Online rooms on Firestore; every device replays the room's moves |
 | `lib/isles_ui/start_screen.dart` | The home screen and the `?isles=` test link |
+| `lib/isles_ui/island_scene.dart` | The island picture behind the menus, and the home page's dive into it |
 | `lib/isles_ui/rules_sheet.dart`, `look.dart` | Rules sheet; colours, icons and small shared widgets |
 | `test/isles/`, `test/isles_ui/` | Tests for the new game |
 | `bin/isles_sim.dart` | The balance simulator |

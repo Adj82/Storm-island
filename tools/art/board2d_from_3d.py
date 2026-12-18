@@ -24,8 +24,28 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ref_tiles import ashen, flooded  # noqa: E402  the same flood and ash looks as before
+
+def flooded(rgb):
+    """The land drowned: dark storm water over it, the tallest things still showing."""
+    f = rgb.astype(np.float32)
+    lum = (f @ np.array([0.2126, 0.7152, 0.0722], np.float32))[..., None]
+    water = np.array([62, 84, 92], np.float32)  # RGB
+    rip = cv2.GaussianBlur(np.random.default_rng(3).normal(0, 1, f.shape[:2]).astype(np.float32), (0, 0), 2.2)
+    rip = (rip / (rip.std() + 1e-6))[..., None]
+    out = f * 0.38 + water * (0.5 + 0.5 * lum / 255) * 0.62 + rip * 6
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def ashen(rgb):
+    """The land under volcanic ash: grey, dark and dusted."""
+    f = rgb.astype(np.float32)
+    lum = (f @ np.array([0.2126, 0.7152, 0.0722], np.float32))[..., None]
+    grey = lum * 0.62 + np.array([20, 17, 15], np.float32)
+    dust = cv2.GaussianBlur(np.random.default_rng(5).random(f.shape[:2]).astype(np.float32), (0, 0), 1.2)
+    dust = ((dust - dust.mean()) / (dust.std() + 1e-6))[..., None]
+    out = grey * 0.85 + f * 0.1 + dust * 9 + 8
+    return np.clip(out, 0, 255).astype(np.uint8)
+
 
 ROOT = Path(__file__).resolve().parents[2]
 W, H, AX, AY, PPU, S = 512, 655, 256.0, 358.22, 256, 2
