@@ -10,7 +10,7 @@ import 'package:web/web.dart' as web;
 /// An iframe keeps the board's importmap, styles and keys apart from Flutter's page, and gives it
 /// its own window size, which its camera uses.
 class BoardFrame {
-  BoardFrame(this._onMessage) {
+  BoardFrame(this._onMessage, {void Function()? onPageLoad}) : _onPageLoad = onPageLoad {
     _listener = ((web.MessageEvent e) {
       // only the board's own page, on this site, is listened to
       if (e.origin != web.window.location.origin) return;
@@ -35,6 +35,7 @@ class BoardFrame {
   static const src = 'board3d/viewer.html?full=1&embed=1&models=models/v1/&plaques=models/v1/plaques/';
 
   final void Function(String type, Object? data) _onMessage;
+  final void Function()? _onPageLoad;
   late final JSFunction _listener;
   web.HTMLIFrameElement? _frame;
   bool _visible = false, _interactive = true;
@@ -50,11 +51,42 @@ class BoardFrame {
         ..width = '100%'
         ..height = '100%'
         ..display = 'block'
-        ..background = '#070b12';
+        ..background = '#070b12'
+        // fades in over the 2D board drawn beneath it, and back out if it has to reload
+        ..transition = 'opacity ${fade.inMilliseconds}ms ease-out';
+      // the board's own page has loaded (not a blank frame): it says hello straight away
+      f.addEventListener(
+        'load',
+        ((web.Event _) {
+          if (_frame?.contentWindow?.location.href.contains('board3d/viewer.html') ?? false) _onPageLoad?.call();
+        }).toJS,
+      );
       _frame = f;
       _apply();
     },
   );
+
+  /// The board's files the first match will need (its page's scripts and the island's models,
+  /// about 50 MB), fetched at low priority while the player is still on the home screen, so the
+  /// first match opens on the 3D board sooner. The browser keeps them (vercel.json), so later
+  /// visits fetch nothing.
+  static void prefetch() {
+    if (_prefetched) return;
+    _prefetched = true;
+    const models = ['forest', 'fields', 'fishing', 'clay', 'quarry', 'desert', 'harbour', 'pieces'];
+    for (final href in [
+      'board3d/viewer.html',
+      'board3d/vendor/three/build/three.module.min.js',
+      for (final m in models) 'board3d/models/v1/$m.glb',
+    ]) {
+      final link = web.document.createElement('link') as web.HTMLLinkElement
+        ..rel = 'prefetch'
+        ..href = href;
+      web.document.head?.append(link);
+    }
+  }
+
+  static bool _prefetched = false;
 
   /// The iframe, made once: rebuilding it would reload the page and build the island again.
   Widget view() => _view;
@@ -64,6 +96,12 @@ class BoardFrame {
     if (w == null) return;
     w.postMessage(jsonEncode({'type': type, 'data': data}).toJS, web.window.location.origin.toJS);
   }
+
+  /// How long the board takes to fade in over the 2D board (and out again).
+  static const fade = Duration(milliseconds: 450);
+
+  /// Loads the board's page again, from scratch (after the GPU took its picture away).
+  void reload() => _frame?.contentWindow?.location.reload();
 
   /// Hidden while the island loads (the 2D board shows meanwhile).
   void setVisible(bool visible) {
@@ -81,7 +119,7 @@ class BoardFrame {
     final f = _frame;
     if (f == null) return;
     f.style
-      ..visibility = _visible ? 'visible' : 'hidden'
+      ..opacity = _visible ? '1' : '0'
       ..pointerEvents = _visible && _interactive ? 'auto' : 'none';
   }
 

@@ -8,7 +8,8 @@
 //
 // Game to board: init, state, targets, events, settings (see viewer.html for what each does).
 // Board to game: hello (listening: send init), progress, ready, corner / side / tile (a click on a
-// target, its JSON exactly as it arrived), hover, view, slow, error.
+// target, its JSON exactly as it arrived), hover, view, slow, error, lost (the GPU took the
+// board's picture away: the game reloads the page).
 //
 // The mapping from the game's coordinates (lib/isles/geometry.dart) is here, in plain functions,
 // so it can be checked on its own (tools/art/board3d/test/keys.mjs): a hex [q, r] sits at

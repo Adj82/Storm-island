@@ -110,10 +110,22 @@ of pieces, High quality: about 39 fps; one tile: 60+. The download is about 55 M
 
 ## In the game
 
-Matches can show this board instead of the 2D one: the **3D board (beta)** setting at the table
-(the cube button in the top bar, or the ⋮ menu on a phone), off by default, web only for now. The
-2D board shows while the island loads, and takes over for good if the 3D board can't run (no
-WebGL 2, a model that fails to load, a frame rate too low even at Low quality).
+Matches show this board by default on the web (the **3D board** setting at the table, the cube
+button in the top bar or the ⋮ menu on a phone, switches to the 2D board). The 2D board shows
+while the island loads, beneath the 3D board, which fades in over it once its first frame is
+drawn; it takes over for good if the 3D board can't run (no WebGL 2, a model that fails to load, a
+frame rate too low even at Low quality, a page that never answers, a GPU that keeps losing the
+picture). A lost GPU context (`lost`) or a reloaded page shows the 2D board until the island is
+back, never a black board.
+
+Smoothness rules the page keeps (viewer.html):
+
+- The canvas is only resized right before a draw (`resizeNow`): a resize clears it, and an
+  undrawn cleared canvas is a black frame.
+- Shaders are readied for every quality level's number of lantern lights at load (`warmUp`), so
+  the automatic quality steps swap programs instead of rebuilding them mid-match.
+- The camera eases by time (`EASE`), not by frame, so rotation glides the same at any frame rate.
+- Nothing is allocated per frame for picking (`rayAt`, `groundHit`) or the view report.
 
 How it fits together:
 
@@ -136,7 +148,7 @@ How it fits together:
 | `settings` | a setting changes | quality, colours, numbers, sound, motion |
 
 Board to game: `hello`, `progress`, `ready`, `corner` / `side` / `tile` (the target's JSON as sent),
-`hover`, `view` (each tile's centre on screen, for the card flights), `slow`, `error`.
+`hover`, `view` (each tile's centre on screen, for the card flights), `slow`, `error`, `lost`.
 
 **In the build.** `bash tools/art/board3d/add_to_build.sh` after `flutter build web` copies the page
 into `build/web/board3d/` and the models into `build/web/board3d/models/v1/` (Vercel: append
