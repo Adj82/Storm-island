@@ -45,7 +45,7 @@ What that means for the code:
 its number is rolled. Players connect corners with **Passages**, build **Inns** (1 point) on corners, and upgrade
 them to **Guildhalls** (2 points). **First to 10 points wins.**
 
-Rolling a **7** lets you move the **totem** to any tile and take 1 resource from a rival with a building there.
+Rolling a **7** lets you move the **totem** to any other tile and take 1 resource from a rival with a building there.
 
 Every 5 rounds a disaster strikes, always announced one round before:
 - a **Flood** swamps the whole coast;
@@ -149,7 +149,8 @@ Tile "Forest 8". Asha has an Inn on one of its corners and Ben a Guildhall on an
   any mix of theirs. With several, each is asked in turn (seat order) and the first to accept takes it.
   They accept, decline, or send back a counter-offer (a changed trade); you can then accept, decline or counter
   again, up to 3 counters per trade, after which it must be accepted or declined. You can withdraw an offer while
-  they decide. Only the player whose turn it is can start offers. (Bots accept or decline counters, but do not send
+  they decide. Only the player whose turn it is can start offers, at most 3 a turn (this also stops a player online from
+  stretching their turn timer with endless offers). (Bots accept or decline counters, but do not send
   their own.)
 
 ### 3.9 Disasters (Flood and Volcano)
@@ -237,8 +238,9 @@ Decided Dec 10, 2026.
 
 - When you roll a **7**, nothing is produced. First, **everyone holding more than 7 resource cards discards half**
   (rounded down), in seat order from the roller, choosing which (Catan's rule, Dec 13, 2026).
-- You **must move the totem** before you build, trade or end your turn.
-- Put it on **any land tile** you like, the desert included. It may stay on the same tile.
+- You **must move the totem** (to a different tile) before you build, trade or end your turn.
+- Put it on **any other land tile** you like, the desert included. It must leave the tile it stands on (Dec 18:
+  the table never let a person keep it in place, so the rules and bots now follow the same rule).
 - Then **take 1 resource at random** from one rival who has an Inn or Guildhall on a corner of that tile. If
   several rivals are there, **you choose** whom to take from. Rivals with an empty hand can't be picked. If nobody
   can be robbed, the totem just moves.
@@ -364,9 +366,26 @@ The map uses the classic 19-hex island layout as a mechanic only. The name, art 
 - **Pacing (Dec 12):** dice tumble for 1.4 s, harvest marks rise more slowly, and bots wait longer between
   moves (about 3 s after a roll, 1.5 s after a build) so everyone can follow the play. Online bots wait 3 s
   after a roll.
-- **Top bar:** round, the announced event (or when the next announcement comes and the Reckoning chance), rules.
+- **Top bar (Dec 18):** the round on a bronze plate (gold in the final round), the announced event (or when the
+  next announcement comes and the Reckoning chance), then Rulebook, Chronicle and **Settings** as round bronze
+  buttons (`_BarButton`).
+- **Settings in the match (Dec 18, `match_settings.dart`):** music, sound effects, 3D board, hints, Calm table (no
+  flying cards or big announcements), bot speed (Relaxed / Normal / Quick, `Prefs.botSpeed` scales
+  `TableCubit.pauseAfter`), and Rulebook, Chronicle, Keyboard shortcuts, Leave, End the match. A panel from the
+  right on a wide screen, a tall sheet on a phone.
+- **The Chronicle (Dec 18, `chronicle.dart`):** the whole log grouped by round (`Game.logRounds`), newest first,
+  each line with a coloured seal for its kind (roll, harvest, build, trade, lore, totem, warning, disaster,
+  award, discard, finale), player names in their colours, resources as pictures, and a filter by player. Wide
+  screens also show the latest 4 lines beside the island (`ChronicleFeed`); tap it for the whole chronicle.
+- **Keyboard (Dec 18):** Space/R roll, 1 2 3 Passage/Inn/Guildhall, X Expedition, T market, E/Enter end turn,
+  Esc put a build away, C chronicle, S settings, ? the list.
+- **Trades (Dec 18):** an incoming offer is a card with the offerer's seal; your own waiting offer shows with a
+  Withdraw button (online too); the market shows offers left this turn and "Ask for what you need" chips that
+  fill an offer for a build 1 to 3 cards short.
 - **Rules sheet:** built from the rule numbers, so it always matches the code.
-- **End screen:** winner, ranking, Play again (same players, new island) or Home.
+- **End screen (Dec 18):** winner first (on a tie, whoever got there first), each player's points broken down
+  (Inns, Guildhalls, awards, Relics revealed), See the island, Play again (same players and bot levels, new
+  island) or Home.
 - **Saving:** the match is saved after every move, in the browser or phone storage, so a refresh doesn't lose it.
 - Works on desktop (board full width, cards in its corners, dock below) and phones (two cards above the board,
   two below, dock at the bottom).

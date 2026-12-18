@@ -91,9 +91,53 @@ ThemeData stormboundTheme() {
       titleLarge: display,
     ),
     dialogTheme: const DialogThemeData(backgroundColor: Color(0xFF1B1611)),
+    // buttons everywhere: bronze for the main choice, a bronze edge for the others, Cinzel lettering
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: const Color(0xFFC8963E),
+        foregroundColor: const Color(0xFF1A130A),
+        disabledBackgroundColor: const Color(0xFF2A241E),
+        disabledForegroundColor: Colors.white38,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontFamily: 'Cinzel', fontWeight: FontWeight.w700, fontSize: 14.5),
+        elevation: 4,
+        shadowColor: Colors.black,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: const Color(0xFFEDE3CB),
+        side: const BorderSide(color: Color(0x99C8963E)),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontFamily: 'Cinzel', fontWeight: FontWeight.w700, fontSize: 14),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: const Color(0xFFE2B76A),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        textStyle: const TextStyle(fontFamily: 'Cinzel', fontWeight: FontWeight.w700, fontSize: 13.5),
+      ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: const Color(0xF01E1813),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0x80C8963E)),
+      ),
+      textStyle: const TextStyle(color: Color(0xFFEDE3CB), fontSize: 12.5),
+      waitDuration: const Duration(milliseconds: 350),
+    ),
     snackBarTheme: const SnackBarThemeData(
-      backgroundColor: Color(0xFF2A231B),
-      contentTextStyle: TextStyle(color: Color(0xFFEDE3CB), fontFamily: 'Roboto'),
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: Color(0xFF2A1A10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(14)),
+        side: BorderSide(color: Color(0xFFFF9A3C)),
+      ),
+      contentTextStyle: TextStyle(color: Color(0xFFFFE1B8), fontFamily: 'Roboto', fontSize: 14),
     ),
   );
 }

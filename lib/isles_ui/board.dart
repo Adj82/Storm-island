@@ -1354,14 +1354,25 @@ class _ArtBoardPainter extends _BoardPainter {
         continue;
       }
       if (label == BoardTargets.steal) {
-        // a rival to rob here: a thin ember line, nothing over the tile itself
-        c.drawPath(
-          inner,
-          Paint()
-            ..color = const Color(0xFFFF8A5A).withValues(alpha: 0.8)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.026,
-        );
+        // a rival to rob here: an ember rim and a faint warm wash, no label over the tile
+        const ember = Color(0xFFFF7A3C);
+        c
+          ..drawPath(inner, Paint()..color = ember.withValues(alpha: 0.14))
+          ..drawPath(
+            inner,
+            Paint()
+              ..color = ember.withValues(alpha: 0.6)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.09
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.05),
+          )
+          ..drawPath(
+            inner,
+            Paint()
+              ..color = const Color(0xFFFFB07A)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.04,
+          );
         continue;
       }
       c

@@ -29,6 +29,15 @@ abstract final class Prefs {
   /// choice made in the beta doesn't keep players on the 2D board.
   static final board3d = ValueNotifier<bool>(true);
 
+  /// How quickly bots move in a match: 'relaxed', 'normal' or 'quick' (in-match settings).
+  static final botSpeed = ValueNotifier<String>('normal');
+
+  /// Show the hint line over the island that says what to do next.
+  static final hints = ValueNotifier<bool>(true);
+
+  /// Fewer moving effects in matches: no flying cards or big announcements.
+  static final calm = ValueNotifier<bool>(false);
+
   static SharedPreferences? _store;
 
   static Future<void> load() async {
@@ -45,6 +54,9 @@ abstract final class Prefs {
       islesMatch.value = store.getString('islesMatch') ?? islesMatch.value;
       islesRoom.value = store.getString('islesRoom') ?? islesRoom.value;
       board3d.value = store.getBool('board3dOn') ?? board3d.value;
+      botSpeed.value = store.getString('botSpeed') ?? botSpeed.value;
+      hints.value = store.getBool('hints') ?? hints.value;
+      calm.value = store.getBool('calm') ?? calm.value;
       name.addListener(() => store.setString('name', name.value));
       sound.addListener(() => store.setBool('sound', sound.value));
       music.addListener(() => store.setBool('music', music.value));
@@ -54,6 +66,9 @@ abstract final class Prefs {
       islesMatch.addListener(() => store.setString('islesMatch', islesMatch.value));
       islesRoom.addListener(() => store.setString('islesRoom', islesRoom.value));
       board3d.addListener(() => store.setBool('board3dOn', board3d.value));
+      botSpeed.addListener(() => store.setString('botSpeed', botSpeed.value));
+      hints.addListener(() => store.setBool('hints', hints.value));
+      calm.addListener(() => store.setBool('calm', calm.value));
     } on Object catch (e) {
       debugPrint('Settings are not saved on this device: $e');
     }

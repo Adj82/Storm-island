@@ -159,6 +159,7 @@ class Game {
     ]);
     _deckRng.shuffle(deck);
     log.add('A new island rises from the sea. ${players[0].name} places first.');
+    _stampLog();
   }
 
   /// Rebuilds a match from its seed, names and actions.
@@ -187,6 +188,9 @@ class Game {
 
   /// Passages the current player may still build for free this turn (from Masons).
   int freePassages = 0;
+
+  /// Trade offers the current player has made this turn (see [Rules.offersPerTurn]).
+  int offersMade = 0;
 
   final Map<Hex, Tile> tiles = {};
   final Map<Vertex, Building> buildings = {};
@@ -450,6 +454,7 @@ class Game {
       case PlaceTotem(:final tile, :final from):
         if (!placingTotem) return 'The totem moves only on a 7 or a Totem Call.';
         if (!tiles.containsKey(tile)) return 'Put the totem on a land tile.';
+        if (tile == totem) return 'The totem must move to a different tile.';
         final victims = totemVictims(tile, p);
         if (from == null) return victims.isEmpty ? null : 'Pick who to take a resource from.';
         if (!victims.contains(from)) {
@@ -485,6 +490,7 @@ class Game {
         if (hand[give] < rate) return 'The bank takes $rate ${give.label}.';
         return null;
       case OfferTrade(:final everyone, :final give, :final get):
+        if (offersMade >= Rules.offersPerTurn) return 'Only ${Rules.offersPerTurn} trade offers a turn.';
         if (everyone.any((to) => to == p || to < 0 || to >= playerCount)) return 'Offer to other players.';
         if (everyone.toSet().length != everyone.length) return 'Pick each player once.';
         if (!give.isValid || !get.isValid) return 'An offer cannot hold less than nothing.';
@@ -652,6 +658,7 @@ class Game {
         );
       case OfferTrade(:final to, :final also, :final everyone, :final give, :final get):
         offer = Offer(p, to, give.copy(), get.copy(), waiting: List.of(also));
+        offersMade++;
         log.add('${me.name} offers ${everyone.map((i) => players[i].name).join(', ')} $give for $get.');
       case Discard(:final cards):
         me.hand.subtract(cards);
@@ -694,6 +701,16 @@ class Game {
     if (phase == Phase.play) {
       _updateAwards();
       _noteReached();
+    }
+    _stampLog();
+  }
+
+  /// The round each line of [log] was written in (0 for setup), for the chronicle.
+  final List<int> logRounds = [];
+
+  void _stampLog() {
+    while (logRounds.length < log.length) {
+      logRounds.add(phase == Phase.setup ? 0 : round);
     }
   }
 
@@ -821,6 +838,7 @@ class Game {
     players[current].fresh.clear();
     cardPlayed = false;
     freePassages = 0;
+    offersMade = 0;
     rolled = false;
     dice = null;
     expeditionsUsed.clear();

@@ -403,7 +403,7 @@ class _RulebookState extends State<_Rulebook> {
       const SizedBox(width: 14),
       Expanded(
         child: _p(
-          'A 7 produces nothing. After the discards, whoever rolled it must move the totem to any tile and '
+          'A 7 produces nothing. After the discards, whoever rolled it must move the totem to any other tile and '
           'take ${Rules.totemSteal} random resource from a rival of their choice who has a building on that tile.\n\n'
           'The totem never stops a tile from producing, but it calls the storm: when the next Flood or Volcano strikes, '
           'the tile under the totem is hit as well.',
@@ -539,7 +539,8 @@ class _RulebookState extends State<_Rulebook> {
       _p(
         'You may offer any trade to one player, several, or everyone. They are asked in turn and the first to accept '
         'takes it. Each can accept, decline or send a counter-offer, and you answer the same way: up to '
-        '${Rules.maxCounters} counters per trade, then it is accept or decline.',
+        '${Rules.maxCounters} counters per trade, then it is accept or decline. You can put up to '
+        '${Rules.offersPerTurn} offers to the table in a turn.',
       ),
     ],
   );

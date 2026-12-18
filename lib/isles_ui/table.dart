@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../core/prefs.dart';
 import '../isles/isles.dart';
 import '../online/room.dart';
 import '../online/room_session.dart';
@@ -355,6 +356,11 @@ class TableCubit extends Cubit<TableState> {
   /// longest after a roll (the dice tumble, then the harvest flies to each player).
   Duration pauseAfter(Action? last) =>
       botDelay *
+      switch (Prefs.botSpeed.value) {
+        'relaxed' => 1.5,
+        'quick' => 0.45,
+        _ => 1.0,
+      } *
       switch (last) {
         Roll() => 4.2,
         PlaceTotem() || PlayCard() || BuyCard() => 2.6,
