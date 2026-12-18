@@ -291,6 +291,23 @@ class _TableState extends State<_Table> {
       );
     }
     _event = g.lastEvent;
+    // the Storm cards and the cards that change the island are told to everyone
+    for (final a in actions) {
+      if (a is! PlayCard) continue;
+      final who = g.players[a.player].name;
+      final (String, String)? said = switch (a.card) {
+        DevCard.earthshaker => ('THE EARTH SHAKES', '$who moves the crater: the marked tiles are hit'),
+        DevCard.tideTurner => ('THE TIDE TURNS', '$who blesses a tile: it turns Rich when the storm strikes'),
+        DevCard.stormHarvest => ('STORM HARVEST', '$who will gather from the storm'),
+        DevCard.riseFromAsh => ('RISE FROM ASH', '$who raises a free Inn'),
+        DevCard.secretPassage => ('SECRET PASSAGE', '$who digs past a rival'),
+        DevCard.hiddenCove => ('A HIDDEN COVE', '$who founds a ${a.picks.first.label} harbour'),
+        _ => null,
+      };
+      if (said != null) call(said.$1, said.$2, loreHue(a.card), duration: 2.4, edges: true);
+    }
+    // the crater moved: the shaking above says so, not a second warning
+    if (actions.any((a) => a is PlayCard && a.card == DevCard.earthshaker)) _warned = g.next;
     // a new warning: told plainly, after anything that just struck
     if (!identical(g.next, _warned) && g.next != null) {
       final next = g.next!;
@@ -1605,7 +1622,7 @@ class _LoreDialogState extends State<_LoreDialog> {
                       Text(
                         c == DevCard.relic && g.players[me].relics.isNotEmpty
                             ? 'Yours: ${g.players[me].relics.join(', ')}.'
-                            : '${c.family.label} card · ${c.family.text.toLowerCase()}.',
+                            : '${c.family.label} card · ${c.family.text}.',
                         style: TextStyle(color: familyHue(c.family), fontSize: 12),
                       ),
                     ],
