@@ -1704,7 +1704,7 @@ class _Board extends StatelessWidget {
   final Key? boardKey;
   final EdgeInsets inset;
 
-  /// Where the 3D board shows each tile, when the "3D board (beta)" setting is on.
+  /// Where the 3D board shows each tile, when the "3D board" setting is on (the default).
   final Board3DView? view3d;
 
   /// False while a curtain or lesson covers the board.
@@ -1993,7 +1993,7 @@ class _TopBar extends StatelessWidget {
                 CheckedPopupMenuItem(value: 'music', checked: Prefs.music.value, child: const Text('Music')),
                 CheckedPopupMenuItem(value: 'sound', checked: Prefs.sound.value, child: const Text('Sound effects')),
                 if (board3dSupported)
-                  CheckedPopupMenuItem(value: 'board3d', checked: Prefs.board3d.value, child: const Text('3D board (beta)')),
+                  CheckedPopupMenuItem(value: 'board3d', checked: Prefs.board3d.value, child: const Text('3D board')),
               ],
             )
           else ...[
@@ -2020,7 +2020,7 @@ class _TopBar extends StatelessWidget {
                 valueListenable: Prefs.board3d,
                 builder: (context, on, _) => IconButton(
                   key: const Key('board3dToggle'),
-                  tooltip: on ? '3D board (beta): on' : '3D board (beta): off',
+                  tooltip: on ? '3D board: on' : '3D board: off',
                   isSelected: on,
                   icon: Icon(on ? Icons.view_in_ar_rounded : Icons.view_in_ar_outlined),
                   onPressed: () => Prefs.board3d.value = !on,

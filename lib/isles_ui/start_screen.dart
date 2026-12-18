@@ -1,6 +1,7 @@
 /// The landing page: the island under its storm, today's island, and every way to play.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../core/prefs.dart';
 import '../isles/isles.dart';
 import 'account_screen.dart';
+import 'board3d.dart' show prefetchBoard3D;
 import 'crest.dart';
 import 'fx.dart';
 import 'look.dart';
@@ -87,7 +89,11 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
   void initState() {
     super.initState();
     _loadSaved();
+    // the 3D board's models download quietly while the player picks a match
+    _prefetch = Timer(const Duration(seconds: 3), prefetchBoard3D);
   }
+
+  Timer? _prefetch;
 
   void _loadSaved() {
     saved = SavedTable.tryParse(Prefs.islesMatch.value);
@@ -97,6 +103,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with SingleTickerProv
 
   @override
   void dispose() {
+    _prefetch?.cancel();
     storm.dispose();
     scroll.dispose();
     for (final n in names) {

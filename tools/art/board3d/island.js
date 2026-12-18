@@ -169,7 +169,8 @@ export function lightBudget(scene) {
       if (!on) return;
       // rank by how near the middle of the view, holders a little favoured so they don't flicker over
       for (const L of lanterns) {
-        L.light.getWorldPosition(L.pos ??= new THREE.Vector3());
+        // the world matrix the last frame drew with (no walk up the parents for every lantern)
+        (L.pos ??= new THREE.Vector3()).setFromMatrixPosition(L.light.matrixWorld);
         L.score = L.pos.distanceToSquared(focus) * (L.slot >= 0 ? 0.8 : 1);
       }
       const ranked = lanterns.slice().sort((a, b) => a.score - b.score);

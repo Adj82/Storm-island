@@ -5,15 +5,19 @@
 /// ([board3dTargets]) and the animations to play ([board3dEvents]); the board answers clicks with
 /// the game's own coordinates, which go through the same callbacks as the 2D board's taps.
 ///
-/// The 2D board ([fallback]) shows while the island loads, and takes over for good when the 3D
-/// board can't run here: no WebGL 2, a model that fails to load, a frame rate too low even at the
-/// lowest quality, or a page that never answers.
+/// The 2D board ([fallback]) shows while the island loads, beneath the 3D board, which fades in
+/// over it once its first frame is drawn. The 2D board takes over for good when the 3D board can't
+/// run here: no WebGL 2, a model that fails to load, a frame rate too low even at the lowest
+/// quality, a page that never answers, or a GPU that keeps losing the board's picture. A lost
+/// picture or a reloaded page shows the 2D board again until the island is back (never a black
+/// board).
 library;
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/prefs.dart';
 import '../isles/isles.dart';
 import 'board.dart' show BoardTargets;
 import 'board3d/frame.dart';
@@ -22,6 +26,12 @@ import 'board_fx.dart';
 
 /// Whether this build can show the 3D board at all (the web app, for now).
 const board3dSupported = BoardFrame.supported;
+
+/// Starts fetching the 3D board's models in the background, when matches will show it (see
+/// [BoardFrame.prefetch]). Called from the home screen.
+void prefetchBoard3D() {
+  if (board3dSupported && Prefs.board3d.value) BoardFrame.prefetch();
+}
 
 /// What the rest of the table needs from the 3D board: whether it is showing, and where each tile
 /// is on screen (for the cards that fly from a tile to a seat).
@@ -81,18 +91,22 @@ class Board3D extends StatefulWidget {
 }
 
 class _Board3DState extends State<Board3D> {
-  late final BoardFrame _frame = BoardFrame(_onMessage);
+  late final BoardFrame _frame = BoardFrame(_onMessage, onPageLoad: _pageLoaded);
   late BoardSnapshot _snap;
   int _seed = 0;
   bool _hello = false, _ready = false, _failed = false;
-  Timer? _helloTimer;
+
+  /// The 2D board is still drawn beneath: until the 3D board has finished fading in over it.
+  bool _under = true;
+  int _losses = 0;
+  Timer? _helloTimer, _fadeTimer;
 
   @override
   void initState() {
     super.initState();
     _snap = BoardSnapshot.of(widget.game);
     _seed = widget.game.config.seed;
-    // a page that never answers (not in this build, or blocked): the 2D board stays
+    // a page that never answers (blocked, or a very slow network): the 2D board stays
     _helloTimer = Timer(const Duration(seconds: 20), () {
       if (!_hello) _fail('the 3D board did not load');
     });
@@ -101,9 +115,29 @@ class _Board3DState extends State<Board3D> {
   @override
   void dispose() {
     _helloTimer?.cancel();
+    _fadeTimer?.cancel();
     widget.view?.active.value = false;
     _frame.dispose();
     super.dispose();
+  }
+
+  // The page has loaded and says hello at once: a page that doesn't (this build has no board) is
+  // given up on in seconds, not after the full wait.
+  void _pageLoaded() {
+    if (_hello) return;
+    _helloTimer?.cancel();
+    _helloTimer = Timer(const Duration(seconds: 4), () {
+      if (!_hello) _fail('the 3D board is not in this version of the game');
+    });
+  }
+
+  // Back to the 2D board until the 3D board is drawn again (a reload, a lost picture).
+  void _unready() {
+    _fadeTimer?.cancel();
+    widget.view?.active.value = false;
+    _frame.setVisible(false);
+    if (_ready || !_under) setState(() => _ready = false);
+    _under = true;
   }
 
   Map<String, Object?> get _settings => {
@@ -151,13 +185,29 @@ class _Board3DState extends State<Board3D> {
     if (!mounted || _failed) return;
     switch (type) {
       case 'hello':
+        // the first, or the page loaded again (after a lost picture): it starts from nothing
         _hello = true;
         _helloTimer?.cancel();
+        _unready();
         _sendAll();
       case 'ready':
-        if (!_ready) setState(() => _ready = true);
+        if (_ready) return;
+        setState(() => _ready = true);
         _frame.setVisible(true);
         widget.view?.active.value = true;
+        // the 2D board leaves once the 3D board has faded in over it
+        _fadeTimer = Timer(BoardFrame.fade + const Duration(milliseconds: 50), () {
+          if (mounted && _ready) setState(() => _under = false);
+        });
+      case 'lost':
+        // the GPU took the board's picture away: reload it (the 2D board shows meanwhile), unless
+        // it keeps happening
+        if (++_losses > 2) {
+          _fail('the 3D board keeps losing its picture on this device');
+          return;
+        }
+        _unready();
+        _frame.reload();
       case 'corner':
         if (data is List) widget.onCorner?.call(Vertex.fromJson(data));
       case 'side':
@@ -185,6 +235,8 @@ class _Board3DState extends State<Board3D> {
 
   void _fail(String reason) {
     if (_failed || !mounted) return;
+    _helloTimer?.cancel();
+    _fadeTimer?.cancel();
     widget.view?.active.value = false;
     setState(() => _failed = true);
     widget.onFallback?.call(reason);
@@ -196,11 +248,12 @@ class _Board3DState extends State<Board3D> {
     // a dialog, sheet or menu over the table: the iframe must not take its clicks
     final covered = !(ModalRoute.isCurrentOf(context) ?? true);
     _frame.setInteractive(widget.interactive && !covered);
+    // keyed, so the 2D board coming and going never rebuilds the iframe (that would reload the page)
     return Stack(
       fit: StackFit.expand,
       children: [
-        _frame.view(),
-        if (!_ready) widget.fallback,
+        if (_under) KeyedSubtree(key: const ValueKey('2d'), child: widget.fallback),
+        KeyedSubtree(key: const ValueKey('3d'), child: _frame.view()),
       ],
     );
   }
