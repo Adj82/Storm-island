@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -175,9 +176,64 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     if (!_calm && before < bolt && _clock.value >= bolt) {
       SoundFx.later('isles_thunder', 1.3, volume: 0.3);
     }
+    _nums.tick(_clock.value);
   });
   bool _calm = false;
   final List<Fx> _fx = [];
+
+  /// When the number plaques show (as on the 3D board).
+  final _nums = _Numbers();
+
+  /// The layout last drawn, for telling whether the pointer is over the island.
+  BoardLayout? _layout;
+
+  /// Pointers down (buttons or fingers), where they went down on the screen: two at once, or one
+  /// dragged, is moving the board (looking).
+  final Map<int, Offset> _down = {};
+
+  /// How far the resting mouse pointer has moved since it last counted as playing.
+  double _moved = 0;
+  Offset? _cursor;
+
+  bool _overIsland(Offset? p) {
+    final l = _layout;
+    if (p == null || l == null) return false;
+    return widget.game.tiles.keys.any((h) => (Path()..addPolygon(l.outline(h), true)).contains(p));
+  }
+
+  void _pointAt(Offset? p) {
+    _cursor = p;
+    _nums.over = _overIsland(p);
+  }
+
+  void _pointerDown(PointerDownEvent e) {
+    _down[e.pointer] = e.position;
+    if (_down.length >= 2) return _nums.look();
+    _pointAt(e.localPosition);
+    _nums.play();
+  }
+
+  void _pointerMove(PointerMoveEvent e) {
+    final from = _down[e.pointer];
+    // the board follows a drag (it moves inside the table's viewer): that is looking
+    if (from != null && (e.position - from).distance > 8) _nums.look();
+  }
+
+  void _pointerUp(PointerEvent e) => _down.remove(e.pointer);
+
+  void _hover(PointerHoverEvent e) {
+    final was = _cursor;
+    _pointAt(e.localPosition);
+    if (_nums.justLooked) {
+      _moved = 0;
+      return;
+    }
+    _moved += was == null ? 0 : (e.localPosition - was).distance;
+    if (_moved >= 4) {
+      _moved = 0;
+      _nums.play();
+    }
+  }
 
   /// A struck tile the pointer is over (or that was tapped): its card shows what the disaster
   /// does to it, round by round.
@@ -223,8 +279,21 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     if (old.version != widget.version || !identical(old.game, widget.game)) {
       if (identical(old.game, widget.game)) {
         if (_art.ready) _fx.addAll(_seen.changesTo(widget.game, _clock.value));
+        _numbersFor(widget.game);
       }
       _seen = BoardSnapshot.of(widget.game);
+    }
+  }
+
+  /// A roll or a new turn brings the numbers up, as on the 3D board; a roll's plaques pop up as
+  /// the dice settle (when the harvest starts, [BoardSnapshot.changesTo]).
+  void _numbersFor(Game g) {
+    final newRoll = g.rolled && (!_seen.rolled || _seen.turn != (g.round, g.current));
+    if (g.dice case (final a, final b) when newRoll) {
+      _nums.play();
+      if (a + b != 7) _nums.roll(a + b, delay: 0.9);
+    } else if (g.phase == Phase.play && _seen.turn.$2 != g.current) {
+      _nums.play();
     }
   }
 
@@ -234,6 +303,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     SoundFx.stopLoop();
     _ticker.dispose();
     _clock.dispose();
+    _nums.dispose();
     super.dispose();
   }
 
@@ -244,40 +314,76 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
     return LayoutBuilder(
       builder: (context, box) {
         final size = box.biggest;
-        final layout = BoardLayout.within(size, widget.inset, angled: ready);
+        final layout = _layout = BoardLayout.within(size, widget.inset, angled: ready);
         final g = widget.game;
         final peek = _peek;
         final peekTile = peek == null ? null : g.tiles[peek];
-        return MouseRegion(
-          onHover: (e) {
-            final h = _struckNear(layout, e.localPosition);
-            if (h != _peek) setState(() => _peek = h);
+        // the numbers: pointing plays, zooming or moving the board looks ([_Numbers])
+        return Listener(
+          onPointerDown: _pointerDown,
+          onPointerMove: _pointerMove,
+          onPointerUp: _pointerUp,
+          onPointerCancel: _pointerUp,
+          onPointerHover: _hover,
+          onPointerSignal: (e) {
+            if (e is PointerScrollEvent || e is PointerScaleEvent) _nums.look();
           },
-          onExit: (_) {
-            if (_peek != null) setState(() => _peek = null);
-          },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => _tap(layout, d.localPosition),
-            child: Stack(
-              children: [
-                RepaintBoundary(
-                  child: CustomPaint(
-                    size: size,
-                    painter: ready
-                        ? _ArtBoardPainter(g, widget.version, widget.targets, layout, _art)
-                        : _BoardPainter(g, widget.version, widget.targets, layout),
-                  ),
-                ),
-                if (ready)
-                  IgnorePointer(
+          onPointerPanZoomStart: (_) => _nums.look(),
+          child: MouseRegion(
+            onHover: (e) {
+              final h = _struckNear(layout, e.localPosition);
+              if (h != _peek) setState(() => _peek = h);
+            },
+            onExit: (e) {
+              // a touch screen has no resting pointer: the last touch stands in for it
+              if (e.kind != PointerDeviceKind.touch) _pointAt(null);
+              if (_peek != null) setState(() => _peek = null);
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) => _tap(layout, d.localPosition),
+              child: Stack(
+                children: [
+                  RepaintBoundary(
                     child: CustomPaint(
                       size: size,
-                      painter: FxPainter(game: g, l: layout, clock: _clock, fx: _fx, weather: !calm),
+                      painter: ready
+                          ? _ArtBoardPainter(g, widget.version, widget.targets, layout, _art, _Layer.ground)
+                          : _BoardPainter(g, widget.version, widget.targets, layout),
                     ),
                   ),
-                if (peekTile != null && peekTile.activeEffect(g.round) != null) _peekCard(layout, size, peekTile),
-              ],
+                  if (ready) ...[
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: size,
+                        painter: _ArtBoardPainter(
+                          g,
+                          widget.version,
+                          widget.targets,
+                          layout,
+                          _art,
+                          _Layer.plaques,
+                          nums: _nums,
+                        ),
+                      ),
+                    ),
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        size: size,
+                        painter: _ArtBoardPainter(g, widget.version, widget.targets, layout, _art, _Layer.pieces),
+                      ),
+                    ),
+                  ],
+                  if (ready)
+                    IgnorePointer(
+                      child: CustomPaint(
+                        size: size,
+                        painter: FxPainter(game: g, l: layout, clock: _clock, fx: _fx, weather: !calm),
+                      ),
+                    ),
+                  if (peekTile != null && peekTile.activeEffect(g.round) != null) _peekCard(layout, size, peekTile),
+                ],
+              ),
             ),
           ),
         );
@@ -395,8 +501,86 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   }
 }
 
+/// When the number plaques show, as on the 3D board (tools/art/board3d/viewer.html, "the
+/// numbers", and numbers.js). Pointing at the island is playing: they show, and stay while the
+/// pointer rests on the island and 1.5 s after it leaves. Zooming or moving the board is looking:
+/// they fade out over 1.5 s and stay hidden until the pointer plays again (a resting pointer
+/// doesn't bring them back). A roll and a new turn count as playing. A rolled number's plaques
+/// pop up with a warm glow whether the numbers show or not, hold, and fade; the others dim
+/// meanwhile.
+class _Numbers extends ChangeNotifier {
+  static const _fadeIn = 0.15, _fadeOut = 1.5, _linger = 1.5;
+  static const _rollIn = 0.15, _rollHold = 2.2, _rollOut = 0.6;
+
+  /// Seconds on the board's clock.
+  double _now = 0;
+  bool _playing = true;
+  double _lastPlay = 0, _lastLook = -1e9;
+  double _fade = 1, _env = 0;
+  int _rollNum = 0;
+  double _rollAt = -1e9;
+
+  /// The pointer rests on the island (on a touch screen, the last touch stands in for it).
+  bool over = false;
+
+  void play() {
+    _playing = true;
+    _lastPlay = _now;
+  }
+
+  void look() {
+    _playing = false;
+    _lastLook = _now;
+  }
+
+  /// A touchpad swipe can nudge the pointer: moves just after looking don't count as playing.
+  bool get justLooked => _now - _lastLook < 0.25;
+
+  /// [n]'s plaques pop up [delay] seconds from now (once the dice have settled).
+  void roll(int n, {double delay = 0}) {
+    _rollNum = n;
+    _rollAt = _now + delay;
+  }
+
+  /// Seconds since the rolled plaques popped up.
+  double get rollAge => _now - _rollAt;
+
+  /// Once a frame, with the board's clock. Tells the plaques' painter only when they change.
+  void tick(double now) {
+    final dt = (now - _now).clamp(0.0, 0.1);
+    _now = now;
+    final want = _playing && (over || now - _lastPlay < _linger);
+    final fade = (_fade + (want ? dt / _fadeIn : -dt / _fadeOut)).clamp(0.0, 1.0);
+    final age = now - _rollAt;
+    final env = age < 0
+        ? 0.0
+        : age < _rollIn
+        ? age / _rollIn
+        : age < _rollIn + _rollHold
+        ? 1.0
+        : math.max(0.0, 1 - (age - _rollIn - _rollHold) / _rollOut);
+    if (fade == _fade && env == 0 && _env == 0) return;
+    _fade = fade;
+    _env = env;
+    notifyListeners();
+  }
+
+  /// How [n]'s plaques show now: how opaque, how big (1 = as drawn), and the roll's glow behind.
+  ({double opacity, double scale, double glow}) plaque(int n) {
+    final f = _fade * _fade * (3 - 2 * _fade);
+    if (_env == 0) return (opacity: f, scale: 1.0, glow: 0.0);
+    if (n != _rollNum) return (opacity: f * (1 - 0.5 * _env), scale: 1.0, glow: 0.0);
+    final age = rollAge;
+    return (
+      opacity: math.max(f, _env),
+      scale: 1 + 0.35 * math.exp(-age * 5) * math.min(1.0, age / _rollIn),
+      glow: _env * (0.6 + 0.12 * math.sin(age * 5) + 0.5 * math.exp(-age * 3)),
+    );
+  }
+}
+
 class _BoardPainter extends CustomPainter {
-  _BoardPainter(this.g, this.version, this.targets, this.l);
+  _BoardPainter(this.g, this.version, this.targets, this.l, {super.repaint});
 
   final Game g;
   final int version;
@@ -830,13 +1014,23 @@ class _BoardPainter extends CustomPainter {
 
 /// The island in its rendered art, seen from the art's camera: the sea, the tiles in their
 /// current state, then everything standing on them, painted from the back (north) forwards.
+/// The rendered board's layers, bottom to top, each drawn by its own painter: the number plaques
+/// fade in and out on their own (see [_Numbers]) without the island beneath or the pieces over
+/// them being drawn again.
+enum _Layer { ground, plaques, pieces }
+
 class _ArtBoardPainter extends _BoardPainter {
-  _ArtBoardPainter(super.g, super.version, super.targets, super.l, this.art);
+  _ArtBoardPainter(super.g, super.version, super.targets, super.l, this.art, this.layer, {this.nums})
+    : super(repaint: nums);
 
   /// The island stands in its own water over the scene behind the board (MatchBackdrop): the
   /// sea melts away round the island, and the tiles show only their faces, the rendered coast
   /// forming their sides.
   final IslesArt art;
+  final _Layer layer;
+
+  /// How the plaques show (their layer only).
+  final _Numbers? nums;
 
   static final _smooth = Paint()
     ..filterQuality = FilterQuality.medium
@@ -871,12 +1065,29 @@ class _ArtBoardPainter extends _BoardPainter {
     ];
   }
 
+  /// The tiles from the back of the island to the front.
+  List<Tile> get _tilesBackToFront =>
+      g.tiles.values.toList()..sort((a, b) => l.hex(a.hex).dy.compareTo(l.hex(b.hex).dy));
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.clipRect(Offset.zero & size);
+    switch (layer) {
+      case _Layer.ground:
+        _ground(canvas, size, _tilesBackToFront);
+      case _Layer.plaques:
+        for (final t in _tilesBackToFront) {
+          _plaque(canvas, t);
+        }
+      case _Layer.pieces:
+        _pieces(canvas);
+        _targets(canvas);
+    }
+  }
+
+  void _ground(Canvas canvas, Size size, List<Tile> tiles) {
     // the rendered sea is shown as rendered; the tiles and pieces are lifted to daylight
     _seaArt(canvas);
-    final tiles = g.tiles.values.toList()..sort((a, b) => l.hex(a.hex).dy.compareTo(l.hex(b.hex).dy));
     // the tiles are the 3D board's own (tools/art/board2d_from_3d.py): shown in its colours, not lifted
     for (final t in tiles) {
       _tileArt(canvas, t);
@@ -886,11 +1097,6 @@ class _ArtBoardPainter extends _BoardPainter {
       _tileFinish(canvas, t);
     }
     canvas.restore();
-    _paintArt(canvas, size, tiles);
-    _targets(canvas);
-  }
-
-  void _paintArt(Canvas canvas, Size size, List<Tile> tiles) {
     // the marks drawn here are lifted to daylight like the rest of the 2D art...
     canvas.saveLayer(Offset.zero & size, Paint()..colorFilter = _daylight);
     _warning(canvas);
@@ -899,10 +1105,11 @@ class _ArtBoardPainter extends _BoardPainter {
     }
     canvas.restore();
     // ...the plaques and pieces are the 3D board's (tools/art/board2d_from_3d.py): in its colours.
-    // The plaques face the camera like the 3D board's, under the pieces so none hides the Totem.
-    for (final t in tiles) {
-      _plaque(canvas, t);
-    }
+    // The plaques face the camera like the 3D board's, under the pieces so none hides the Totem
+    // (the plaques' own layer lies between this one and the pieces').
+  }
+
+  void _pieces(Canvas canvas) {
     // Pieces, nearest the camera last.
     final pieces = <(double, VoidCallback)>[
       for (final MapEntry(key: e, value: p) in g.passages.entries) (l.side(e).dy, () => _passageArt(canvas, e, p)),
@@ -1053,7 +1260,8 @@ class _ArtBoardPainter extends _BoardPainter {
   }
 
   /// The tile's number plaque, its number carved on it, the odds notched under it, and any
-  /// disaster pattern beneath.
+  /// disaster pattern beneath. The plaque shows and fades as [nums] says, and pops up when its
+  /// number is rolled; the disaster pattern always shows.
   void _plaque(Canvas c, Tile t) {
     // the 3D board's plaque over the tile's middle: cracked while the tile makes nothing,
     // glowing while it makes double
@@ -1061,7 +1269,38 @@ class _ArtBoardPainter extends _BoardPainter {
     final m = effect != null && t.terrain.resource != null ? t.multiplier(g.round) : 1;
     final at = l.hex(t.hex) + l.lift(0.15);
     if (t.number case final n?) {
-      if (!_sprite(c, 'p_${n}_${m.clamp(0, 2)}', at)) _token(c, l.onHex(t.hex, 0, _plaqueAt), n);
+      final show = nums?.plaque(n) ?? (opacity: 1.0, scale: 1.0, glow: 0.0);
+      if (show.glow > 0) {
+        // a warm burst behind the rolled plaque, settling to a glow (numbers.js)
+        // (about 1.5x the plaque across, 2x as it pops, as on the 3D board)
+        final r = u * 0.5 * show.scale * (1 + 0.4 * math.exp(-(nums?.rollAge ?? 0) * 3));
+        final a = (0.8 * show.glow).clamp(0.0, 1.0);
+        c.drawCircle(
+          at,
+          r,
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..shader = RadialGradient(
+              colors: [
+                const Color(0xFFFFC870).withValues(alpha: a),
+                const Color(0xFFFFB050).withValues(alpha: a * 0.7),
+                const Color(0x00FFB050),
+              ],
+              stops: const [0, 0.6, 1],
+            ).createShader(Rect.fromCircle(center: at, radius: r)),
+        );
+      }
+      if (show.opacity > 0.003) {
+        final paint = Paint()
+          ..filterQuality = FilterQuality.medium
+          ..isAntiAlias = true
+          ..color = Colors.white.withValues(alpha: show.opacity.clamp(0.0, 1.0));
+        if (!_sprite(c, 'p_${n}_${m.clamp(0, 2)}', at, scale: show.scale, paint: paint)) {
+          c.saveLayer(null, paint);
+          _token(c, l.onHex(t.hex, 0, _plaqueAt), n);
+          c.restore();
+        }
+      }
     }
     if (effect != null && t.terrain.resource != null) {
       _patternBar(c, at + Offset(0, u * 0.42), effect);
