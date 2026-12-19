@@ -225,7 +225,7 @@ class OnlineService {
       final error = g.validate(a);
       if (error != null) return error;
       final t = now();
-      if (t > room.deadline + timeGrace.inMilliseconds) return 'Time is up: your turn is being finished for you.';
+      if (t > room.clock!.deadline + timeGrace.inMilliseconds) return 'Time is up: your turn is being finished for you.';
       room.addMove(g, a, t);
       room.seen[_me] = t;
       room.updatedAt = t;
@@ -252,7 +252,8 @@ class OnlineService {
         case RoomStatus.lobby:
           room.seen[_me] = t;
           var changed = room.dropStale(t);
-          if (room.quickReady(t)) {
+          // (freeing seats and starting are separate writes, as the database rules want)
+          if (!changed && room.quickReady(t)) {
             // Three or more people play as they are; fewer get bots in every empty seat.
             if (room.seats.length < Rules.minPlayers) room.fillWithBots();
             room.start(_newSeed(), t);
@@ -261,19 +262,24 @@ class OnlineService {
           if (!changed || !room.has(_me)) return false;
         case RoomStatus.playing:
           final g = room.replay();
+          final clock = room.clock!;
           final actor = g.actor;
-          final timedOut = t > room.deadline;
-          if (!room.botPlays(actor, t) && !timedOut) return false;
+          final timedOut = t > clock.deadline;
+          final botTurn = room.seats[actor].bot || clock.away.contains(actor);
+          if (!botTurn && !timedOut) return false;
           // Bots wait longer after a roll, so everyone sees the dice and the harvest.
           final wait = g.history.lastOrNull is Roll && afterRoll > botDelay ? afterRoll : botDelay;
           if (t - room.updatedAt < wait.inMilliseconds) return false;
           // A bot seat, or a person away, is played in full; a person whose time ran out
           // only has their turn finished, so nothing in their hand is spent for them.
-          var a = room.botPlays(actor, t) ? Bot(actor).decide(g) : Bot(actor).finish(g);
+          final full = botTurn || room.isAway(actor, t);
+          var a = full ? Bot(actor).decide(g) : Bot(actor).finish(g);
           // Never let a refused bot move stall the room: fall back to the least the turn needs.
           if (g.validate(a) != null) a = Bot(actor).finish(g);
           if (g.validate(a) != null) return false;
-          room.addMove(g, a, t);
+          // (a device finishing its own person's turn sends it as their own move)
+          final own = room.seats[actor].uid == _me;
+          room.addMove(g, a, t, kind: own ? ownMove : (full ? botMove : timeoutMove));
         case RoomStatus.over:
           return false;
       }

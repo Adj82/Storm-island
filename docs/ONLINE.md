@@ -15,12 +15,22 @@ Functions.
   (`lib/isles`), so all devices show the same board.
 - A move is sent in a Firestore transaction. The sending device first checks it with the
   engine. Every device skips a move the engine refuses, the same way, so they all stay in step.
-- `firestore.rules` guards what the engine can't: who may sit where, that you only move for
-  your own seat, that the move list only grows, and that only the host runs a private room.
+- `firestore.rules` guards what the engine can't: who may sit where (people only add or remove
+  their own seat; someone else's lobby seat is only freed once their device went quiet), who
+  sent each move, that the move list only grows, and that only the host runs a private room.
+  Only Google accounts can open or join rooms.
+- **Moves for someone else:** each move records when it was sent and whether the seat's own
+  person sent it (`at` and `proxy`). A move sent for a bot seat, for a person marked away, or
+  for a person whose time ran out counts only if it is exactly what the bot would play there
+  (`Room.applyMove`), so a modified app cannot steer bots or play someone else's turn.
+- **The turn clock** is worked out from the valid moves alone (`MatchClock`), so moves the
+  engine refuses cannot keep a turn going. A move is at most 200 characters and a room holds at
+  most 3,000 moves, far below Firestore's 1 MB document limit.
 - **Turn timer:** 90 seconds per turn, and 90 seconds to answer a trade offer. When time runs
   out, a bot makes that move.
 - **Disconnects:** devices report in every 60 s during a match. Someone not seen for 3 minutes
-  is played by a bot until they come back. Reopening the app offers "Back to your match".
+  has their next turn played in full by a bot once their time runs out, and then every turn at
+  once, until they move again themselves. Reopening the app offers "Back to your match".
   Leaving with the back button hands the seat to a bot for good.
 - **Bots:** in a private room, the host can add bots to empty seats. In Quick Match the game
   starts when 4 players are in, or with 3 after 45 seconds. Anyone still waiting after
@@ -30,8 +40,14 @@ Functions.
   take over.
 
 Trade-off of the free plan: everything happens on the players' devices, so someone who builds
-a modified app could see the seed (and so future dice) or other players' hands. A Blaze-plan
-version with Cloud Functions would close that gap later if needed.
+a modified app could see the seed (and so future dice, lore cards and disasters) or other
+players' hands, and the device that starts a match picks its seed. A modified app can also
+flood a match with refused moves until it hits the 3,000-move cap, which ends that match. A
+Blaze-plan version with Cloud Functions would close these gaps later if needed.
+
+**After changing `firestore.rules`, deploy them** (`firebase deploy --only firestore:rules`) at
+a quiet moment: rooms from before the December 2026 security update have no `at`/`proxy`
+lists, so matches running at that moment stop accepting moves.
 
 ## One-time setup (about 10 minutes)
 
@@ -41,8 +57,9 @@ keys or passwords into chat.
 1. **Create the project.** Go to <https://console.firebase.google.com>, click *Create a project*
    and name it (e.g. `stormbound-isles`). Google Analytics is optional. Stay on the free
    Spark plan.
-2. **Turn on anonymous sign-in:** *Build → Authentication → Get started → Sign-in method →
-   Anonymous → Enable → Save*.
+2. **Turn on Google sign-in:** *Build → Authentication → Get started → Sign-in method →
+   Google → Enable → Save* (see docs/ACCOUNTS.md). Anonymous sign-in is not used any more
+   and should stay off.
 3. **Create the database:** *Build → Firestore Database → Create database*. Pick a location
    near your players, then choose **production mode**. The rules below replace the default ones.
 4. **Install the tools** (once per PC):

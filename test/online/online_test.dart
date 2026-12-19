@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -262,5 +263,93 @@ void main() {
     expect(QuickChat.parse(room.say['h'])?.$1, 'e:thumbs');
     expect(QuickChat.parse('nonsense@5'), isNull);
     expect(Room.fromMap(room.toMap()).say, room.say);
+  });
+
+  group('moves sent for someone else', () {
+    late OnlineService host, ana;
+    late String code;
+
+    /// Sends [a] for its seat as [who], marked [kind], the way a modified app could.
+    Future<void> send(String who, Action a, int kind, {int? at}) => store.transact(code, (r, write) {
+      r!.actions.add(jsonEncode(a.toJson()));
+      r.movers.add(a.player);
+      r.at.add(at ?? clock);
+      r.proxy.add(kind);
+      write(r);
+    });
+
+    setUp(() async {
+      host = device('h');
+      ana = device('a');
+      code = await host.createPrivateRoom('Host');
+      await ana.joinRoom(code, 'Ana');
+      await host.addBot(code); // seat 2, which places first
+      await host.startRoom(code);
+    });
+
+    test('a bot seat only plays what the bot would', () async {
+      final g = (await roomOf(code)).replay();
+      expect(g.actor, 2);
+      final botChoice = Bot(2).decide(g);
+      final other = [
+        for (final v in g.allVertices)
+          if (PlaceInn(2, v).toJson().toString() != botChoice.toJson().toString() && g.validate(PlaceInn(2, v)) == null)
+            PlaceInn(2, v),
+      ].first;
+      await send('a', other, botMove); // Ana places the bot's Inn where she likes
+      expect((await roomOf(code)).replay().history, isEmpty);
+      await send('a', botChoice, botMove);
+      expect((await roomOf(code)).replay().history.length, 1);
+    });
+
+    test('a person\'s turn is only finished for them once their time is up', () async {
+      // Bots place first; then it is Ana's turn (seat 1).
+      for (var i = 0; i < 2; i++) {
+        clock += 1000;
+        expect(await host.tend(code), isTrue);
+      }
+      var room = await roomOf(code);
+      var g = room.replay();
+      expect(g.actor, 1);
+      final finish = Bot(1).finish(g);
+      await send('h', finish, timeoutMove); // the host plays Ana's move while she still has time
+      room = await roomOf(code);
+      expect(room.replay().history.length, 2);
+      // A full bot move for her is refused too, until her time is up.
+      await send('h', Bot(1).decide(g), botMove);
+      expect((await roomOf(code)).replay().history.length, 2);
+      clock += turnTime.inMilliseconds + 1000;
+      await send('h', Bot(1).finish(g), timeoutMove);
+      g = (await roomOf(code)).replay();
+      expect(g.history.length, 3);
+    });
+
+    test('refused moves do not add time to a turn', () async {
+      for (var i = 0; i < 2; i++) {
+        clock += 1000;
+        expect(await host.tend(code), isTrue);
+      }
+      var room = await roomOf(code);
+      room.replay();
+      final deadline = room.clock!.deadline;
+      // Ana sends junk again and again; each write would have pushed the old timer on.
+      for (var i = 0; i < 5; i++) {
+        clock += 20000;
+        await store.transact(code, (r, write) {
+          r!.actions.add('junk');
+          r.movers.add(1);
+          r.at.add(clock);
+          r.proxy.add(ownMove);
+          r.deadline = clock + turnTime.inMilliseconds;
+          write(r);
+        });
+      }
+      room = await roomOf(code);
+      room.replay();
+      expect(room.clock!.deadline, deadline);
+      // Her time is up, so the host's device finishes her turn.
+      expect(await host.tend(code), isTrue);
+      expect((await roomOf(code)).replay().history.length, 3);
+    });
   });
 }

@@ -2,12 +2,16 @@ rules_version = '2';
 
 // Stormbound Isles online rooms. One document per room: rooms/{code}.
 // Every device replays the match with the rules engine and skips any move the engine
-// refuses, so these rules only guard what the engine cannot: who may sit where, who may
-// move for which seat, and that the move list only ever grows.
+// refuses (and any move sent for someone else that is not the bot's own choice), so these
+// rules only guard what the engine cannot: who may sit where, who sent each move, and that
+// the move list only ever grows.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /rooms/{code} {
-      function signedIn() { return request.auth != null; }
+      // Online play needs a Google account; guest (anonymous) accounts are refused.
+      function signedIn() {
+        return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      }
       function me() { return request.auth.uid; }
       function now() { return request.time.toMillis(); }
       function old() { return resource.data; }
@@ -16,6 +20,12 @@ service cloud.firestore {
 
       // Times are written by devices, so allow for clocks that are a little off.
       function nearNow(t) { return t is int && t > now() - 120000 && t < now() + 120000; }
+
+      // A seat: a name of at most 24 letters, and a bot's exactly when it has no uid.
+      function seatOk(d, i) {
+        return i >= d.seatUids.size()
+          || (d.names[i] is string && d.names[i].size() <= 24 && d.bots[i] == (d.seatUids[i] == ''));
+      }
 
       function wellFormed(d) {
         return d.code == code && code.size() == 6
@@ -26,9 +36,13 @@ service cloud.firestore {
           && d.seatUids is list && d.seatUids.size() <= 4
           && d.names is list && d.names.size() == d.seatUids.size()
           && d.bots is list && d.bots.size() == d.seatUids.size()
+          && seatOk(d, 0) && seatOk(d, 1) && seatOk(d, 2) && seatOk(d, 3)
           && d.members is list && d.members.size() <= 4 && d.seatUids.hasAll(d.members)
-          && d.actions is list && d.actions.size() <= 4000
+          && d.actions is list && d.actions.size() <= 3000
           && d.movers is list && d.movers.size() == d.actions.size()
+          && d.at is list && d.at.size() == d.actions.size()
+          && d.proxy is list && d.proxy.size() == d.actions.size()
+          && d.startedAt is int
           && d.seen is map && d.seen.size() <= 4
           && d.deadline is int && d.updatedAt is int && d.seed is int;
       }
@@ -48,25 +62,82 @@ service cloud.firestore {
 
       // ---- Lobby --------------------------------------------------------------------------
 
+      // Joining: every seat stays exactly as it was, and I take the next one.
+      function joinsSelf() {
+        let n = old().seatUids.size();
+        return nu().seatUids.size() == n + 1
+          && n < 4 && (old().private || n < old().size)
+          && !(me() in old().seatUids)
+          && nu().seatUids[0:n] == old().seatUids
+          && nu().names[0:n] == old().names
+          && nu().bots[0:n] == old().bots
+          && nu().seatUids[n] == me() && nu().bots[n] == false
+          && nu().members == old().members.concat([me()]);
+      }
+
+      // Leaving: my seat (at [i]) goes, every other seat stays exactly as it was (names at a
+      // table are all different, and a seat is a bot's exactly when it has no uid).
+      function leavesSelfAt(i) {
+        return i < old().seatUids.size() && old().seatUids[i] == me()
+          && nu().seatUids == old().seatUids.removeAll([me()])
+          && nu().names == old().names.removeAll([old().names[i]])
+          && nu().members == old().members.removeAll([me()]);
+      }
+
       function joinsOrLeavesSelf() {
+        let grows = nu().seatUids.size() - old().seatUids.size();
         return changed().hasOnly(['seatUids', 'names', 'bots', 'members', 'seen', 'updatedAt', 'host'])
-          && seenOnlyMine()
-          && (
-            // joining: everyone stays, plus me
-            (nu().members.hasAll(old().members) && nu().members.removeAll(old().members) == [me()]
-              && nu().seatUids.size() == old().seatUids.size() + 1)
-            // leaving: everyone else stays, minus me
-            || (old().members.removeAll([me()]) == nu().members && me() in old().members
-              && nu().seatUids.size() == old().seatUids.size() - 1)
-          )
+          && nu().status == 'lobby'
+          && (grows == 1
+              ? joinsSelf()
+              : (grows == -1 && (leavesSelfAt(0) || leavesSelfAt(1) || leavesSelfAt(2) || leavesSelfAt(3))))
           // the host role only moves on when the host leaves
           && (nu().host == old().host || !(old().host in nu().members));
+      }
+
+      // Seat [i] as "uid/name", to check that tidying a lobby keeps people's seats as they were.
+      function seatOf(d, i) { return i < d.seatUids.size() ? d.seatUids[i] + '/' + d.names[i] : '-'; }
+      function seatKept(i, olds) {
+        return i >= nu().seatUids.size()
+          || (nu().bots[i] == true && nu().seatUids[i] == '')
+          || (nu().bots[i] == false && (nu().seatUids[i] == me() || seatOf(nu(), i) in olds));
+      }
+      // Someone else's seat only goes if their device stopped reporting (35 s).
+      function dropOk(i) {
+        let m = old().members;
+        return i >= m.size() || m[i] in nu().members || m[i] == me()
+          || old().seen.get(m[i], 0) < now() - 25000;
+      }
+
+      // Any seated person keeps a lobby tidy: frees seats of people who went quiet (and someone
+      // joining a Quick Match may do so as they sit down). Nobody else can be seated this way.
+      function tidies() {
+        let olds = [seatOf(old(), 0), seatOf(old(), 1), seatOf(old(), 2), seatOf(old(), 3)];
+        return (me() in old().members
+                || (!old().private && nu().status == 'lobby' && nu().seatUids.size() <= old().size))
+          && old().members.concat([me()]).hasAll(nu().members)
+          && seatKept(0, olds) && seatKept(1, olds) && seatKept(2, olds) && seatKept(3, olds)
+          && dropOk(0) && dropOk(1) && dropOk(2) && dropOk(3)
+          && (nu().host == old().host || !(old().host in nu().members));
+      }
+
+      // Anyone seated starts a Quick Match once it is full or has waited, with bots in the
+      // empty seats. Everyone seated stays as they were.
+      function startsQuick() {
+        let n = old().seatUids.size();
+        return !old().private && me() in old().members && startsWell()
+          && (n >= old().size || now() > old().createdAt + 40000)
+          && nu().members == old().members && nu().host == old().host
+          && nu().seatUids.size() <= old().size
+          && nu().seatUids[0:n] == old().seatUids && nu().names[0:n] == old().names
+          && nu().seatUids.removeAll(['']) == old().seatUids.removeAll(['']);
       }
 
       function startsWell() {
         return nu().status == 'playing'
           && nu().seatUids.size() >= 3
           && nu().actions.size() == 0
+          && nearNow(nu().startedAt)
           && nu().deadline > now() && nu().deadline < now() + 150000;
       }
 
@@ -74,37 +145,38 @@ service cloud.firestore {
         return old().status == 'lobby'
           && nu().actions.size() == 0
           && seenOnlyMine()
-          && (nu().status == 'lobby' || startsWell())
           && (
+            // a seated person says they are still here
+            (heartbeat() && me() in old().members)
             // the host of a private room runs it: bots, removing seats, starting
-            (old().private && old().host == me() && nu().host == me())
-            // in a Quick Match room, anyone seated keeps it tidy and starts it
-            || (!old().private && (me() in old().members || me() in nu().members))
-            // anyone may join or leave a private room themselves, while it waits
-            || (old().private && nu().status == 'lobby' && joinsOrLeavesSelf())
-            // and say they are still here
-            || (heartbeat() && me() in old().members)
+            || (old().private && old().host == me() && nu().host == me()
+                && (nu().status == 'lobby' || startsWell()))
+            // anyone may take a free seat or leave, while the room waits
+            || joinsOrLeavesSelf()
+            // anyone seated keeps it tidy
+            || (nu().status == 'lobby' && tidies())
+            // and starts a Quick Match
+            || startsQuick()
           );
       }
 
       // ---- Match --------------------------------------------------------------------------
 
-      function seatPlayedByAnyone(m) {
-        return old().bots[m] == true
-          || now() > old().deadline
-          || old().seen.get(old().seatUids[m], 0) < now() - 180000;
-      }
-
+      // One more move, sent by its seat's person ("proxy" 0) or by someone else for the seat
+      // (1 or 2). Moves are not checked here: every device replays them with the rules engine,
+      // skips any it refuses, and skips a move sent for someone else unless it is exactly what
+      // the bot would play at that point (see Room.applyMove in lib/online/room.dart).
       function oneMove() {
         let n = old().actions.size();
         let m = nu().movers[n];
         return nu().actions.size() == n + 1
-          && (n == 0 || (nu().actions[0:n] == old().actions && nu().movers[0:n] == old().movers))
-          && nu().actions[n] is string && nu().actions[n].size() < 400
+          && (n == 0 || (nu().actions[0:n] == old().actions && nu().movers[0:n] == old().movers
+                         && nu().at[0:n] == old().at && nu().proxy[0:n] == old().proxy))
+          && nu().actions[n] is string && nu().actions[n].size() <= 200
           && m is int && m >= 0 && m < old().seatUids.size()
-          && ((old().seatUids[m] == me() && old().bots[m] == false) || seatPlayedByAnyone(m))
-          && changed().hasOnly(['actions', 'movers', 'deadline', 'seen', 'updatedAt', 'status', 'winner', 'host'])
-          && (nu().deadline == old().deadline || (nu().deadline > now() + 30000 && nu().deadline < now() + 150000))
+          && nu().at[n] is int && nu().at[n] > now() - 30000 && nu().at[n] < now() + 30000
+          && ((old().seatUids[m] == me() && old().bots[m] == false) ? nu().proxy[n] == 0 : nu().proxy[n] in [1, 2])
+          && changed().hasOnly(['actions', 'movers', 'at', 'proxy', 'deadline', 'seen', 'updatedAt', 'status', 'winner', 'host'])
           && nu().status in ['playing', 'over'];
       }
 
@@ -140,7 +212,7 @@ service cloud.firestore {
       function matchUpdate() {
         return old().status == 'playing'
           && me() in old().members
-          && !changed().hasAny(['seed', 'names'])
+          && !changed().hasAny(['seed', 'names', 'startedAt'])
           && seenOnlyMine()
           && (oneMove() || heartbeat() || leavesMatch() || hostEnds() || says());
       }
@@ -150,7 +222,8 @@ service cloud.firestore {
       // Anyone signed in can open a room by its code.
       allow get: if signedIn();
       // Only waiting Quick Match rooms can be listed (that is how Quick Match finds a table).
-      allow list: if signedIn() && resource.data.private == false && resource.data.status == 'lobby';
+      allow list: if signedIn() && resource.data.private == false && resource.data.status == 'lobby'
+        && request.query.limit <= 20;
 
       allow create: if signedIn()
         && wellFormed(nu())
@@ -160,6 +233,7 @@ service cloud.firestore {
         && nu().members == [me()]
         && nu().bots == [false]
         && nu().actions.size() == 0
+        && nu().startedAt == 0
         && nearNow(nu().createdAt);
 
       allow update: if signedIn()
@@ -171,9 +245,9 @@ service cloud.firestore {
     }
 
     // ---- Accounts (Google sign-in) ------------------------------------------------------------
-    // Guests (anonymous) can read profiles but cannot have one, add friends or send invites.
+    // Everything here needs a Google account; guest (anonymous) accounts are refused.
 
-    function authed() { return request.auth != null; }
+    function authed() { return google(); }
     function uid() { return request.auth.uid; }
     function google() {
       return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
@@ -193,10 +267,13 @@ service cloud.firestore {
         return getAfter(/databases/$(database)/documents/usernames/$(d.username)).data.uid == owner;
       }
       function goodProfile(d) {
-        return d.keys().hasOnly(['name', 'username', 'photo', 'emblem', 'played', 'won', 'lastSeen', 'createdAt'])
+        return d.keys().hasOnly(['name', 'username', 'photo', 'emblem', 'played', 'won', 'lastMatch', 'lastSeen', 'createdAt'])
           && d.name is string && d.name.size() >= 1 && d.name.size() <= 20
           && d.username is string && d.username.matches('^[a-z0-9_]{3,16}$')
+          // only a Google account photo, so a profile cannot load a picture from anywhere else
           && d.photo is string && d.photo.size() <= 600
+          && (d.photo == '' || d.photo.matches('https://[a-z0-9.-]+[.]googleusercontent[.]com/[^ ]*'))
+          && (!('lastMatch' in d) || (d.lastMatch is string && d.lastMatch.size() == 6))
           && (!('emblem' in d) || (d.emblem is string && d.emblem.size() <= 16))
           && d.played is int && d.won is int && d.won >= 0 && d.won <= d.played
           && d.lastSeen is int && d.createdAt is int;
@@ -207,21 +284,37 @@ service cloud.firestore {
       allow create: if google() && uid() == owner && goodProfile(request.resource.data)
         && ownsUsername(request.resource.data)
         && request.resource.data.played == 0 && request.resource.data.won == 0;
+      // A match counts once, and only with its record written in the same change (that record
+      // is checked against the finished room: see users/{uid}/matches below).
+      function countsMatch(d) {
+        let room = d.get('lastMatch', '');
+        let record = /databases/$(database)/documents/users/$(owner)/matches/$(room);
+        return room != resource.data.get('lastMatch', '') && !exists(record) && existsAfter(record)
+          && d.won - resource.data.won == (getAfter(record).data.won ? 1 : 0);
+      }
       allow update: if google() && uid() == owner && goodProfile(request.resource.data)
         && ownsUsername(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt
-        // the record only grows, one match at a time
-        && request.resource.data.played - resource.data.played in [0, 1]
-        && request.resource.data.won - resource.data.won in [0, 1];
+        // a new username frees the old one in the same change
+        && (request.resource.data.username == resource.data.username
+            || !existsAfter(/databases/$(database)/documents/usernames/$(resource.data.username)))
+        // the record only grows, one real match at a time
+        && ((request.resource.data.played == resource.data.played && request.resource.data.won == resource.data.won)
+            || (request.resource.data.played == resource.data.played + 1 && countsMatch(request.resource.data)));
       allow delete: if authed() && uid() == owner;
     }
 
     // Who holds each username: usernames/{name} = {uid}. First come, first served.
     match /usernames/{name} {
       allow get: if authed();
+      // claimed together with the profile that uses it, so each account holds one at a time
       allow create: if google() && name.matches('^[a-z0-9_]{3,16}$')
-        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == uid();
-      allow delete: if authed() && resource.data.uid == uid();
+        && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == uid()
+        && getAfter(/databases/$(database)/documents/profiles/$(uid())).data.username == name;
+      // freed when the profile moves to another name or is deleted
+      allow delete: if authed() && resource.data.uid == uid()
+        && (!existsAfter(/databases/$(database)/documents/profiles/$(uid()))
+            || getAfter(/databases/$(database)/documents/profiles/$(uid())).data.username != name);
       allow update: if false;
     }
 
@@ -240,12 +333,22 @@ service cloud.firestore {
         allow delete: if authed() && (uid() == owner || uid() == other);
         allow update: if false;
       }
-      // Online matches already counted on the profile, so each counts once.
+      // Online matches already counted on the profile, so each counts once. Only a finished
+      // room the player sat in to the end counts, and "won" must match the room's winner.
       match /matches/{room} {
-        allow read, delete: if authed() && uid() == owner;
+        function finished() {
+          let r = get(/databases/$(database)/documents/rooms/$(room)).data;
+          return r.status == 'over' && uid() in r.members && r.actions.size() >= 30
+            && request.resource.data.won == (r.winner >= 0 && r.winner < r.seatUids.size() && r.seatUids[r.winner] == uid());
+        }
+        allow read: if authed() && uid() == owner;
+        // only when the whole account goes (the profile first), so a match cannot count twice
+        allow delete: if authed() && uid() == owner
+          && !existsAfter(/databases/$(database)/documents/profiles/$(owner));
         allow create: if google() && uid() == owner
           && request.resource.data.keys().hasOnly(['won', 'at', 'players', 'with'])
           && request.resource.data.won is bool
+          && finished()
           && request.resource.data.get('players', []) is list && request.resource.data.get('players', []).size() <= 4
           && request.resource.data.get('with', []) is list && request.resource.data.get('with', []).size() <= 3;
         allow update: if false;
@@ -261,7 +364,15 @@ service cloud.firestore {
           && d.fromPhoto is string && d.fromPhoto.size() <= 600
           && d.toName is string && d.toName.size() <= 20
           && d.toUsername is string && d.toUsername.size() <= 16
-          && d.createdAt is int;
+          && d.createdAt is int
+          && sameNames(d);
+      }
+      // The names and photo on a request are the real ones from both profiles.
+      function sameNames(d) {
+        let mine = get(/databases/$(database)/documents/profiles/$(uid())).data;
+        let theirs = get(/databases/$(database)/documents/profiles/$(d.to)).data;
+        return d.fromName == mine.name && d.fromUsername == mine.username && d.fromPhoto == mine.photo
+          && d.toName == theirs.name && d.toUsername == theirs.username;
       }
       allow get: if authed() && pairHas(id, uid());
       allow list: if authed() && (resource.data.to == uid() || resource.data.from == uid());
@@ -280,6 +391,7 @@ service cloud.firestore {
           && d.fromName is string && d.fromName.size() <= 20
           && d.room is string && d.room.size() == 6
           && d.createdAt is int
+          && d.fromName == get(/databases/$(database)/documents/profiles/$(uid())).data.name
           && areFriends(d.to, uid());
       }
       allow get: if authed() && pairHas(id, uid());

@@ -39,8 +39,10 @@ class FirestoreRoomStore implements RoomStore {
 
   @override
   Future<String> signIn() async {
-    final user = _auth.currentUser ?? (await _auth.signInAnonymously()).user;
-    if (user == null) throw const RoomError('Could not sign in.');
+    // Online play needs a Google account (the app signs in before anything else); guest
+    // accounts are refused by the database rules.
+    final user = _auth.currentUser;
+    if (user == null || user.isAnonymous) throw const RoomError('Sign in with Google to play online.');
     return user.uid;
   }
 

@@ -35,6 +35,9 @@ class RoomSession extends ChangeNotifier {
   /// The match, replayed from the room's moves; null in the lobby.
   Game? game;
 
+  /// The turn clock that goes with [game].
+  MatchClock? clock;
+
   /// Set when the room disappears or this device was removed from it.
   String? gone;
 
@@ -88,18 +91,31 @@ class RoomSession extends ChangeNotifier {
   /// move is this one it is not applied again; when it is anything else, the match is replayed.
   String? _pending;
 
+  /// The actor and first discarder just before [_pending] was shown, to move [clock] on once
+  /// the room has it (with the time the room gives it).
+  (int, int?)? _pendingBefore;
+
   void _syncGame(Room? old, Room r) {
     final g = game;
     final mine = _pending;
     if (mine != null && r.actions.length > _read) {
       _pending = null;
-      if (r.actions[_read] != mine) return _replay(r);
+      final before = _pendingBefore;
+      if (r.actions[_read] != mine || g == null || clock == null || before == null || _read >= r.at.length) {
+        return _replay(r);
+      }
+      clock!.after(g, r.movers[_read], r.at[_read], ownMove, actorBefore: before.$1, discarderBefore: before.$2);
       _read++;
     }
-    if (g == null || old == null || old.seed != r.seed || r.actions.length < _read) return _replay(r);
+    final c = clock;
+    // A seat handed to a bot can change which earlier moves count, so replay then too.
+    final botsChanged = old != null && [for (final s in old.seats) s.bot].join() != [for (final s in r.seats) s.bot].join();
+    if (g == null || c == null || old == null || old.seed != r.seed || r.actions.length < _read || botsChanged) {
+      return _replay(r);
+    }
     if (r.actions.length == _read) return;
     for (var i = _read; i < r.actions.length; i++) {
-      r.applyMove(g, i);
+      r.applyMove(g, i, c);
     }
     _read = r.actions.length;
     version++;
@@ -108,6 +124,7 @@ class RoomSession extends ChangeNotifier {
   void _replay(Room r) {
     _pending = null;
     game = r.replay();
+    clock = r.clock;
     _read = r.actions.length;
     version++;
   }
@@ -140,14 +157,17 @@ class RoomSession extends ChangeNotifier {
     final g = game;
     if (g == null || g.isOver) return false;
     final wait = g.history.lastOrNull is Roll && afterRoll > botDelay ? afterRoll : botDelay;
-    return (r.botPlays(g.actor, t) || t > r.deadline) && t - r.updatedAt >= wait.inMilliseconds;
+    final c = clock;
+    if (c == null) return false;
+    final botTurn = r.seats[g.actor].bot || c.away.contains(g.actor);
+    return (botTurn || t > c.deadline) && t - r.updatedAt >= wait.inMilliseconds;
   }
 
   /// Seconds left for the player to move, for the turn timer.
   int secondsLeft() {
     final r = room;
     if (r == null) return 0;
-    return ((r.deadline - service.now()) / 1000).ceil().clamp(0, 999);
+    return (((clock?.deadline ?? r.deadline) - service.now()) / 1000).ceil().clamp(0, 999);
   }
 
   /// Plays this player's move; returns why it was refused, if it was.
@@ -161,9 +181,11 @@ class RoomSession extends ChangeNotifier {
         _pending == null &&
         r.actions.length == _read &&
         g.validate(a) == null &&
-        service.now() <= r.deadline;
+        clock != null &&
+        service.now() <= clock!.deadline;
     if (instant) {
       _pending = jsonEncode(a.toJson());
+      _pendingBefore = (g.actor, g.discarding.firstOrNull);
       g.apply(a);
       version++;
       notifyListeners();

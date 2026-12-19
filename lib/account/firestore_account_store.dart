@@ -239,7 +239,12 @@ class FirestoreAccountStore implements AccountStore {
     final ref = _matches(uid).doc(match.room);
     if ((await tx.get(ref)).exists) return false;
     tx.set(ref, match.toMap());
-    tx.update(_profiles.doc(uid), {'played': FieldValue.increment(1), 'won': FieldValue.increment(match.won ? 1 : 0)});
+    // lastMatch names the record written alongside, which the database rules check.
+    tx.update(_profiles.doc(uid), {
+      'played': FieldValue.increment(1),
+      'won': FieldValue.increment(match.won ? 1 : 0),
+      'lastMatch': match.room,
+    });
     return true;
   });
 
@@ -318,7 +323,8 @@ class FirestoreAccountStore implements AccountStore {
 
   @override
   Future<void> deleteAccount(String uid) => _guard(() async {
-    final refs = <DocumentReference<Map<String, dynamic>>>[];
+    // The profile goes first: the rules only let match records go once it has.
+    final refs = <DocumentReference<Map<String, dynamic>>>[_profiles.doc(uid)];
     for (final f in (await _friends(uid).get()).docs) {
       refs
         ..add(f.reference)
@@ -332,7 +338,6 @@ class FirestoreAccountStore implements AccountStore {
     refs.addAll((await _matches(uid).get()).docs.map((d) => d.reference));
     final p = await profile(uid);
     if (p != null && p.username.isNotEmpty) refs.add(_username(p.username));
-    refs.add(_profiles.doc(uid));
     for (var i = 0; i < refs.length; i += 400) {
       final b = _db.batch();
       for (final r in refs.skip(i).take(400)) {
