@@ -1028,6 +1028,12 @@ class _AccountScreenState extends State<AccountScreen> {
           spacing: 12,
           children: [
             TextButton.icon(
+              key: const Key('myData'),
+              onPressed: () => showMyData(context, a),
+              icon: const Icon(Icons.folder_shared_rounded),
+              label: const Text('Your data'),
+            ),
+            TextButton.icon(
               key: const Key('signOut'),
               onPressed: busy ? null : () => _run(a.signOut),
               icon: const Icon(Icons.logout_rounded),

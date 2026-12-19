@@ -8,6 +8,7 @@ import '../account/firestore_account_store.dart';
 
 import '../isles_ui/account_screen.dart';
 import '../isles_ui/crest.dart';
+import '../isles_ui/legal.dart';
 import '../isles_ui/look.dart';
 import '../isles_ui/online_play.dart';
 import '../isles_ui/start_screen.dart';
@@ -226,6 +227,7 @@ class SignInGate extends StatefulWidget {
 
 class _SignInGateState extends State<SignInGate> {
   final _gateNavigator = GlobalKey<NavigatorState>();
+  final _consentNavigator = GlobalKey<NavigatorState>();
   Accounts? _accounts;
   bool _booting = true;
   bool _everIn = false;
@@ -265,9 +267,17 @@ class _SignInGateState extends State<SignInGate> {
     final a = _accounts;
     final inNow = a != null && a.ready;
     if (inNow) _everIn = true;
-    if (inNow) return widget.child;
+    if (inNow && !a.needsConsent) return widget.child;
     final Widget gate;
-    if (a == null && _booting || a != null && !a.authKnown) {
+    if (inNow) {
+      // signed in, but not yet agreed to the current Terms and Privacy Policy
+      gate = HeroControllerScope.none(
+        child: Navigator(
+          key: _consentNavigator,
+          onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => ConsentScreen(accounts: a)),
+        ),
+      );
+    } else if (a == null && _booting || a != null && !a.authKnown) {
       // restoring a returning player's sign-in: the crest, not a flash of the sign-in button
       gate = const ColoredBox(
         color: Look.deepSea,

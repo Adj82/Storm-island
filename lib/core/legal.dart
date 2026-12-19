@@ -4,7 +4,7 @@
 library;
 
 /// The date of the current Terms and Privacy Policy. A player agrees to this version.
-const legalVersion = '2026-12-19';
+const legalVersion = '2026-12-19.2';
 const legalDate = '19 December 2026';
 
 /// Who makes the game.
@@ -40,8 +40,8 @@ const terms = <LegalSection>[
   (
     heading: 'Who can play',
     body:
-        'You must be at least 13 years old to make an account. If you are under the age of '
-        'adulthood where you live, a parent or guardian must agree to these terms for you.',
+        'You must be 18 or older to make an account and play. By agreeing to these terms you '
+        'confirm that you are. We delete any account we learn belongs to someone under 18.',
   ),
   (
     heading: 'Your account',
@@ -101,14 +101,15 @@ const terms = <LegalSection>[
     heading: 'Ending your account',
     body:
         'You can stop playing and delete your account at any time: open your account, go to '
-        'Settings and tap Delete account.',
+        'Settings and tap Delete account. That also withdraws your consent to the Privacy '
+        'Policy.',
   ),
   (heading: 'Law', body: 'These terms are governed by the laws of India.'),
   (
     heading: 'Contact',
     body:
-        'For questions, support, or to report a player, a bug or a security problem, write to '
-        '$contactEmail.',
+        'For questions, support, complaints, or to report a player, a bug or a security problem, '
+        'write to $contactEmail.',
   ),
 ];
 
@@ -116,9 +117,11 @@ const privacy = <LegalSection>[
   (
     heading: 'Who we are',
     body:
-        'Stormbound Isles is made by $studio. This policy explains what the game stores about '
-        'you, why, who can see it, and how to delete it. The game has no ads, sells nothing and '
-        'does not track you for advertising.',
+        'Stormbound Isles is made by $studio, founded by Adhiraj Jain and Dhruv Tripathi in India. '
+        'We decide what data the game stores and why, so under India\'s Digital Personal Data '
+        'Protection Act, 2023 we are the "Data Fiduciary". This policy explains what the game '
+        'stores about you, why, who can see it, how long we keep it, your rights, and how to '
+        'delete it. The game has no ads, sells nothing and does not track you for advertising.',
   ),
   (
     heading: 'What we store',
@@ -134,15 +137,17 @@ const privacy = <LegalSection>[
         '• Online rooms: the names at the table, every move, the quick-chat lines and emotes '
         'chosen (from a fixed list; there is no free text chat), and when each device last '
         'checked in.\n'
-        '• On your device only: your settings, that you agreed to the Terms, and a match you '
-        'play on one device. These are never sent to us.',
+        '• Your consent: which version of the Terms and this policy you agreed to, and when.\n'
+        '• On your device only: your settings and a match you play on one device. These are '
+        'never sent to us.',
   ),
   (
     heading: 'Why',
     body:
-        'Only to run the game: to sign you in, to seat you at online tables and keep every '
-        'player\'s board the same, to show your profile, friends, invitations and match history, '
-        'and to keep the game fair.',
+        'Only to run the game, with your consent: to sign you in, to seat you at online tables and '
+        'keep every player\'s board the same, to show your profile, friends, invitations and '
+        'match history, and to keep the game fair and secure. We do not use your data for '
+        'anything else, and we only ask for what these purposes need.',
   ),
   (
     heading: 'Who can see it',
@@ -156,31 +161,68 @@ const privacy = <LegalSection>[
   (
     heading: 'Services we use',
     body:
-        'Google Firebase (Authentication and Cloud Firestore) stores the data above. Vercel hosts '
-        'the web version of the game. Google Sign-In signs you in. All of it travels encrypted '
-        '(HTTPS).',
+        'Google Firebase (Authentication and Cloud Firestore) stores the data above for us. Vercel '
+        'hosts the web version of the game. Google Sign-In signs you in. They process your data '
+        'only on our behalf, and their servers may be outside India. All of it travels encrypted '
+        '(HTTPS), and the database only lets each player read and change what the game needs.',
   ),
   (
     heading: 'Keeping and deleting your data',
     body:
-        'Your data is kept while you have an account. To delete it, open your account, go to '
-        'Settings and tap Delete account. That removes your profile, username, friends, friend '
-        'requests, invitations, match history and your sign-in. Rooms of past matches are kept so '
-        'the other players\' matches stay whole; they still show the name you had at that table. '
-        'If you cannot sign in any more, write to $contactEmail from your Google account\'s '
-        'email address, with your username, and we will delete your account within 30 days.',
+        'Your account data is kept while you have an account. To delete it, open your account, '
+        'go to Settings and tap Delete account. That removes your profile, username, friends, '
+        'friend requests, invitations, match history, consent record and your sign-in. Online '
+        'rooms, which hold the names at the table and the moves, are deleted automatically 400 '
+        'days after the match was made, because the law asks us to keep such records for one '
+        'year; until then they still show the name you had at that table, so the other players\' '
+        'matches stay whole. If you stop playing, we will tell you before deleting an account '
+        'that has been unused for three years. If you cannot sign in any more, write to '
+        '$contactEmail from your Google account\'s email address, with your username, and we '
+        'will delete your account within 30 days.',
   ),
   (
     heading: 'Children',
     body:
-        'The game is not made for children under 13, and we do not knowingly collect data from '
-        'them. If you believe a child under 13 has an account, write to $contactEmail and we will '
-        'delete it.',
+        'The game is only for people aged 18 or older. Under Indian law anyone under 18 is a '
+        'child, and we do not knowingly collect data from children. If you believe someone under '
+        '18 has an account, write to $contactEmail and we will delete it.',
+  ),
+  (
+    heading: 'Your rights',
+    body:
+        '• See your data: open your account, go to Settings and tap Your data for a summary of '
+        'everything stored about you, which you can copy. Write to us to also learn who it was '
+        'shared with.\n'
+        '• Correct it: change your name, username and picture in Settings, or write to us.\n'
+        '• Delete it and withdraw consent: tap Delete account. Withdrawing is as easy as giving '
+        'consent, and it does not affect what was done before.\n'
+        '• Nominate someone: you can name a person to use these rights for you if you die or '
+        'can no longer act. Write to us with their name and contact.\n'
+        '• Complain: write to us first (see Grievances). If you are not happy with our answer, '
+        'you can complain to the Data Protection Board of India.',
+  ),
+  (
+    heading: 'Grievances',
+    body:
+        'Our contact for questions about your data, requests and complaints is the $studio '
+        'team at $contactEmail. Write from the email address of your Google account and include '
+        'your username, so we can check it is you. We reply within 7 days and settle every '
+        'request or complaint within 30 days at the latest.',
+  ),
+  (
+    heading: 'Security and breaches',
+    body:
+        'We protect your data with encryption, sign-in checks and database rules that limit who '
+        'can read or change it, and we keep records that let us find and fix misuse. If a breach '
+        'ever affects your data, we will tell you without delay, in the game or by email: what '
+        'happened, what it may mean for you, what we are doing, and what you can do. We will '
+        'also report it to the Data Protection Board of India as the law requires.',
   ),
   (
     heading: 'Changes and contact',
     body:
-        'If this policy changes, the new version is shown in the game with a new date. For any '
-        'question or request about your data, write to $contactEmail.',
+        'If this policy changes, the new version is shown in the game with a new date and you are '
+        'asked to agree again. For any question or request about your data, write to '
+        '$contactEmail.',
   ),
 ];
