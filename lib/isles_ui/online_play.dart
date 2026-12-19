@@ -569,132 +569,145 @@ class _RoomScreenState extends State<RoomScreen> {
             : 'Looking for players… bots join in ${left.inSeconds + 1}s if nobody comes.';
       }
     }
+    final short = isShortScreen(context);
+    final top = <Widget>[
+      Text(
+        room.isPrivate ? 'PRIVATE ROOM' : 'QUICK MATCH',
+        textAlign: TextAlign.center,
+        style: Look.label.copyWith(fontSize: 15, letterSpacing: 5, color: glow),
+      ),
+      const SizedBox(height: 12),
+      if (room.isPrivate)
+        Panel(
+          accent: Look.bronze,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              const Text('Share this code with your friends', style: TextStyle(color: Colors.white60)),
+              const SizedBox(height: 6),
+              SelectableText(
+                room.code,
+                key: const Key('roomCode'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'Cinzel',
+                  fontSize: short ? 36 : 46,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 10,
+                  color: const Color(0xFFE2C27F),
+                  shadows: const [Shadow(color: Colors.black, blurRadius: 12, offset: Offset(0, 3))],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _copy(room.code, 'Code copied'),
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: const Text('Copy code'),
+                  ),
+                  if (kIsWeb)
+                    TextButton.icon(
+                      onPressed: () => _copy(roomLink(room.code), 'Invite link copied'),
+                      icon: const Icon(Icons.link_rounded, size: 18),
+                      label: const Text('Copy invite link'),
+                    ),
+                  TextButton.icon(
+                    key: const Key('inviteFriends'),
+                    onPressed: room.full ? null : () => _inviteFriends(room),
+                    icon: const Icon(Icons.group_add_rounded, size: 18),
+                    label: const Text('Invite friends'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        )
+      else
+        Panel(
+          accent: Look.ember,
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Look.ember),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Text(quickNote!, style: const TextStyle(fontSize: 16))),
+            ],
+          ),
+        ),
+    ];
+    final seats = <Widget>[
+      for (var i = 0; i < Rules.maxPlayers; i++) ...[
+        _SeatTile(
+          index: i,
+          seat: i < room.seats.length ? room.seats[i] : null,
+          you: i < room.seats.length && room.seats[i].uid == service.uid,
+          isHost: i < room.seats.length && !room.seats[i].bot && room.seats[i].uid == room.host && room.isPrivate,
+          onRemove: host && room.isPrivate && i > 0 && i < room.seats.length
+              ? () => _try(() => service.removeSeat(room.code, i))
+              : null,
+        ),
+        const SizedBox(height: 8),
+      ],
+      if (room.isPrivate) ...[
+        const SizedBox(height: 8),
+        if (host) ...[
+          OutlinedButton.icon(
+            key: const Key('addBot'),
+            style: OutlinedButton.styleFrom(
+              padding: EdgeInsets.symmetric(vertical: short ? 10 : 14),
+              backgroundColor: const Color(0xD9110D0A),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: room.seats.length >= Rules.maxPlayers ? null : () => _try(() => service.addBot(room.code)),
+            icon: const Icon(Icons.smart_toy_rounded),
+            label: const Text('Add a bot'),
+          ),
+          const SizedBox(height: 10),
+          ForgeButton(
+            key: const Key('startMatch'),
+            label: room.canStart
+                ? 'Start the match (${room.seats.length} players)'
+                : 'Needs ${Rules.minPlayers - room.seats.length} more to start',
+            icon: Icons.flag_rounded,
+            onTap: room.canStart ? () => _try(() => service.startRoom(room.code)) : null,
+          ),
+        ] else
+          const Text(
+            'Waiting for the host to start the match…',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white70),
+          ),
+      ],
+      const SizedBox(height: 8),
+      TextButton(
+        onPressed: _leave,
+        child: const Text('Leave the room', style: TextStyle(color: Colors.white54)),
+      ),
+    ];
+    Widget column(List<Widget> children) =>
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
     return _Backdrop(
       onBack: _leave,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            room.isPrivate ? 'PRIVATE ROOM' : 'QUICK MATCH',
-            textAlign: TextAlign.center,
-            style: Look.label.copyWith(fontSize: 15, letterSpacing: 5, color: glow),
-          ),
-          const SizedBox(height: 12),
-          if (room.isPrivate)
-            Panel(
-              accent: Look.bronze,
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  const Text('Share this code with your friends', style: TextStyle(color: Colors.white60)),
-                  const SizedBox(height: 6),
-                  SelectableText(
-                    room.code,
-                    key: const Key('roomCode'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: 'Cinzel',
-                      fontSize: 46,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 10,
-                      color: Color(0xFFE2C27F),
-                      shadows: [Shadow(color: Colors.black, blurRadius: 12, offset: Offset(0, 3))],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => _copy(room.code, 'Code copied'),
-                        icon: const Icon(Icons.copy_rounded, size: 18),
-                        label: const Text('Copy code'),
-                      ),
-                      if (kIsWeb)
-                        TextButton.icon(
-                          onPressed: () => _copy(roomLink(room.code), 'Invite link copied'),
-                          icon: const Icon(Icons.link_rounded, size: 18),
-                          label: const Text('Copy invite link'),
-                        ),
-                      TextButton.icon(
-                        key: const Key('inviteFriends'),
-                        onPressed: room.full ? null : () => _inviteFriends(room),
-                        icon: const Icon(Icons.group_add_rounded, size: 18),
-                        label: const Text('Invite friends'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+      wide: short,
+      // a phone held sideways: the code on the left, the seats and the start on the right, so
+      // everything fits without scrolling
+      child: short
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: column(top)),
+                const SizedBox(width: 20),
+                Expanded(child: column(seats)),
+              ],
             )
-          else
-            Panel(
-              accent: Look.ember,
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Look.ember),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(quickNote!, style: const TextStyle(fontSize: 16))),
-                ],
-              ),
-            ),
-          const SizedBox(height: 16),
-          for (var i = 0; i < Rules.maxPlayers; i++) ...[
-            _SeatTile(
-              index: i,
-              seat: i < room.seats.length ? room.seats[i] : null,
-              you: i < room.seats.length && room.seats[i].uid == service.uid,
-              isHost: i < room.seats.length && !room.seats[i].bot && room.seats[i].uid == room.host && room.isPrivate,
-              onRemove: host && room.isPrivate && i > 0 && i < room.seats.length
-                  ? () => _try(() => service.removeSeat(room.code, i))
-                  : null,
-            ),
-            const SizedBox(height: 8),
-          ],
-          if (room.isPrivate) ...[
-            const SizedBox(height: 8),
-            if (host) ...[
-              OutlinedButton.icon(
-                key: const Key('addBot'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  backgroundColor: const Color(0xD9110D0A),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                onPressed: room.seats.length >= Rules.maxPlayers ? null : () => _try(() => service.addBot(room.code)),
-                icon: const Icon(Icons.smart_toy_rounded),
-                label: const Text('Add a bot'),
-              ),
-              const SizedBox(height: 10),
-              ForgeButton(
-                key: const Key('startMatch'),
-                label: room.canStart
-                    ? 'Start the match (${room.seats.length} players)'
-                    : 'Needs ${Rules.minPlayers - room.seats.length} more to start',
-                icon: Icons.flag_rounded,
-                onTap: room.canStart ? () => _try(() => service.startRoom(room.code)) : null,
-              ),
-            ] else
-              const Text(
-                'Waiting for the host to start the match…',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70),
-              ),
-          ],
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _leave,
-            child: const Text('Leave the room', style: TextStyle(color: Colors.white54)),
-          ),
-        ],
-      ),
+          : column([...top, const SizedBox(height: 16), ...seats]),
     );
   }
 
@@ -706,9 +719,12 @@ class _RoomScreenState extends State<RoomScreen> {
 
 /// The backdrop and frame of the online screens.
 class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.child, this.onBack});
+  const _Backdrop({required this.child, this.onBack, this.wide = false});
   final Widget child;
   final VoidCallback? onBack;
+
+  /// Two columns side by side (a phone held sideways), not one narrow one.
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
@@ -722,8 +738,13 @@ class _Backdrop extends StatelessWidget {
               children: [
                 Center(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 48, 20, 20),
-                    child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: child),
+                    padding: isShortScreen(context)
+                        ? const EdgeInsets.fromLTRB(56, 12, 56, 12)
+                        : const EdgeInsets.fromLTRB(20, 48, 20, 20),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: wide ? 860 : 480),
+                      child: child,
+                    ),
                   ),
                 ),
                 if (onBack != null)
@@ -755,9 +776,10 @@ class _SeatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = seat;
     final col = Look.player(index);
+    final short = isShortScreen(context);
     if (s == null) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: short ? 10 : 14),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: Look.bronze.withValues(alpha: 0.18)),
@@ -776,7 +798,7 @@ class _SeatTile extends StatelessWidget {
       );
     }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: short ? 5 : 9),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         gradient: LinearGradient(colors: [Color.lerp(const Color(0xFF1E1813), col, 0.22)!, const Color(0xF2110D0A)]),
@@ -785,7 +807,7 @@ class _SeatTile extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Sigil(index, s.name, size: 36),
+          Sigil(index, s.name, size: short ? 30 : 36),
           const SizedBox(width: 12),
           Expanded(
             child: Text(

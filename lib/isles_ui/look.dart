@@ -8,6 +8,12 @@ import 'package:flutter/material.dart';
 import '../isles/isles.dart';
 import 'art.dart';
 
+/// A phone held sideways (or any short, wide window): screens squeeze their height here.
+bool isShortScreen(BuildContext context) {
+  final s = MediaQuery.sizeOf(context);
+  return s.height < 520 && s.width > s.height;
+}
+
 abstract final class Look {
   static const sea = Color(0xFF16242D);
   static const deepSea = Color(0xFF070D12);

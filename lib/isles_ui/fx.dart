@@ -91,6 +91,7 @@ class _ForgeButtonState extends State<ForgeButton> {
       null => (const [Color(0xFF2A2621), Color(0xFF1E1B17), Color(0xFF171411)], Colors.white38, Colors.transparent),
     };
     final iron = on && widget.metal == Metal.iron;
+    final short = isShortScreen(context);
     return MouseRegion(
       onEnter: (_) => setState(() => hover = true),
       onExit: (_) => setState(() => hover = false),
@@ -121,13 +122,15 @@ class _ForgeButtonState extends State<ForgeButton> {
               borderRadius: BorderRadius.circular(12),
               onTap: widget.onTap,
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: widget.big ? 28 : 20, vertical: widget.big ? 17 : 13),
+                padding: short
+                    ? EdgeInsets.symmetric(horizontal: widget.big ? 20 : 14, vertical: widget.big ? 11 : 9)
+                    : EdgeInsets.symmetric(horizontal: widget.big ? 28 : 20, vertical: widget.big ? 17 : 13),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(widget.icon, color: ink, size: widget.big ? 22 : 19),
-                    const SizedBox(width: 10),
+                    SizedBox(width: short ? 8 : 10),
                     Flexible(
                       child: Text(
                         widget.label,
@@ -137,7 +140,7 @@ class _ForgeButtonState extends State<ForgeButton> {
                           color: ink,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.6,
-                          fontSize: widget.big ? 17 : 14.5,
+                          fontSize: widget.big ? (short ? 15.5 : 17) : (short ? 13.5 : 14.5),
                         ),
                       ),
                     ),

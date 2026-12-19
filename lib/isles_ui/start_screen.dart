@@ -224,70 +224,72 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
           final level = _level;
           return Center(
             heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Panel(
-                margin: const EdgeInsets.all(12),
-                padding: const EdgeInsets.all(22),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.smart_toy_rounded, color: Look.bronze),
-                        SizedBox(width: 10),
-                        Text(
-                          'Play vs bots',
-                          style: TextStyle(fontFamily: 'Cinzel', fontSize: 22, fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    const Text("Today's island, you against the bots.", style: TextStyle(color: Colors.white60)),
-                    const SizedBox(height: 18),
-                    const Text('Players', style: TextStyle(color: Colors.white70)),
-                    const SizedBox(height: 6),
-                    SegmentedButton<int>(
-                      key: const Key('soloPlayers'),
-                      segments: const [
-                        ButtonSegment(value: 3, label: Text('You + 2 bots')),
-                        ButtonSegment(value: 4, label: Text('You + 3 bots')),
-                      ],
-                      selected: {Prefs.soloPlayers.value},
-                      onSelectionChanged: (v) => setSheet(() => Prefs.soloPlayers.value = v.first),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text('Bot level', style: TextStyle(color: Colors.white70)),
-                    const SizedBox(height: 6),
-                    SegmentedButton<BotLevel>(
-                      key: const Key('botLevel'),
-                      segments: [for (final l in BotLevel.values) ButtonSegment(value: l, label: Text(l.label))],
-                      selected: {level},
-                      onSelectionChanged: (v) => setSheet(() => Prefs.botLevel.value = v.first.name),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(level.text, style: const TextStyle(color: Colors.white54, fontSize: 13)),
-                    const SizedBox(height: 18),
-                    ForgeButton(
-                      key: const Key('soloGo'),
-                      label: 'Raise the island',
-                      icon: Icons.landscape_rounded,
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        _solo();
-                      },
-                    ),
-                    if (saved != null)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
-                        child: Text(
-                          'Starting a new match replaces your saved one.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white38, fontSize: 12),
-                        ),
+            child: SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Panel(
+                  margin: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.smart_toy_rounded, color: Look.bronze),
+                          SizedBox(width: 10),
+                          Text(
+                            'Play vs bots',
+                            style: TextStyle(fontFamily: 'Cinzel', fontSize: 22, fontWeight: FontWeight.w700),
+                          ),
+                        ],
                       ),
-                  ],
+                      const SizedBox(height: 4),
+                      const Text("Today's island, you against the bots.", style: TextStyle(color: Colors.white60)),
+                      const SizedBox(height: 18),
+                      const Text('Players', style: TextStyle(color: Colors.white70)),
+                      const SizedBox(height: 6),
+                      SegmentedButton<int>(
+                        key: const Key('soloPlayers'),
+                        segments: const [
+                          ButtonSegment(value: 3, label: Text('You + 2 bots')),
+                          ButtonSegment(value: 4, label: Text('You + 3 bots')),
+                        ],
+                        selected: {Prefs.soloPlayers.value},
+                        onSelectionChanged: (v) => setSheet(() => Prefs.soloPlayers.value = v.first),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text('Bot level', style: TextStyle(color: Colors.white70)),
+                      const SizedBox(height: 6),
+                      SegmentedButton<BotLevel>(
+                        key: const Key('botLevel'),
+                        segments: [for (final l in BotLevel.values) ButtonSegment(value: l, label: Text(l.label))],
+                        selected: {level},
+                        onSelectionChanged: (v) => setSheet(() => Prefs.botLevel.value = v.first.name),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(level.text, style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                      const SizedBox(height: 18),
+                      ForgeButton(
+                        key: const Key('soloGo'),
+                        label: 'Raise the island',
+                        icon: Icons.landscape_rounded,
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          _solo();
+                        },
+                      ),
+                      if (saved != null)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'Starting a new match replaces your saved one.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white38, fontSize: 12),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -348,133 +350,135 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
             padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
             child: Center(
               heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Panel(
-                  margin: const EdgeInsets.all(12),
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.groups_rounded, color: Look.bronze),
-                          SizedBox(width: 10),
-                          Text(
-                            'Set the table',
-                            style: TextStyle(fontFamily: 'Cinzel', fontSize: 22, fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'One device, passed around. Any seat can be a bot.',
-                        style: TextStyle(color: Colors.white60),
-                      ),
-                      const SizedBox(height: 16),
-                      SegmentedButton<int>(
-                        segments: const [
-                          ButtonSegment(value: 3, label: Text('3 players')),
-                          ButtonSegment(value: 4, label: Text('4 players')),
-                        ],
-                        selected: {players},
-                        onSelectionChanged: (v) => update(() => players = v.first),
-                      ),
-                      const SizedBox(height: 12),
-                      for (var i = 0; i < players; i++)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 16,
-                                height: 16,
-                                decoration: BoxDecoration(
-                                  color: Look.player(i),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: Look.bronze, width: 1.5),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: TextField(
-                                  controller: names[i],
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    filled: true,
-                                    fillColor: Colors.white.withValues(alpha: 0.04),
-                                    border: const OutlineInputBorder(),
-                                    hintText: seats[i] == Seat.bot ? _botNames[i] : _humanNames[i],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              SegmentedButton<Seat>(
-                                showSelectedIcon: false,
-                                segments: const [
-                                  ButtonSegment(value: Seat.human, icon: Icon(Icons.person), tooltip: 'Person'),
-                                  ButtonSegment(value: Seat.bot, icon: Icon(Icons.smart_toy), tooltip: 'Bot'),
-                                ],
-                                selected: {seats[i]},
-                                onSelectionChanged: (v) => update(() => seats[i] = v.first),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (seats.take(players).contains(Seat.bot)) ...[
-                        const SizedBox(height: 8),
-                        Row(
+              child: SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Panel(
+                    margin: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Row(
                           children: [
-                            const Text('Bots play', style: TextStyle(color: Colors.white70)),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: SegmentedButton<BotLevel>(
-                                segments: [
-                                  for (final l in BotLevel.values) ButtonSegment(value: l, label: Text(l.label)),
-                                ],
-                                selected: {_level},
-                                onSelectionChanged: (v) => update(() => Prefs.botLevel.value = v.first.name),
-                              ),
+                            Icon(Icons.groups_rounded, color: Look.bronze),
+                            SizedBox(width: 10),
+                            Text(
+                              'Set the table',
+                              style: TextStyle(fontFamily: 'Cinzel', fontSize: 22, fontWeight: FontWeight.w700),
                             ),
                           ],
                         ),
-                      ],
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: seed,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          filled: true,
-                          fillColor: Colors.white.withValues(alpha: 0.04),
-                          border: const OutlineInputBorder(),
-                          prefixIcon: const Icon(Icons.tag),
-                          labelText: 'Island number (optional)',
-                          helperText: 'The same number always raises the same island.',
+                        const SizedBox(height: 4),
+                        const Text(
+                          'One device, passed around. Any seat can be a bot.',
+                          style: TextStyle(color: Colors.white60),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      ForgeButton(
-                        label: humans == 0 ? 'Make at least one seat a person' : 'Raise the island',
-                        icon: Icons.landscape_rounded,
-                        onTap: humans == 0
-                            ? null
-                            : () {
-                                Navigator.pop(sheetContext);
-                                _startPassAndPlay();
-                              },
-                      ),
-                      if (saved != null)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 8),
-                          child: Text(
-                            'Starting a new match replaces your saved one.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.white38, fontSize: 12),
+                        const SizedBox(height: 16),
+                        SegmentedButton<int>(
+                          segments: const [
+                            ButtonSegment(value: 3, label: Text('3 players')),
+                            ButtonSegment(value: 4, label: Text('4 players')),
+                          ],
+                          selected: {players},
+                          onSelectionChanged: (v) => update(() => players = v.first),
+                        ),
+                        const SizedBox(height: 12),
+                        for (var i = 0; i < players; i++)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 5),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 16,
+                                  height: 16,
+                                  decoration: BoxDecoration(
+                                    color: Look.player(i),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Look.bronze, width: 1.5),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextField(
+                                    controller: names[i],
+                                    decoration: InputDecoration(
+                                      isDense: true,
+                                      filled: true,
+                                      fillColor: Colors.white.withValues(alpha: 0.04),
+                                      border: const OutlineInputBorder(),
+                                      hintText: seats[i] == Seat.bot ? _botNames[i] : _humanNames[i],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                SegmentedButton<Seat>(
+                                  showSelectedIcon: false,
+                                  segments: const [
+                                    ButtonSegment(value: Seat.human, icon: Icon(Icons.person), tooltip: 'Person'),
+                                    ButtonSegment(value: Seat.bot, icon: Icon(Icons.smart_toy), tooltip: 'Bot'),
+                                  ],
+                                  selected: {seats[i]},
+                                  onSelectionChanged: (v) => update(() => seats[i] = v.first),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (seats.take(players).contains(Seat.bot)) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              const Text('Bots play', style: TextStyle(color: Colors.white70)),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: SegmentedButton<BotLevel>(
+                                  segments: [
+                                    for (final l in BotLevel.values) ButtonSegment(value: l, label: Text(l.label)),
+                                  ],
+                                  selected: {_level},
+                                  onSelectionChanged: (v) => update(() => Prefs.botLevel.value = v.first.name),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: seed,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white.withValues(alpha: 0.04),
+                            border: const OutlineInputBorder(),
+                            prefixIcon: const Icon(Icons.tag),
+                            labelText: 'Island number (optional)',
+                            helperText: 'The same number always raises the same island.',
                           ),
                         ),
-                    ],
+                        const SizedBox(height: 16),
+                        ForgeButton(
+                          label: humans == 0 ? 'Make at least one seat a person' : 'Raise the island',
+                          icon: Icons.landscape_rounded,
+                          onTap: humans == 0
+                              ? null
+                              : () {
+                                  Navigator.pop(sheetContext);
+                                  _startPassAndPlay();
+                                },
+                        ),
+                        if (saved != null)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: Text(
+                              'Starting a new match replaces your saved one.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: Colors.white38, fontSize: 12),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -544,7 +548,9 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final wide = box.maxWidth >= 900;
-                    final pad = wide ? 48.0 : 16.0;
+                    // a phone held sideways: the title, the island and every way to play on the first screen
+                    final short = isShortScreen(context);
+                    final pad = wide ? 48.0 : (short ? 24.0 : 16.0);
                     final width = math.min(box.maxWidth - pad * 2, 1180.0);
                     return SingleChildScrollView(
                       controller: scroll,
@@ -555,23 +561,25 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Rise(order: 0, child: _topBar(wide)),
+                              Rise(order: 0, child: _topBar(wide, short: short)),
                               // the first screen: the title above the island, the ways to play below it
                               ConstrainedBox(
-                                constraints: BoxConstraints(minHeight: math.max(0, box.maxHeight - 28 - 52)),
+                                constraints: BoxConstraints(
+                                  minHeight: math.max(0, box.maxHeight - 28 - (short ? 44 : 52)),
+                                ),
                                 child: IntrinsicHeight(
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
                                       Padding(
-                                        padding: EdgeInsets.only(top: wide ? 6 : 14),
-                                        child: Rise(order: 1, child: _title(wide)),
+                                        padding: EdgeInsets.only(top: wide || short ? 0 : 14),
+                                        child: Rise(order: 1, child: _title(wide, short: short)),
                                       ),
-                                      SizedBox(height: wide ? 120 : 150),
+                                      SizedBox(height: wide ? 120 : (short ? 36 : 150)),
                                       Padding(
-                                        padding: const EdgeInsets.only(bottom: 8),
-                                        child: Rise(order: 2, child: _dock(wide, width)),
+                                        padding: EdgeInsets.only(bottom: short ? 0 : 8),
+                                        child: Rise(order: 2, child: _dock(wide, width, short: short)),
                                       ),
                                     ],
                                   ),
@@ -621,10 +629,10 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
   );
   static final _body = TextStyle(fontSize: 15.5, height: 1.55, color: Look.parchment.withValues(alpha: 0.68));
 
-  Widget _topBar(bool wide) {
+  Widget _topBar(bool wide, {bool short = false}) {
     return Row(
       children: [
-        StormCrest(size: 52, animation: storm),
+        StormCrest(size: short ? 44 : 52, animation: storm),
         const SizedBox(width: 12),
         Expanded(
           child: FittedBox(
@@ -674,12 +682,12 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
   }
 
   /// Above the island: the game's line and what it is about.
-  Widget _title(bool wide) {
+  Widget _title(bool wide, {bool short = false}) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         _Flourish(text: 'A game of islands and disasters', small: !wide),
-        const SizedBox(height: 12),
+        SizedBox(height: short ? 6 : 12),
         ShaderMask(
           shaderCallback: (r) => const LinearGradient(
             begin: Alignment.topCenter,
@@ -688,43 +696,46 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
             stops: [0.0, 0.6, 1.0],
           ).createShader(r),
           child: Text(
-            wide ? 'Build. Trade. Survive the storm.' : 'Build. Trade.\nSurvive the storm.',
+            wide || short ? 'Build. Trade. Survive the storm.' : 'Build. Trade.\nSurvive the storm.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: 'Cinzel',
               color: Colors.white,
-              fontSize: wide ? 46 : 30,
+              fontSize: wide ? 46 : (short ? 26 : 30),
               height: 1.14,
               fontWeight: FontWeight.w700,
               shadows: const [Shadow(color: Colors.black, blurRadius: 18, offset: Offset(0, 4))],
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: Text(
-            'Settle a hex island, trade with your rivals and race to ${Rules.targetPoints} points, '
-            'while Floods, Volcanoes and the Reckoning tear the map apart.',
-            textAlign: TextAlign.center,
-            style: _body.copyWith(
-              fontSize: wide ? 16.5 : 14.5,
-              shadows: const [Shadow(color: Colors.black, blurRadius: 10)],
+        // sideways on a phone the line waits for the sections below, so the ways to play fit
+        if (!short) ...[
+          const SizedBox(height: 12),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: Text(
+              'Settle a hex island, trade with your rivals and race to ${Rules.targetPoints} points, '
+              'while Floods, Volcanoes and the Reckoning tear the map apart.',
+              textAlign: TextAlign.center,
+              style: _body.copyWith(
+                fontSize: wide ? 16.5 : 14.5,
+                shadows: const [Shadow(color: Colors.black, blurRadius: 10)],
+              ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }
 
   /// Below the island: the saved match, every way to play, and the way back to an online table.
-  Widget _dock(bool wide, double width) {
+  Widget _dock(bool wide, double width, {bool short = false}) {
     final room = Prefs.islesRoom.value;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (saved != null) ...[_continueCard(wide), SizedBox(height: wide ? 18 : 14)],
-        _choices(wide, width),
+        if (saved != null) ...[_continueCard(wide || short), SizedBox(height: wide ? 18 : (short ? 6 : 14))],
+        _choices(wide, width, short: short),
         if (room.isNotEmpty) ...[
           const SizedBox(height: 10),
           Row(
@@ -755,7 +766,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
 
   /// Every way to play, one tap each and nothing twice: five medallions in a row under the
   /// island, Quick Match in the middle (on a phone, three over two).
-  Widget _choices(bool wide, double width) {
+  Widget _choices(bool wide, double width, {bool short = false}) {
     final tutorial = _Choice(
       key: const Key('tutorial'),
       icon: Icons.school_rounded,
@@ -799,7 +810,8 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
       small: !wide,
       onTap: _passAndPlaySheet,
     );
-    if (wide) {
+    // a wide screen, or a phone held sideways: all five in one row
+    if (wide || short) {
       return Center(
         child: SizedBox(
           width: math.min(width, 1000),
@@ -843,70 +855,75 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
         padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
         child: Center(
           heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Panel(
-              margin: const EdgeInsets.all(12),
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.vpn_key_rounded, color: Look.bronze),
-                      SizedBox(width: 10),
-                      Text(
-                        'Play with friends',
-                        style: TextStyle(fontFamily: 'Cinzel', fontSize: 22, fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    "Open a private room and send the code, or join a friend's room with theirs.",
-                    style: TextStyle(color: Colors.white60),
-                  ),
-                  const SizedBox(height: 18),
-                  ForgeButton(
-                    key: const Key('createRoom'),
-                    label: 'Create a room',
-                    icon: Icons.add_home_work_rounded,
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      _online(OnlineGo.create);
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    key: const Key('landingCode'),
-                    controller: roomCode,
-                    textCapitalization: TextCapitalization.characters,
-                    maxLength: 7,
-                    onSubmitted: (_) => _joinRoom(),
-                    style: const TextStyle(fontFamily: 'Cinzel', letterSpacing: 4, fontWeight: FontWeight.w700),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      counterText: '',
-                      hintText: "Friend's room code",
-                      hintStyle: TextStyle(letterSpacing: 1, color: Look.parchment.withValues(alpha: 0.3)),
-                      filled: true,
-                      fillColor: Colors.white.withValues(alpha: 0.04),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Look.bronze.withValues(alpha: 0.6)),
-                      ),
-                      suffixIcon: IconButton(
-                        key: const Key('joinRoom'),
-                        tooltip: 'Join',
-                        onPressed: _joinRoom,
-                        icon: const Icon(Icons.arrow_forward_rounded, color: Look.bronze),
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Panel(
+                margin: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.vpn_key_rounded, color: Look.bronze),
+                        SizedBox(width: 10),
+                        Text(
+                          'Play with friends',
+                          style: TextStyle(fontFamily: 'Cinzel', fontSize: 22, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      "Open a private room and send the code, or join a friend's room with theirs.",
+                      style: TextStyle(color: Colors.white60),
+                    ),
+                    const SizedBox(height: 18),
+                    ForgeButton(
+                      key: const Key('createRoom'),
+                      label: 'Create a room',
+                      icon: Icons.add_home_work_rounded,
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        _online(OnlineGo.create);
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      key: const Key('landingCode'),
+                      controller: roomCode,
+                      textCapitalization: TextCapitalization.characters,
+                      maxLength: 7,
+                      onSubmitted: (_) => _joinRoom(),
+                      style: const TextStyle(fontFamily: 'Cinzel', letterSpacing: 4, fontWeight: FontWeight.w700),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        counterText: '',
+                        hintText: "Friend's room code",
+                        hintStyle: TextStyle(letterSpacing: 1, color: Look.parchment.withValues(alpha: 0.3)),
+                        filled: true,
+                        fillColor: Colors.white.withValues(alpha: 0.04),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Look.bronze.withValues(alpha: 0.6)),
+                        ),
+                        suffixIcon: IconButton(
+                          key: const Key('joinRoom'),
+                          tooltip: 'Join',
+                          onPressed: _joinRoom,
+                          icon: const Icon(Icons.arrow_forward_rounded, color: Look.bronze),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
