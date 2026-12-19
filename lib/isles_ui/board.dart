@@ -1,6 +1,7 @@
 /// The island, drawn from the rules engine's state, and taps on it.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -165,11 +166,23 @@ class IslesBoard extends StatefulWidget {
 class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateMixin {
   final _art = IslesArt.instance;
 
-  /// Seconds since the board appeared: drives the animations over it.
+  /// Seconds the board has been in sight: drives the animations over it.
   final _clock = ValueNotifier<double>(0);
-  late final Ticker _ticker = createTicker((elapsed) {
+  final _time = Stopwatch();
+
+  // How often the board moves. The weather and the numbers step 30 times a second, from a timer:
+  // on the web every frame redraws the whole page, and the screen's rate all match long kept a
+  // laptop's graphics chip busy (measured: 20 W playing on the 2D board against 7 for a blank
+  // page). The short animations of what just happened (a build, a harvest, a strike) play at the
+  // screen's rate, on the ticker, while there are any. Nothing runs while the page is out of
+  // sight or the art isn't loaded (tests).
+  late final Ticker _ticker = createTicker((_) => _step());
+  Timer? _slow;
+  ValueListenable<TickerModeData>? _mode;
+
+  void _step() {
     final before = _clock.value;
-    _clock.value = elapsed.inMicroseconds / 1e6;
+    _clock.value = _time.elapsedMicroseconds / 1e6;
     _fx.removeWhere((f) => f.done(_clock.value));
     // thunder rolls in a moment after each flash of lightning
     final bolt = FxPainter.lightningAt(_clock.value);
@@ -177,7 +190,28 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
       SoundFx.later('isles_thunder', 1.3, volume: 0.3);
     }
     _nums.tick(_clock.value);
-  });
+    _pace();
+  }
+
+  /// Puts the board on the ticker, the timer or neither, as [_step] explains.
+  void _pace() {
+    final on = mounted && _art.ready && (_mode?.value.enabled ?? true);
+    final fast = on && _fx.isNotEmpty;
+    if (fast && !_ticker.isActive) _ticker.start();
+    if (!fast && _ticker.isActive) _ticker.stop();
+    if (on && !fast) {
+      _slow ??= Timer.periodic(const Duration(microseconds: 33333), (_) => _step());
+    } else {
+      _slow?.cancel();
+      _slow = null;
+    }
+    if (on) {
+      _time.start();
+    } else {
+      _time.stop();
+    }
+  }
+
   bool _calm = false;
   final List<Fx> _fx = [];
 
@@ -269,8 +303,18 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
 
   /// The animations run only over the rendered board (never in tests, which do not load it).
   void _artChanged() {
-    if (_art.ready && !_ticker.isActive) _ticker.start();
+    _pace();
     if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final mode = TickerMode.getValuesNotifier(context);
+    if (identical(mode, _mode)) return;
+    _mode?.removeListener(_pace);
+    _mode = mode..addListener(_pace);
+    _pace();
   }
 
   @override
@@ -280,6 +324,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
       if (identical(old.game, widget.game)) {
         if (_art.ready) _fx.addAll(_seen.changesTo(widget.game, _clock.value));
         _numbersFor(widget.game);
+        _pace();
       }
       _seen = BoardSnapshot.of(widget.game);
     }
@@ -300,6 +345,8 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   @override
   void dispose() {
     _art.removeListener(_artChanged);
+    _mode?.removeListener(_pace);
+    _slow?.cancel();
     SoundFx.stopLoop();
     _ticker.dispose();
     _clock.dispose();
