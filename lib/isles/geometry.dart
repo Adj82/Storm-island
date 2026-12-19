@@ -116,8 +116,10 @@ class Edge implements Comparable<Edge> {
       if (n.distanceTo(b) == 1) n,
   ];
 
-  /// The two corners at the ends of this side.
-  List<Vertex> get ends => [for (final f in _flanks) Vertex(a, b, f)];
+  /// The two corners at the ends of this side. Worked out once per side and kept: the rules
+  /// ask for them after every move.
+  List<Vertex> get ends => _ends[this] ??= List.unmodifiable([for (final f in _flanks) Vertex(a, b, f)]);
+  static final _ends = <Edge, List<Vertex>>{};
 
   Vertex otherEnd(Vertex v) => ends.firstWhere((e) => e != v);
 

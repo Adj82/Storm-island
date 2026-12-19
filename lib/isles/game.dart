@@ -304,25 +304,48 @@ class Game {
 
   /// The longest unbroken line of [p]'s Passages. A rival's building on a corner cuts it.
   int longestPassage(int p) {
-    int walk(Vertex at, Set<Edge> used) {
-      final b = buildings[at];
-      if (b != null && b.owner != p) return 0;
+    // Every unbroken line is tried, from both ends of every Passage. The network is first
+    // numbered (corners and Passages by index), as this runs after every move: walking the
+    // board's own corners and sides works out each side's ends again at every step.
+    final mine = [
+      for (final MapEntry(key: e, value: o) in passages.entries)
+        if (o == p) e,
+    ];
+    final corner = <Vertex, int>{};
+    final ends = [
+      for (final e in mine) [for (final v in e.ends) corner.putIfAbsent(v, () => corner.length)],
+    ];
+    final meeting = [for (var i = 0; i < corner.length; i++) <int>[]];
+    for (var i = 0; i < ends.length; i++) {
+      for (final v in ends[i]) {
+        meeting[v].add(i);
+      }
+    }
+    final blocked = List.filled(corner.length, false);
+    for (final MapEntry(key: v, value: i) in corner.entries) {
+      final b = buildings[v];
+      blocked[i] = b != null && b.owner != p;
+    }
+    final used = List.filled(mine.length, false);
+    int walk(int at) {
+      if (blocked[at]) return 0;
       var best = 0;
-      for (final e in at.edges) {
-        if (passages[e] != p || used.contains(e)) continue;
-        used.add(e);
-        best = math.max(best, 1 + walk(e.otherEnd(at), used));
-        used.remove(e);
+      for (final i in meeting[at]) {
+        if (used[i]) continue;
+        used[i] = true;
+        best = math.max(best, 1 + walk(ends[i][0] == at ? ends[i][1] : ends[i][0]));
+        used[i] = false;
       }
       return best;
     }
 
     var best = 0;
-    for (final MapEntry(key: e, value: o) in passages.entries) {
-      if (o != p) continue;
-      for (final end in e.ends) {
-        best = math.max(best, 1 + walk(e.otherEnd(end), {e}));
+    for (var i = 0; i < mine.length; i++) {
+      used[i] = true;
+      for (final v in ends[i]) {
+        best = math.max(best, 1 + walk(v));
       }
+      used[i] = false;
     }
     return best;
   }
