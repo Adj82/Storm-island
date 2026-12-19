@@ -38,6 +38,10 @@ abstract final class Prefs {
   /// Fewer moving effects in matches: no flying cards or big announcements.
   static final calm = ValueNotifier<bool>(false);
 
+  /// A lighter 3D board for laptops that run hot or on battery: the board's lowest quality,
+  /// drawn 20 times a second.
+  static final batterySaver = ValueNotifier<bool>(false);
+
   static SharedPreferences? _store;
 
   static Future<void> load() async {
@@ -57,6 +61,7 @@ abstract final class Prefs {
       botSpeed.value = store.getString('botSpeed') ?? botSpeed.value;
       hints.value = store.getBool('hints') ?? hints.value;
       calm.value = store.getBool('calm') ?? calm.value;
+      batterySaver.value = store.getBool('batterySaver') ?? batterySaver.value;
       name.addListener(() => store.setString('name', name.value));
       sound.addListener(() => store.setBool('sound', sound.value));
       music.addListener(() => store.setBool('music', music.value));
@@ -69,6 +74,7 @@ abstract final class Prefs {
       botSpeed.addListener(() => store.setString('botSpeed', botSpeed.value));
       hints.addListener(() => store.setBool('hints', hints.value));
       calm.addListener(() => store.setBool('calm', calm.value));
+      batterySaver.addListener(() => store.setBool('batterySaver', batterySaver.value));
     } on Object catch (e) {
       debugPrint('Settings are not saved on this device: $e');
     }

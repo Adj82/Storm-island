@@ -250,32 +250,34 @@ export function makeIsland(seed) {
 
 // ---- quality --------------------------------------------------------------------------------
 // Only the full island uses these; one tile on its own always gets everything.
+// The picture's sharpness: the screen's own pixel ratio, up to dpr, and within a budget of px
+// pixels in all (the graphics chip's work grows with every pixel: a laptop's screen at 150%
+// was drawn at 2.3 million pixels, now 1.6), never below one pixel per page pixel. The
+// antialiasing that goes with each level is in post.js (LEVELS).
 export const QUALITY = {
-  high: { name: 'High', lights: 8, shadowEvery: 2, shadowSize: 2048, dpr: 2 },
-  balanced: { name: 'Balanced', lights: 5, shadowEvery: 3, shadowSize: 2048, dpr: 2 },
-  low: { name: 'Low', lights: 3, shadowEvery: 4, shadowSize: 1024, dpr: 1.25 },
+  high: { name: 'High', lights: 8, shadowEvery: 2, shadowSize: 2048, dpr: 2, px: 1.6e6 },
+  balanced: { name: 'Balanced', lights: 5, shadowEvery: 3, shadowSize: 2048, dpr: 2, px: 1.2e6 },
+  low: { name: 'Low', lights: 3, shadowEvery: 4, shadowSize: 1024, dpr: 1.25, px: 1e6 },
 };
 const ORDER = ['high', 'balanced', 'low'];
 
-// Watches the frame rate on the full island: steps down when it can't hold 30 fps, and back up
-// after a long smooth spell, but never back to a level that already failed.
+// Watches whether the full island keeps up with the rate it is drawn at (30 a second, 20 when
+// idle: viewer.html's pacing) and steps down a level when it can't: a chip that can't keep up is
+// working flat out, the hottest it gets. It never steps back up by itself: at a capped rate a
+// chip with time to spare looks just like one only just keeping up.
 export function autoQuality(onChange) {
-  let level = 'high', samples = [], hold = 0, failed = new Set();
+  let level = 'high', samples = [], hold = 0;
   return {
     get level() { return level; },
     reset(to = 'high') { level = to; samples = []; hold = 3; },
-    // once a second, with that second's frame count
-    sample(fps) {
+    // once a second, with how much of that second's wanted frames were drawn (1 = all)
+    sample(kept) {
       if (hold > 0) { hold--; return; }                   // settling after a change or a new layout
-      samples.push(fps);
-      if (samples.length > 8) samples.shift();
+      samples.push(kept);
+      if (samples.length > 3) samples.shift();
       const i = ORDER.indexOf(level);
-      const last3 = samples.slice(-3);
-      if (last3.length === 3 && last3.reduce((a, b) => a + b) / 3 < 27 && i < ORDER.length - 1) {
-        failed.add(level);
+      if (samples.length === 3 && samples.reduce((a, b) => a + b) / 3 < 0.9 && i < ORDER.length - 1) {
         level = ORDER[i + 1]; samples = []; hold = 3; onChange(level);
-      } else if (samples.length === 8 && Math.min(...samples) >= 57 && i > 0 && !failed.has(ORDER[i - 1])) {
-        level = ORDER[i - 1]; samples = []; hold = 3; onChange(level);
       }
     },
   };

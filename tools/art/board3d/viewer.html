@@ -486,16 +486,25 @@ function programsReady(mats) {
 
 // ---- quality: the full island picks High / Balanced / Low by itself to hold 30 fps (or by hand) --
 // One tile on its own always gets everything: all its lights, shadows every frame, full sharpness.
-const ONE_TILE = { name: 'Full', lights: 0, shadowEvery: 1, shadowSize: 2048, dpr: 2 };
+const ONE_TILE = { name: 'Full', lights: 0, shadowEvery: 1, shadowSize: 2048, dpr: 2, px: Infinity };
 let qMode = params.get('quality') || 'auto';                   // auto | high | balanced | low
+// Battery saver (the game's setting, or ?saver=1): the lowest level, drawn 20 times a second
+let saver = params.get('saver') === '1';
 const qBtn = document.getElementById('qual');
 const auto = autoQuality(() => applyQuality());
-const qLevel = () => (qMode === 'auto' ? auto.level : qMode);
+const qLevel = () => (saver ? 'low' : qMode === 'auto' ? auto.level : qMode);
 const quality = () => (full ? QUALITY[qLevel()] : ONE_TILE);
 const lightCount = () => (params.has('lights') ? +params.get('lights') : quality().lights);
+// The picture's pixels per page pixel: the screen's own, within the level's cap and its budget of
+// pixels in all, never below 1 (island.js, QUALITY). ?dpr=1.5 fixes it, for comparisons.
+function pixelRatio() {
+  if (params.has('dpr')) return +params.get('dpr');
+  const q = quality();
+  return Math.min(devicePixelRatio, q.dpr, Math.max(1, Math.sqrt(q.px / (innerWidth * innerHeight))));
+}
 function applyQuality() {
   const q = quality();
-  if (renderer.getPixelRatio() !== Math.min(devicePixelRatio, q.dpr)) sizeDirty = true;
+  if (renderer.getPixelRatio() !== pixelRatio()) sizeDirty = true;
   if (post) post.setLevel(q.name);
   if (moon.shadow.mapSize.x !== q.shadowSize) {
     moon.shadow.mapSize.set(q.shadowSize, q.shadowSize);
@@ -504,10 +513,11 @@ function applyQuality() {
   // the shaders for every level's light count were readied in warmUp: this swaps them at once
   if (full && budget.count() !== lightCount()) budget.setup(lanterns, true, lightCount());
   renderer.shadowMap.needsUpdate = true;
-  qBtn.textContent = full ? `Quality: ${qMode === 'auto' ? 'Auto · ' : ''}${q.name}` : 'Quality: Full (one tile)';
+  qBtn.textContent = full ? `Quality: ${saver ? 'Battery saver' : `${qMode === 'auto' ? 'Auto · ' : ''}${q.name}`}` : 'Quality: Full (one tile)';
 }
 qBtn.onclick = () => {
-  qMode = { auto: 'high', high: 'balanced', balanced: 'low', low: 'auto' }[qMode];
+  if (saver) saver = false;
+  else qMode = { auto: 'high', high: 'balanced', balanced: 'low', low: 'auto' }[qMode];
   auto.reset('high');
   applyQuality();
 };
@@ -972,17 +982,54 @@ function sendView(force = false) {
   bridge.send('view', { tiles: copies.map((c) => ({ hex: [c.q, c.r], ...toScreen(c.obj.position) })) });
 }
 
-// slow: the frame rate stays low at the lowest quality, so the game can offer the 2D board
+// ---- pacing: how often the board is drawn --------------------------------------------------------
+// Drawn at the screen's refresh rate, the island kept a laptop's graphics chip flat out the whole
+// match (measured on a Radeon 780M, the whole chip: 41 W, its limit; paced like this 21 W while
+// playing, 17 idle, 10 paused, a blank page's). So the full island is drawn
+//  - at the screen's rate while the camera moves, so turning, tilting and zooming stay smooth,
+//  - 30 times a second otherwise: everything moves by time, so only the steps are coarser,
+//  - 20 times a second once nothing has happened for a while (no pointer, no key, no news from
+//    the game), and at most 20 (30 while the camera moves) in Battery saver,
+//  - not at all while the game hides it (a dialog over it, the pass & play curtain): the picture
+//    stays as it was. A hidden tab draws nothing anyway.
+// One tile on its own (the art viewer) is drawn at the screen's rate. ?fps=60: that rate always
+// (0: the screen's), for comparisons.
+const PACE = { normal: 30, idle: 20, saver: 20, idleAfter: 10000 };
+let paused = false, lastPoke = performance.now();
+function poke() { lastPoke = performance.now(); }
+for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(type, poke, { capture: true, passive: true });
+function setPaused(on) {
+  if (on === paused) return;
+  paused = on;
+  poke();
+}
+function cameraMoving() {
+  return !!intro || Math.abs(view.tAz - view.az) > 0.01 || Math.abs(view.tEl - view.el) > 0.01 ||
+    Math.abs(view.tDist - view.dist) > 5e-4 || view.at.distanceToSquared(view.tAt) > 1e-8;
+}
+// frames a second wanted now (0: every refresh of the screen)
+function pace() {
+  if (params.has('fps')) return +params.get('fps');
+  if (!full) return 0;
+  if (cameraMoving()) return saver ? PACE.normal : 0;
+  if (saver) return PACE.saver;
+  return performance.now() - lastPoke > PACE.idleAfter ? PACE.idle : PACE.normal;
+}
+
+// slow: even the lowest quality draws well under two thirds of the frames it is paced for (under
+// 20 a second at 30), so the game can offer the 2D board
 let slowSeconds = 0, slowSent = false;
-function watchSpeed(fps) {
+function watchSpeed(fps, kept) {
   if (!EMBED || slowSent || document.hidden) return;
-  slowSeconds = qLevel() === 'low' && fps < 20 ? slowSeconds + 1 : 0;
+  slowSeconds = qLevel() === 'low' && kept < 0.67 ? slowSeconds + 1 : 0;
   if (slowSeconds >= 6) { slowSent = true; bridge.send('slow', { fps: Math.round(fps) }); }
 }
 
 function applySettings(st) {
   if (!st) return;
   if (st.quality && st.quality !== qMode && (st.quality === 'auto' || QUALITY[st.quality])) { qMode = st.quality; auto.reset('high'); applyQuality(); }
+  if (typeof st.saver === 'boolean' && st.saver !== saver) { saver = st.saver; auto.reset('high'); applyQuality(); }
+  if (typeof st.paused === 'boolean') setPaused(st.paused);
   if (st.colours && SCHEMES[st.colours] && st.colours !== scheme) {
     scheme = st.colours; applyScheme();
     if (ready) { ready = false; warmUp().then(() => { ready = true; }); }
@@ -1016,9 +1063,10 @@ Object.assign(handlers, {
     applySettings(data.settings);
     layout();
   },
-  state(data) { gameState = data; if (match && copies.length) applyState(); },
-  targets(data) { targetSet.raw = data; if (match && copies.length) applyTargets(); },
-  events(data) { if (match && copies.length) playEvents(data); },
+  // news from the game wakes the board from its idle pace (pacing, below)
+  state(data) { poke(); gameState = data; if (match && copies.length) applyState(); },
+  targets(data) { poke(); targetSet.raw = data; if (match && copies.length) applyTargets(); },
+  events(data) { poke(); if (match && copies.length) playEvents(data); },
   settings(data) { applySettings(data); },
 });
 // The GPU can take the board's context away (a driver reset, a phone short of memory): the canvas
@@ -1269,7 +1317,7 @@ function placeCamera(dt) {
 let sizeDirty = true;
 function resizeNow() {
   sizeDirty = false;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, quality().dpr));
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   if (post) post.setSize(innerWidth, innerHeight);
@@ -1286,6 +1334,8 @@ function frustumNow() {
 const pxPerUnit = () => renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
 
 let frames = 0, last = performance.now(), frameNo = 0;
+// pacing (above): when the next frame is due, and the rate the current second was paced at
+let nextDue = 0, secPace = null;
 // ?perf: a cost report in the console after a few seconds
 const perfAcc = { anim: 0, work: 0, render: 0, n: 0, gaps: [], at: 0 };
 if (params.has('perf')) setTimeout(() => {
@@ -1305,9 +1355,19 @@ if (params.has('perf')) setTimeout(() => {
     msAnim: +(perfAcc.anim / perfAcc.n).toFixed(2), msWorkers: +(perfAcc.work / perfAcc.n).toFixed(2), msRenderCPU: +(perfAcc.render / perfAcc.n).toFixed(2) }));
 }, +(params.get('perf') || 20000));
 const gl = renderer.getContext();
-renderer.setAnimationLoop(() => {
+renderer.setAnimationLoop((time) => {
+  // loading, readying shaders, the GPU took the picture, or the game hides the board
+  if (!ready || gl.isContextLost() || paused) return;
+  const rate = pace();
+  if (rate > 0) {
+    // not this refresh of the screen (2 ms early still counts: refreshes don't land exactly). Due
+    // times step on by the frame length, so any refresh rate averages the wanted rate.
+    if (time < nextDue - 2) return;
+    const step = 1000 / rate;
+    nextDue = time - nextDue > step ? time + step : nextDue + step;
+  } else nextDue = time;
+  secPace = secPace === null || secPace === rate ? rate : NaN;
   const dt = Math.min(clock.getDelta(), 0.1);
-  if (!ready || gl.isContextLost()) return;             // loading, readying shaders, or the GPU took the picture
   placeCamera(dt);
   // the finish's distance blur: none from above, growing as the camera tilts below 65° (?dof=0: off)
   if (post) post.setFinish(camera, params.get('dof') === '0' ? 0 : 1 - THREE.MathUtils.smoothstep(view.el, 30, 65), view.dist);
@@ -1348,10 +1408,16 @@ renderer.setAnimationLoop(() => {
   frames++;
   const now = performance.now();
   if (now - last > 1000) {
-    statsEl.textContent = `${frames} fps · ${renderer.info.render.calls} draws · ${renderer.info.render.triangles.toLocaleString()} triangles · tilt ${Math.round(view.el)}°`;
-    if (full && ready && qMode === 'auto' && !document.hidden) auto.sample(frames * 1000 / (now - last));
-    if (ready) watchSpeed(frames * 1000 / (now - last));
-    frames = 0; last = now;
+    const fps = frames * 1000 / (now - last);
+    statsEl.textContent = `${frames} fps${rate ? ` (of ${rate})` : ''} · ${renderer.info.render.calls} draws · ${renderer.info.render.triangles.toLocaleString()} triangles · tilt ${Math.round(view.el)}°`;
+    // how much of the second's wanted frames were drawn: only a second paced at one rate all
+    // through counts (not the camera moving, nor one with a pause or a hidden tab in it)
+    if (secPace > 0 && now - last < 1500 && !document.hidden) {
+      const kept = fps / secPace;
+      if (full && qMode === 'auto' && !saver) auto.sample(kept);
+      watchSpeed(fps, kept);
+    }
+    frames = 0; last = now; secPace = null;
   }
 });
 </script>

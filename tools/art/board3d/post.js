@@ -4,11 +4,16 @@
 // lights is halos.js: a screen-wide bloom also lit up the ground under every lantern.)
 //
 // The scene is drawn exactly as it was on the screen — tone mapped and in display colours, with
-// 4x hardware antialiasing — only into an 8-bit picture first (flagged as an "XR" target, the one
+// hardware antialiasing — only into an 8-bit picture first (flagged as an "XR" target, the one
 // kind three.js tone maps into). So the colour schemes, the lantern pools and every tuned material
 // look as before, the antialiasing stays, and it costs about what the plain screen did. A high-
 // precision float picture would also work but doubles the memory traffic of the antialiasing
 // (measured: ~6 ms a frame more on the laptop's Radeon 780M).
+//
+// How much antialiasing each quality level pays for (LEVELS): 4x for one tile on its own, 2x on
+// the island (4x cost ~4 ms a frame more for edges that look the same from the table's distance,
+// and made the see-through mist far dearer), and on the lowest level a cheap smoothing of the
+// finished picture instead (FXAA: edges stay smooth, the finest detail shimmers a little).
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -24,14 +29,32 @@ const FINISH = {
   uniforms: {
     tDiffuse: { value: null }, tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) },
     uNear: { value: 0.05 }, uFar: { value: 200 }, uFocus: { value: 10 }, uBlur: { value: 0 },
-    uPx: { value: 7 }, uVig: { value: 0.3 }, uGrade: { value: 1 },
+    uPx: { value: 7 }, uVig: { value: 0.3 }, uGrade: { value: 1 }, uFxaa: { value: 0 },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */`
     uniform sampler2D tDiffuse, tDepth;
     uniform vec2 uRes;
-    uniform float uNear, uFar, uFocus, uBlur, uPx, uVig, uGrade;
+    uniform float uNear, uFar, uFocus, uBlur, uPx, uVig, uGrade, uFxaa;
     varying vec2 vUv;
+    // FXAA (the classic 9-sample form): smooths edges in the finished picture, where the lowest
+    // quality level draws the scene without hardware antialiasing
+    vec3 fxaa(vec2 uv, vec2 rcp) {
+      vec3 nw = texture2D(tDiffuse, uv + vec2(-1.0, -1.0) * rcp).rgb, ne = texture2D(tDiffuse, uv + vec2(1.0, -1.0) * rcp).rgb;
+      vec3 sw = texture2D(tDiffuse, uv + vec2(-1.0, 1.0) * rcp).rgb, se = texture2D(tDiffuse, uv + vec2(1.0, 1.0) * rcp).rgb;
+      vec3 m = texture2D(tDiffuse, uv).rgb;
+      const vec3 L = vec3(0.299, 0.587, 0.114);
+      float lNW = dot(nw, L), lNE = dot(ne, L), lSW = dot(sw, L), lSE = dot(se, L), lM = dot(m, L);
+      float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+      vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+      float red = max((lNW + lNE + lSW + lSE) * (0.25 / 8.0), 1.0 / 128.0);
+      float rmin = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);
+      dir = clamp(dir * rmin, vec2(-8.0), vec2(8.0)) * rcp;
+      vec3 a = 0.5 * (texture2D(tDiffuse, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture2D(tDiffuse, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+      vec3 b = a * 0.5 + 0.25 * (texture2D(tDiffuse, uv - dir * 0.5).rgb + texture2D(tDiffuse, uv + dir * 0.5).rgb);
+      float lB = dot(b, L);
+      return (lB < lMin || lB > lMax) ? a : b;
+    }
     float dist(vec2 uv) {
       float d = texture2D(tDepth, uv).r;
       return -(uNear * uFar) / ((uFar - uNear) * d - uFar);
@@ -40,7 +63,7 @@ const FINISH = {
       vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893), vec2(0.507, 0.064),
       vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
     void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      vec3 c = uFxaa > 0.5 ? fxaa(vUv, 1.0 / uRes) : texture2D(tDiffuse, vUv).rgb;
       if (uBlur > 0.0) {
         float z = dist(vUv), from = uFocus * 1.3;
         float coc = clamp((z - from) / (uFocus * 1.8), 0.0, 1.0) * uBlur;
@@ -62,12 +85,13 @@ const FINISH = {
     }`,
 };
 
-// How much AO each quality level can afford (the full island picks a level to hold 30 fps).
+// How much AO and antialiasing each quality level can afford (the full island picks a level to
+// hold its frame rate). msaa: hardware samples per pixel; fxaa: smoothing of the finished picture.
 const LEVELS = {
-  Full:     { ao: 'Medium', half: false },      // one tile on its own: full-resolution AO
-  High:     { ao: 'Medium', half: true },
-  Balanced: { ao: 'Low', half: true },
-  Low:      { ao: 'Performance', half: true },
+  Full:     { ao: 'Medium', half: false, msaa: 4, fxaa: false },   // one tile on its own: everything
+  High:     { ao: 'Medium', half: true, msaa: 2, fxaa: false },
+  Balanced: { ao: 'Low', half: true, msaa: 2, fxaa: false },
+  Low:      { ao: 'Performance', half: true, msaa: 0, fxaa: true },
 };
 
 export function makePost(renderer, scene, camera, params) {
@@ -82,7 +106,7 @@ export function makePost(renderer, scene, camera, params) {
   beauty.texture.internalFormat = 'RGBA8';       // plain bytes for both the antialiased buffer and the
                                                  // texture it resolves into (sRGB8 would not match: no picture)
   beauty.isXRRenderTarget = true;                // => tone mapped + display colours, like the screen
-  beauty.samples = num('msaa', 4);               // the antialiasing the board had
+  beauty.samples = num('msaa', 4);               // until setLevel picks the level's (?msaa=4: fixed, for comparisons)
   ao.autoDetectTransparency = false;             // else it finds the rain and draws the whole scene twice
   Object.assign(ao.configuration, {
     gammaCorrection: false,                      // the picture is already in display colours
@@ -108,6 +132,11 @@ export function makePost(renderer, scene, camera, params) {
     ao.configuration.halfRes = L.half;
     ao.setQualityMode(params.get('aoQ') || L.ao);
     ao.setDisplayMode(aoOn ? (params.get('aoShow') || 'Combined') : 'No AO');   // ?ao=0: compare without
+    // a new number of samples needs the picture's buffers made again: three does it on the next
+    // draw (no shader is rebuilt, so the change is instant)
+    const samples = num('msaa', L.msaa);
+    if (beauty.samples !== samples) { beauty.samples = samples; beauty.dispose(); }
+    if (finish) finish.uniforms.uFxaa.value = num('fxaa', L.fxaa ? 1 : 0);
   }
 
   return {

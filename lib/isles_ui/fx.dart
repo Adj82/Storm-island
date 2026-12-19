@@ -3,8 +3,10 @@
 /// and distant lightning moving over it.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'island_scene.dart';
@@ -193,6 +195,63 @@ class SectionLabel extends StatelessWidget {
   );
 }
 
+/// A looping 0..1 animation for the slow backdrops behind menus, moved [fps] times a second by a
+/// timer instead of at every refresh of the screen. On the web every frame redraws the whole
+/// page, so a backdrop on the screen's refresh rate kept a laptop's graphics chip busy just to
+/// show a menu (measured: about 8 W more than a still page); rain and drifting mist look the same
+/// at 30. Like a ticker it rests while its page is out of sight: [attach] it from
+/// didChangeDependencies.
+class SlowLoop extends Animation<double>
+    with AnimationLocalListenersMixin, AnimationLocalStatusListenersMixin, AnimationEagerListenerMixin {
+  SlowLoop({required this.period, this.fps = 30});
+
+  final Duration period;
+  final int fps;
+  final _clock = Stopwatch();
+  Timer? _timer;
+  ValueListenable<TickerModeData>? _on;
+  double _value = 0;
+
+  @override
+  double get value => _value;
+
+  @override
+  AnimationStatus get status => AnimationStatus.forward;
+
+  /// Runs while [context]'s page is in sight (its [TickerMode]).
+  void attach(BuildContext context) {
+    final on = TickerMode.getValuesNotifier(context);
+    if (identical(on, _on)) return;
+    _on?.removeListener(_sync);
+    _on = on..addListener(_sync);
+    _sync();
+  }
+
+  void _sync() {
+    final run = _on?.value.enabled ?? true;
+    if (run && _timer == null) {
+      _clock.start();
+      _timer = Timer.periodic(Duration(microseconds: 1000000 ~/ fps), (_) {
+        _value = (_clock.elapsedMicroseconds / period.inMicroseconds) % 1;
+        notifyListeners();
+      });
+    } else if (!run && _timer != null) {
+      _timer!.cancel();
+      _timer = null;
+      _clock.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _on?.removeListener(_sync);
+    clearListeners();
+    clearStatusListeners();
+    super.dispose();
+  }
+}
+
 /// Behind every menu: the island low over the night sea ([IslandPicture], as on the home page),
 /// darkened so text reads over it, with rain, drifting mist and lightning far out at sea.
 class StormBackdrop extends StatefulWidget {
@@ -205,11 +264,16 @@ class StormBackdrop extends StatefulWidget {
   State<StormBackdrop> createState() => _StormBackdropState();
 }
 
-class _StormBackdropState extends State<StormBackdrop> with SingleTickerProviderStateMixin {
-  AnimationController? _own;
+class _StormBackdropState extends State<StormBackdrop> {
+  SlowLoop? _own;
 
-  Animation<double> get _t =>
-      widget.animation ?? (_own ??= AnimationController(vsync: this, duration: _loop)..repeat());
+  Animation<double> get _t => widget.animation ?? (_own ??= SlowLoop(period: _loop));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.animation == null) (_own ??= SlowLoop(period: _loop)).attach(context);
+  }
 
   @override
   void dispose() {

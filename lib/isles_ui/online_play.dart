@@ -307,9 +307,15 @@ class _Ripples extends StatefulWidget {
   State<_Ripples> createState() => _RipplesState();
 }
 
-class _RipplesState extends State<_Ripples> with SingleTickerProviderStateMixin {
-  late final AnimationController c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))
-    ..repeat();
+class _RipplesState extends State<_Ripples> {
+  // 30 steps a second, not the screen's rate (see [SlowLoop])
+  final c = SlowLoop(period: const Duration(milliseconds: 2400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    c.attach(context);
+  }
 
   @override
   void dispose() {

@@ -42,15 +42,18 @@ Double-click for the top view.
 | Next turn | the next player's pieces glow for a moment; the camera stays put |
 | Roll (R) | rolls the dice: the rolled number's plaques pop up, a 7 flashes the Totem |
 | Sound | sea, wind, windmill creaks, a distant bell, thunder after lightning (remembered; starts on the first click) |
-| Quality | Auto / High / Balanced / Low (the full island only) |
+| Quality | Auto / High / Balanced / Low (the full island only); Battery saver with `saver=1` |
 | Colours (C) | Low (the original dark night) / Moderate (default) / High (brighter terrain colours) |
 | Motion | pauses all animation |
 | New island / Show full island | a new random island by the game's rules / one tile on its own |
 
 Useful address-bar switches (add `&name=value`): `demo=1` places a game's worth of pieces,
-`seed=` picks the island, `quality=high|balanced|low`, `colours=low|moderate|high`, `numbers=off`,
-`roll=8` forces the roll, `flash=1` forces lightning, `el=` `az=` `zoom=` `at=x,z` aim the camera,
-`perf=10000` prints a frame-time report, `debug=1` logs workers, windows and harbours.
+`seed=` picks the island, `quality=high|balanced|low`, `saver=1` (Battery saver),
+`colours=low|moderate|high`, `numbers=off`, `roll=8` forces the roll, `flash=1` forces lightning,
+`el=` `az=` `zoom=` `at=x,z` aim the camera, `perf=10000` prints a frame-time report, `debug=1` logs
+workers, windows and harbours. To compare costs: `fps=60` draws at that rate always (`0`: the
+screen's), `dpr=1.5` fixes the sharpness, `msaa=4` the antialiasing samples, `fxaa=1` the cheap
+smoothing.
 Each effect can be switched off to compare: `sea=0 mist=0 smoke=0 finish=0 dof=0 weather=0 tracks=0
 cloth=0 flicker=0 winpools=0 halos=0 harbours=0 horizon=0 sky=0 clouds=0 lightning=0 post=0
 workers=0 batch=0 grade=0`, `rain=1` brings back the falling rain, `raw=1` loads Blender's full-size
@@ -103,10 +106,32 @@ bash tools/art/board3d/compress.sh            # then the web copies (needs Node)
 
 The first run downloads the textures (Poly Haven, CC0) into `tools/art/cache/`.
 
-## Speed
+## Speed and heat
 
-Measured on a laptop with a Radeon 780M (integrated graphics), full island with a game's worth
-of pieces, High quality: about 39 fps; one tile: 60+. The download is about 55 MB in all.
+A board game needn't keep a laptop's graphics chip flat out, so the full island is paced
+(viewer.html, `pace`): 30 frames a second, the screen's full rate while the camera moves, 20 after
+10 s with no input and no news from the game, none while the game covers it (`settings.paused`: a
+dialog, the pass & play curtain). High quality draws 2x antialiasing (post.js `LEVELS`) and at most
+1.6 million pixels (island.js `QUALITY`: a 150% laptop screen at 1.25x instead of 1.5x); Auto steps
+down a level when the chip can't keep the pace. Battery saver (`settings.saver`) is the Low level
+(FXAA instead of hardware antialiasing, 1x pixels) at 20 frames a second.
+
+Measured on a laptop with a Radeon 780M (integrated graphics), plugged in, full island with a
+game's worth of pieces, the whole chip's power (about 10 W with a blank page):
+
+| | Before (every refresh, 4x antialiasing, 1.5x pixels) | Now |
+|---|---|---|
+| Playing | 41 W (the chip's limit) | 21 W |
+| Idle | 41 W | 17 W |
+| A dialog over the board | 41 W | 10 W |
+| Battery saver | | 14 W |
+
+The camera turns at about 48 fps at High. The download is about 55 MB in all.
+
+The game's own screens count too: on the web every Flutter frame redraws the whole page, so
+nothing there may move at the screen's rate for long. The turn glow breathes three times and then
+holds (`_Breathe`, about 11 W when it breathed all match), and the storms behind the menus move 30
+times a second (`SlowLoop` in `lib/isles_ui/fx.dart`).
 
 ## In the game
 
@@ -145,7 +170,7 @@ How it fits together:
 | `state` | every change | buildings, passages, ruins, totem, output (tiles at x0 / x2), current, next (kind, tiles) |
 | `targets` | what may be clicked changes | player, corners, sides, tiles with a label |
 | `events` | after `state` | build, ruin, totem, roll, strike, eruption, reckoning, announce, turn |
-| `settings` | a setting changes | quality, colours, numbers, sound, motion |
+| `settings` | a setting changes | quality, saver, paused, colours, numbers, sound, motion |
 
 Board to game: `hello`, `progress`, `ready`, `corner` / `side` / `tile` (the target's JSON as sent),
 `hover`, `view` (each tile's centre on screen, for the card flights), `slow`, `error`, `lost`.

@@ -57,7 +57,9 @@ class Board3D extends StatefulWidget {
     this.onTile,
     this.view,
     this.interactive = true,
+    this.hidden = false,
     this.sound = true,
+    this.saver = false,
     this.onFallback,
   });
 
@@ -80,8 +82,15 @@ class Board3D extends StatefulWidget {
   /// False while something covers the board that its clicks must not reach (a curtain, a lesson).
   final bool interactive;
 
+  /// True while something hides the board completely (the pass & play curtain): it stops drawing
+  /// until it shows again. It also stops under any dialog, sheet or menu (see [build]).
+  final bool hidden;
+
   /// The board's own sounds: the sea, the wind, thunder.
   final bool sound;
+
+  /// The Battery saver setting: a lighter board, drawn less often.
+  final bool saver;
 
   /// Told once when the 3D board gives way to the 2D board, with the reason.
   final ValueChanged<String>? onFallback;
@@ -142,9 +151,15 @@ class _Board3DState extends State<Board3D> {
 
   Map<String, Object?> get _settings => {
     'quality': 'auto',
+    'saver': widget.saver,
+    'paused': _paused,
     'sound': widget.sound,
     'motion': !(MediaQuery.maybeDisableAnimationsOf(context) ?? false),
   };
+
+  /// The board is out of sight (as last told to the page): it draws nothing until it is back, so
+  /// it doesn't keep the graphics chip busy under a dialog or the curtain.
+  bool _paused = false;
 
   /// The camera's rise from low over the water to the table's view plays once, the first time the
   /// board appears (not after a reload or for a rematch).
@@ -183,7 +198,7 @@ class _Board3DState extends State<Board3D> {
     if (widget.targets != old.targets || widget.player != old.player || widget.version != old.version) {
       _frame.send('targets', board3dTargets(widget.targets, widget.player));
     }
-    if (widget.sound != old.sound) _frame.send('settings', _settings);
+    if (widget.sound != old.sound || widget.saver != old.saver) _frame.send('settings', _settings);
   }
 
   void _onMessage(String type, Object? data) {
@@ -250,9 +265,15 @@ class _Board3DState extends State<Board3D> {
   @override
   Widget build(BuildContext context) {
     if (_failed) return widget.fallback;
-    // a dialog, sheet or menu over the table: the iframe must not take its clicks
+    // a dialog, sheet or menu over the table: the iframe must not take its clicks, and the board
+    // can rest (it shows the picture it last drew)
     final covered = !(ModalRoute.isCurrentOf(context) ?? true);
     _frame.setInteractive(widget.interactive && !covered);
+    final paused = covered || widget.hidden;
+    if (paused != _paused) {
+      _paused = paused;
+      if (_hello) _frame.send('settings', {'paused': paused});
+    }
     // keyed, so the 2D board coming and going never rebuilds the iframe (that would reload the page)
     return Stack(
       fit: StackFit.expand,

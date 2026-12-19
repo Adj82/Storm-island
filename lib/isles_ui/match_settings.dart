@@ -158,6 +158,20 @@ class MatchSettings extends StatelessWidget {
                   title: '3D board',
                   sub: 'Off shows the flat painted board',
                 ),
+              // only while the 3D board is on: the flat board is light already
+              if (board3dSupported)
+                ValueListenableBuilder<bool>(
+                  valueListenable: Prefs.board3d,
+                  builder: (context, on, _) => !on
+                      ? const SizedBox.shrink()
+                      : _Toggle(
+                          key: const Key('setBatterySaver'),
+                          pref: Prefs.batterySaver,
+                          icon: Icons.battery_saver_rounded,
+                          title: 'Battery saver',
+                          sub: 'A lighter 3D board: cooler and quieter, a little less sharp',
+                        ),
+                ),
               _Toggle(
                 key: const Key('setHints'),
                 pref: Prefs.hints,

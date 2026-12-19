@@ -69,8 +69,9 @@ class IslesHomeScreen extends StatefulWidget {
 }
 
 class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderStateMixin {
-  late final AnimationController storm = AnimationController(vsync: this, duration: const Duration(seconds: 14))
-    ..repeat();
+  /// The storm's slow loop: the camera's breathing, the rain, the crest (30 steps a second: see
+  /// [SlowLoop]).
+  final storm = SlowLoop(period: const Duration(seconds: 14));
 
   /// The dive into the island when a match starts: the menus fade, the camera goes in.
   late final AnimationController launch = AnimationController(
@@ -110,6 +111,12 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
     saved = SavedTable.tryParse(Prefs.islesMatch.value);
     final s = saved;
     savedGame = s == null ? null : Game.replay(s.config, s.actions);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    storm.attach(context);
   }
 
   @override

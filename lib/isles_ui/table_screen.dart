@@ -1083,7 +1083,10 @@ class _PointsTrack extends StatelessWidget {
   }
 }
 
-/// A slow glow that swells and fades round [child]: whose turn it is, what to press.
+/// A slow glow round [child]: whose turn it is, what to press. It breathes three times when it
+/// appears (a new turn, the dice to roll), then holds steady. A glow that kept breathing made the
+/// browser redraw the whole table 60 times a second all match long, even with nothing else moving
+/// (measured on a laptop: about 11 W more, as much as the lighter 3D board saves).
 class _Breathe extends StatefulWidget {
   const _Breathe({required this.child, required this.colour, this.radius = 14});
   final Widget child;
@@ -1095,8 +1098,25 @@ class _Breathe extends StatefulWidget {
 }
 
 class _BreatheState extends State<_Breathe> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))
-    ..repeat(reverse: true);
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+
+  @override
+  void initState() {
+    super.initState();
+    _breathe();
+  }
+
+  Future<void> _breathe() async {
+    try {
+      for (var i = 0; i < 3; i++) {
+        await _c.forward().orCancel;
+        await _c.reverse().orCancel;
+      }
+      await _c.animateTo(0.5).orCancel; // the steady glow: half a breath
+    } on TickerCanceled {
+      // gone mid-breath (the turn moved on)
+    }
+  }
 
   @override
   void dispose() {
@@ -2258,7 +2278,7 @@ class _Board extends StatelessWidget {
     final targets = _targets();
     // the sound setting too: the 3D board makes its own sea and wind
     return ListenableBuilder(
-      listenable: Listenable.merge([Prefs.board3d, Prefs.sound]),
+      listenable: Listenable.merge([Prefs.board3d, Prefs.sound, Prefs.batterySaver]),
       builder: (context, _) {
         if (!Prefs.board3d.value) return flat(key: boardKey);
         // the 3D board has its own camera: no InteractiveViewer round it
@@ -2270,7 +2290,10 @@ class _Board extends StatelessWidget {
           player: p,
           view: view3d,
           interactive: interactive,
+          // the pass & play curtain hides the board entirely: it can stop drawing
+          hidden: t.mustPass,
           sound: Prefs.sound.value,
+          saver: Prefs.batterySaver.value,
           onCorner: (v) => _corner(p, v),
           onSide: (e) => _side(p, e),
           onTile: (h) => _tile(context, p, h),
