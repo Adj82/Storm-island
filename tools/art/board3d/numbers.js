@@ -11,12 +11,15 @@ import * as THREE from 'three';
 
 const loader = new THREE.TextureLoader();
 const cache = new Map();
-// where the plaque pictures are: ?plaques=<folder>/ moves them (the embedded board's build layout)
+// where the plaque pictures are: ?plaques=<folder>/ moves them, and ?plaqueType=webp reads the
+// WebP copies (the embedded board uses the app's own, assets/isles/plaques, made from these by
+// board2d_from_3d.py: the 2D board has usually fetched them already)
 const PLAQUES = new URLSearchParams(location.search).get('plaques') || '../out/board3d/plaques/';
+const PLAQUE_TYPE = new URLSearchParams(location.search).get('plaqueType') || 'png';
 function plaqueTex(num, state) {
   const key = num + ':' + state;
   if (!cache.has(key)) {
-    const t = loader.load(`${PLAQUES}p_${num}_${state}.png`);
+    const t = loader.load(`${PLAQUES}p_${num}_${state}.${PLAQUE_TYPE}`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     cache.set(key, t);

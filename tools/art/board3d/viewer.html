@@ -244,11 +244,49 @@ const types = {};
 // ?models=<folder>/ moves them (the embedded board's build layout)
 const MODELS = params.get('models') || (params.get('raw') === '1' ? '../out/board3d/' : '../out/board3d/web/');
 const loader = new GLTFLoader();
+
+// The web copies' pictures are files the models share, in tex/ (share_textures.py): each is
+// fetched and decoded once, whichever models use it, and shareTextures puts one copy of each on
+// the graphics chip. (Where GLTFLoader decodes pictures its older way, each model fetches its own.)
+{
+  const ua = navigator.userAgent, safari = /^((?!chrome|android).)*safari/i.test(ua), firefox = /Firefox\/(\d+)/.exec(ua);
+  const bitmaps = typeof createImageBitmap !== 'undefined' && !(safari && +(/Version\/(\d+)/.exec(ua)?.[1] ?? 0) < 17) && !(firefox && +firefox[1] < 98);
+  if (bitmaps) {
+    const base = new THREE.ImageBitmapLoader(), pictures = new Map();
+    THREE.DefaultLoadingManager.addHandler(/^tex\//, {
+      isImageBitmapLoader: true,
+      load(url, onLoad, onProgress, onError) {
+        if (!pictures.has(url)) pictures.set(url, new Promise((ok, fail) => base.load(url, ok, undefined, fail)));
+        pictures.get(url).then(onLoad, onError);
+      },
+    });
+  }
+}
+const sharedTextures = new Map();
+function shareTextures(gltf) {
+  const { json, associations } = gltf.parser;
+  const shared = (t) => {
+    const ref = associations.get(t), def = ref?.textures === undefined ? null : json.textures[ref.textures];
+    const source = def && (def.extensions?.EXT_texture_webp?.source ?? def.source);   // WebP pictures are named in the extension
+    const uri = source === undefined || source === null ? undefined : json.images[source]?.uri;
+    if (!uri?.startsWith('tex/')) return t;
+    const key = [uri, JSON.stringify(json.samplers?.[def.sampler] ?? {}), t.colorSpace, t.channel, t.flipY].join('|');
+    if (!sharedTextures.has(key)) sharedTextures.set(key, t);
+    return sharedTextures.get(key);
+  };
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      for (const k of Object.keys(m)) if (m[k]?.isTexture) m[k] = shared(m[k]);
+    }
+  });
+}
 function loadType(type) {
   if (types[type]) return types[type].ready;
   const entry = types[type] = {};
   entry.ready = new Promise((resolve, reject) => loader.load(`${MODELS}${type}.glb`, (gltf) => {
     mark('loaded ' + type);
+    shareTextures(gltf);
     const source = gltf.scene;
     source.traverse((o) => {
       if (o.isMesh) {

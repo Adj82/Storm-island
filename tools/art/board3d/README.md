@@ -72,7 +72,7 @@ Blender side (Python, run headless; each tile is a script):
 | `pieces.py` `export_pieces.py` | Inn, Home Inn, Guildhall, Passage, shaft head, Totem |
 | `plaque.py` | renders the 30 number plaques |
 | `export_tile.py` | builds one tile (or `harbour`) and exports it |
-| `compress.sh` | makes the web copies the viewer loads |
+| `compress.sh` | makes the web copies the viewer loads: textures 1024 px WebP, then `share_textures.py` puts each picture once in `web/tex/` for all the models |
 | `shots_2d.mjs` | photographs the tiles, the coast and sea, and the far sea from the 2D board's camera; `tools/art/board2d_from_3d.py` turns the photos into the 2D board's pictures |
 
 Browser side (JavaScript modules, loaded by `viewer.html`):
@@ -101,7 +101,7 @@ Blender 4.1 (free). From the repo root:
 "<path to>/blender.exe" -b --factory-startup --python tools/art/board3d/export_tile.py -- forest   # or any tile, or harbour
 "<path to>/blender.exe" -b --factory-startup -P tools/art/board3d/export_pieces.py
 "<path to>/blender.exe" -b --factory-startup --python tools/art/board3d/plaque.py
-bash tools/art/board3d/compress.sh            # then the web copies (needs Node)
+bash tools/art/board3d/compress.sh            # then the web copies (needs Node and Python)
 ```
 
 The first run downloads the textures (Poly Haven, CC0) into `tools/art/cache/`.
@@ -126,7 +126,15 @@ game's worth of pieces, the whole chip's power (about 10 W with a blank page):
 | A dialog over the board | 41 W | 10 W |
 | Battery saver | | 14 W |
 
-The camera turns at about 48 fps at High. The download is about 55 MB in all.
+The camera turns at about 48 fps at High.
+
+The download is about 20 MB as sent: 8 models (23 MB of geometry, which the server brotli-compresses
+to about 8) and 53 pictures (11 MB). The tiles share most of their textures, so the pictures sit once
+in `tex/` (`share_textures.py`) rather than inside each model, where they came to 28 MB; the viewer
+fetches and decodes each once and keeps one copy on the graphics chip (`shareTextures`: 67
+textures instead of 135). The embedded board's number plaques are the app's own WebP copies
+(`assets/isles/plaques`), which the 2D board has usually fetched already. The app prefetches the
+rest on its home screen (`frame_web.dart`, from the build's `files.txt`).
 
 The game's own screens count too: on the web every Flutter frame redraws the whole page, so
 nothing there may move at the screen's rate for long. The turn glow breathes three times and then
@@ -176,11 +184,12 @@ Board to game: `hello`, `progress`, `ready`, `corner` / `side` / `tile` (the tar
 `hover`, `view` (each tile's centre on screen, for the card flights), `slow`, `error`, `lost`.
 
 **In the build.** `bash tools/art/board3d/add_to_build.sh` after `flutter build web` copies the page
-into `build/web/board3d/` and the models into `build/web/board3d/models/v1/` (Vercel: append
-`&& bash tools/art/board3d/add_to_build.sh` to the Build Command). Then the bare page is also at
-`/board3d/viewer.html?full=1&demo=1&models=models/v1/&plaques=models/v1/plaques/`. When a model
-changes, bump the `v1` in the script and in `frame_web.dart`, so browsers fetch it again
-(`vercel.json` lets them keep the models for a year).
+into `build/web/board3d/` and the models and their pictures into `build/web/board3d/models/v2/`
+(Vercel: append `&& bash tools/art/board3d/add_to_build.sh` to the Build Command). Then the bare
+page is also at
+`/board3d/viewer.html?full=1&demo=1&models=models/v2/&plaques=../assets/assets/isles/plaques/&plaqueType=webp`.
+When a model changes, bump the `v2` in the script and in `frame_web.dart`, so browsers fetch it
+again (`vercel.json` lets them keep the models for a year).
 
 **three.js** loads from `vendor/` (the exact versions; refresh with `bash vendor.sh`), not a CDN.
 

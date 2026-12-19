@@ -31,8 +31,11 @@ class BoardFrame {
   static const supported = true;
 
   /// Where the page is, from the app's own address, and where tools/art/board3d/add_to_build.sh
-  /// puts its models (a versioned folder, so browsers can keep them: see vercel.json).
-  static const src = 'board3d/viewer.html?full=1&embed=1&models=models/v1/&plaques=models/v1/plaques/';
+  /// puts its models (a versioned folder, so browsers can keep them: see vercel.json). The number
+  /// plaques are the app's own (assets/isles/plaques), which the 2D board has usually fetched.
+  static const src =
+      'board3d/viewer.html?full=1&embed=1&models=$_models/&plaques=../assets/assets/isles/plaques/&plaqueType=webp';
+  static const _models = 'models/v2';
 
   final void Function(String type, Object? data) _onMessage;
   final void Function()? _onPageLoad;
@@ -66,24 +69,34 @@ class BoardFrame {
     },
   );
 
-  /// The board's files the first match will need (its page's scripts and the island's models,
-  /// about 50 MB), fetched at low priority while the player is still on the home screen, so the
-  /// first match opens on the 3D board sooner. The browser keeps them (vercel.json), so later
-  /// visits fetch nothing.
+  /// The board's files the first match will need (its page's scripts, the island's models and
+  /// the pictures they share: about 20 MB sent), fetched at low priority while the player is
+  /// still on the home screen, so the first match opens on the 3D board sooner. The browser keeps
+  /// them (vercel.json), so later visits fetch nothing.
   static void prefetch() {
     if (_prefetched) return;
     _prefetched = true;
-    const models = ['forest', 'fields', 'fishing', 'clay', 'quarry', 'desert', 'harbour', 'pieces'];
-    for (final href in [
-      'board3d/viewer.html',
-      'board3d/vendor/three/build/three.module.min.js',
-      for (final m in models) 'board3d/models/v1/$m.glb',
-    ]) {
+    void fetchLater(String href) {
       final link = web.document.createElement('link') as web.HTMLLinkElement
         ..rel = 'prefetch'
         ..href = href;
       web.document.head?.append(link);
     }
+
+    fetchLater('board3d/viewer.html');
+    fetchLater('board3d/vendor/three/build/three.module.min.js');
+    // the models and their pictures, as the build lists them (add_to_build.sh)
+    () async {
+      try {
+        final r = await web.window.fetch('board3d/$_models/files.txt'.toJS).toDart;
+        if (!r.ok) return;
+        for (final f in (await r.text().toDart).toDart.split('\n')) {
+          if (f.trim().isNotEmpty) fetchLater('board3d/$_models/${f.trim()}');
+        }
+      } on Object {
+        // no list (a build without the 3D board): the board fetches what it needs when it opens
+      }
+    }();
   }
 
   static bool _prefetched = false;
