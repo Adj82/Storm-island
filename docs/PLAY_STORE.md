@@ -6,8 +6,10 @@ What is ready in the repo, and the steps only the owner can take. The game's Pla
 ## In the repo
 
 - Release builds are signed with the upload key named in `android/key.properties` (never
-  committed). Without that file a release build falls back to the debug key and prints a
-  warning; Google Play refuses debug-signed bundles.
+  committed). Without that file a release build quietly falls back to the debug key (Flutter
+  hides Gradle's warning), and Google Play refuses debug-signed bundles. Check the signer
+  before uploading: `keytool -printcert -jarfile build\app\outputs\bundle\release\app-release.aab`
+  must not say "CN=Android Debug".
 - Target SDK 36 (Android 16), as Google Play requires since 31 August 2026. Minimum Android 7.
 - No plain-text (HTTP) connections. Permissions: internet and network state, plus what the
   Google sign-in library adds (biometric prompt, Google services).

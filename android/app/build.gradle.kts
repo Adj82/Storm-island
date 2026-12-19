@@ -12,7 +12,8 @@ plugins {
 
 // Release signing: android/key.properties (never committed) names the upload keystore.
 // See docs/PLAY_STORE.md. Without it, release builds fall back to the debug key, which
-// Google Play refuses, so nothing debug-signed can be published by mistake.
+// Google Play refuses, so nothing debug-signed can be published by mistake. (Flutter hides
+// the warning below, so check the signer before uploading.)
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
