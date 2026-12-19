@@ -1,7 +1,7 @@
 # Publishing on Google Play
 
 What is ready in the repo, and the steps only the owner can take. The game's Play id is
-`com.stormbound.isles` (it can never change once published).
+`com.magmara.game` (it can never change once published).
 
 ## In the repo
 
@@ -65,7 +65,7 @@ Google Play re-signs the app with its own key, so Firebase must know both finger
   Enterprise, watch the metrics for a week, then enforce it for Firestore. (The app needs the
   `firebase_app_check` package for this; not added yet.)
 - Google Cloud console → APIs & Services → Credentials: restrict the Android API key to
-  package `com.stormbound.isles` with the SHA-1 fingerprints, and the browser key to the
+  package `com.magmara.game` with the SHA-1 fingerprints, and the browser key to the
   `https://stormisland.vercel.app/*` referrer.
 
 ## 5. Play Console

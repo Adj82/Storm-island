@@ -1,11 +1,11 @@
 {
-    "name": "Stormbound Isles",
-    "short_name": "Stormbound Isles",
+    "name": "Magmara",
+    "short_name": "Magmara",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "Stormbound Isles - a semi-cooperative island survival game",
+    "description": "Magmara - a build-and-trade strategy game on a hex island",
     "orientation": "landscape",
     "prefer_related_applications": false,
     "icons": [

@@ -1,4 +1,4 @@
-# Stormbound Isles: the complete game, where it stands, and what comes next
+# Magmara: the complete game, where it stands, and what comes next
 
 > Written Dec 10, 2026 for everyone working on the game. Read this first.
 > **New names (Dec 16, 2026)**, in the game, the code and these docs: Tunnel → **Passage**, Bunker → **Inn**,

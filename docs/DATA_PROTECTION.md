@@ -1,6 +1,6 @@
 # Data protection (India's DPDP Act)
 
-Stormbound Isles is run by Imaginati from India, so the Digital Personal Data Protection Act,
+Magmara is run by Imaginati from India, so the Digital Personal Data Protection Act,
 2023 (DPDP Act) and the DPDP Rules, 2025 apply. The Rules were notified on 13 November 2025.
 Most duties (notice, consent, security, breach reporting, retention, children, rights) apply
 from **13 May 2027**. This note says how the game meets them and what the team must do by

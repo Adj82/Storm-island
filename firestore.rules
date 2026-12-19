@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Stormbound Isles online rooms. One document per room: rooms/{code}.
+// Magmara online rooms. One document per room: rooms/{code}.
 // Every device replays the match with the rules engine and skips any move the engine
 // refuses (and any move sent for someone else that is not the bot's own choice), so these
 // rules only guard what the engine cannot: who may sit where, who sent each move, and that

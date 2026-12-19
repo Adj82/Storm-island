@@ -7,6 +7,43 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:324927672669:android:b32a7cfcf85e0f08ff18b4",
+        "android_client_info": {
+          "package_name": "com.magmara.game"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "324927672669-67f2b5bm8ql7udfmit027ojfu4t9961h.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.magmara.game",
+            "certificate_hash": "3677a26ccc56bfb7a6415dfc05c1df719a51b726"
+          }
+        },
+        {
+          "client_id": "324927672669-at41qooa4cgm76dvsd5mfb5iccj39feg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDg4nIAVCfbWaBIytnuYk5ip_9UtfqFMnY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "324927672669-at41qooa4cgm76dvsd5mfb5iccj39feg.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:324927672669:android:e99fbc37688f333aff18b4",
         "android_client_info": {
           "package_name": "com.stormbound.isles"

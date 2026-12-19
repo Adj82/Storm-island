@@ -1,4 +1,4 @@
-"""Shared Blender toolkit for Stormbound Isles' art: scene, camera, light, materials and models.
+"""Shared Blender toolkit for Magmara' art: scene, camera, light, materials and models.
 
 Everything is built from code so any asset can be rebuilt, relit or recoloured consistently.
 World units: a hex tile's circumradius is 1. Pointy-top hexes, axial (q, r) like the game:

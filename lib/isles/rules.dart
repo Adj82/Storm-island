@@ -1,4 +1,4 @@
-/// Every rule number of Stormbound Isles in one place, so balancing means editing this file.
+/// Every rule number of Magmara in one place, so balancing means editing this file.
 library;
 
 import 'geometry.dart';

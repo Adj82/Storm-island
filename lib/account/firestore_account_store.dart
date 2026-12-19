@@ -97,7 +97,7 @@ class FirestoreAccountStore implements AccountStore {
     } on FirebaseAuthException catch (e) {
       final existing = e.credential ?? native;
       if ((e.code == 'credential-already-in-use' || e.code == 'email-already-in-use') && existing != null) {
-        // This Google account already has a Storm Island account: switch to it.
+        // This Google account already has a Magmara account: switch to it.
         try {
           cred = await _auth.signInWithCredential(existing);
         } on FirebaseAuthException catch (e) {

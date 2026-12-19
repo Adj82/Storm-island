@@ -338,7 +338,7 @@ class _AccountScreenState extends State<AccountScreen> {
         const Center(child: StormCrest(size: 120)),
         const SizedBox(height: 18),
         const Text(
-          'Stormbound Isles',
+          'Magmara',
           textAlign: TextAlign.center,
           style: TextStyle(fontFamily: 'Cinzel', fontSize: 30, fontWeight: FontWeight.w700, color: Look.parchment),
         ),

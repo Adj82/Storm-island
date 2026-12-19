@@ -54,7 +54,7 @@ class _LegalSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Text('Stormbound Isles by $studio · $legalDate', style: soft.copyWith(fontSize: 13)),
+              Text('Magmara by $studio · $legalDate', style: soft.copyWith(fontSize: 13)),
               for (final s in sections) ...[
                 const SizedBox(height: 18),
                 Text(s.heading, style: Look.label.copyWith(letterSpacing: 1.2, fontSize: 14)),
@@ -261,7 +261,7 @@ Future<void> showMyData(BuildContext context, Accounts accounts) {
           ),
           const SizedBox(height: 6),
           Text(
-            'Everything Stormbound Isles keeps about your account. Rooms of online matches also '
+            'Everything Magmara keeps about your account. Rooms of online matches also '
             'show the name you had at each table. To correct something, change it in Settings; '
             'to erase it all, delete your account. Questions: $contactEmail.',
             style: TextStyle(color: Look.parchment.withValues(alpha: 0.7), height: 1.45),

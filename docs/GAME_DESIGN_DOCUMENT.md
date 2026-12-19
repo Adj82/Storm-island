@@ -1,4 +1,4 @@
-# Stormbound Isles: Game Design Document
+# Magmara: Game Design Document
 
 > Version 2.1 · Dec 16, 2026 (new names: Passage, Inn, Guildhall, Home Inn, the Reckoning; Fishing grounds
 > anywhere) · Version 2.0 · Dec 10, 2026 · **This replaces the earlier design completely** (factions, the Salvager, the

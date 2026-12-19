@@ -271,7 +271,7 @@ class _RulebookState extends State<_Rulebook> {
         const _Sprite('quarry_normal', height: 150),
         const SizedBox(height: 6),
         const Text(
-          'Stormbound Isles',
+          'Magmara',
           textAlign: TextAlign.center,
           style: TextStyle(fontFamily: 'Cinzel', fontSize: 34, fontWeight: FontWeight.w800, color: Look.parchment),
         ),

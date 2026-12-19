@@ -28,7 +28,7 @@ class StormboundApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Stormbound Isles',
+      title: 'Magmara',
       debugShowCheckedModeBanner: false,
       theme: stormboundTheme(),
       navigatorKey: appNavigator,

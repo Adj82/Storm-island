@@ -20,7 +20,7 @@ function Read-Password([string]$prompt) {
 }
 
 Write-Host ''
-Write-Host 'Choose a password for the Storm Island upload key.' -ForegroundColor Cyan
+Write-Host 'Choose a password for the Magmara upload key.' -ForegroundColor Cyan
 Write-Host 'Use 12 or more letters and numbers, no spaces or symbols, and save it in your password manager.'
 Write-Host 'Nothing shows while you type. That is normal.'
 Write-Host ''
@@ -41,7 +41,7 @@ while ($true) {
 $env:UPLOAD_KEY_PASSWORD = $password
 try {
     & keytool -genkeypair -keystore $Keystore -storetype PKCS12 -keyalg RSA -keysize 2048 `
-        -validity 10000 -alias upload -dname 'CN=Storm Island' `
+        -validity 10000 -alias upload -dname 'CN=Magmara' `
         -storepass:env UPLOAD_KEY_PASSWORD -keypass:env UPLOAD_KEY_PASSWORD
     if ($LASTEXITCODE -ne 0) { throw 'keytool could not make the key.' }
 } finally {

@@ -1,4 +1,4 @@
-# Stormbound Isles (working title)
+# Magmara
 
 A build-and-trade game for 3–4 players on a small hex island, built with Flutter. Build Passages,
 Inns and Guildhalls to reach 10 points, while Floods and Volcanoes change what the land

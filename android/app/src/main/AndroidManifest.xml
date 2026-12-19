@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Everything goes over HTTPS (Firebase), so plain-text connections stay off. -->
     <application
-        android:label="Stormbound Isles"
+        android:label="Magmara"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false">

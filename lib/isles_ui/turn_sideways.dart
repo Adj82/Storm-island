@@ -112,7 +112,7 @@ class _PromptState extends State<_Prompt> with SingleTickerProviderStateMixin {
               Text(
                 _failed
                     ? 'This browser cannot turn the screen by itself. Turn your phone, and check that auto-rotate is on.'
-                    : 'Stormbound Isles is played in landscape, so the whole island fits beside your hand.',
+                    : 'Magmara is played in landscape, so the whole island fits beside your hand.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white70, fontSize: 14.5, height: 1.4),
               ),

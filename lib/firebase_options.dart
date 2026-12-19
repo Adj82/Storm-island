@@ -61,7 +61,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyDg4nIAVCfbWaBIytnuYk5ip_9UtfqFMnY',
-    appId: '1:324927672669:android:e99fbc37688f333aff18b4',
+    appId: '1:324927672669:android:b32a7cfcf85e0f08ff18b4',
     messagingSenderId: '324927672669',
     projectId: 'storm-island-71f3e',
     storageBucket: 'storm-island-71f3e.firebasestorage.app',

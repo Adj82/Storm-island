@@ -1,5 +1,5 @@
 name: stormbound_client
-description: "Stormbound Isles - a 3-4 player hex island build-and-trade game"
+description: "Magmara - a 3-4 player hex island build-and-trade game"
 publish_to: 'none'
 
 version: 0.1.0+1

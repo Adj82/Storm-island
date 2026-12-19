@@ -639,7 +639,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              'Stormbound Isles',
+              'Magmara',
               style: TextStyle(
                 fontFamily: 'Cinzel',
                 fontWeight: FontWeight.w700,
@@ -1112,7 +1112,7 @@ class _IslesHomeScreenState extends State<IslesHomeScreen> with TickerProviderSt
           children: [
             Expanded(
               child: Text(
-                'Stormbound Isles · early build',
+                'Magmara · early build',
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: Look.parchment.withValues(alpha: 0.3), fontSize: 12),
               ),

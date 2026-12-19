@@ -25,7 +25,7 @@ String legalPage({required bool isTerms}) {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>$title · Stormbound Isles</title>
+  <title>$title · Magmara</title>
   <style>
     body { margin: 0; background: #14110d; color: #e9dfcc; font: 16px/1.6 Georgia, 'Times New Roman', serif; }
     main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
@@ -40,7 +40,7 @@ String legalPage({required bool isTerms}) {
 <main>
   <!-- Made by tools/legal/make_pages.dart from lib/core/legal.dart: edit that, not this. -->
   <h1>$title</h1>
-  <p class="date">Stormbound Isles by $studio · last updated $legalDate</p>
+  <p class="date">Magmara by $studio · last updated $legalDate</p>
 ${[for (final s in sections) '\n  <h2>${_esc(s.heading)}</h2>\n${_body(s.body)}'].join()}
   <p>$other · <a href="delete-account.html">Delete your account</a> · <a href="/">Play</a></p>
 </main>

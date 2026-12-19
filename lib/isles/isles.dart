@@ -1,4 +1,4 @@
-/// Stormbound Isles rules engine (the Dec 2026 design): pure Dart, no Flutter.
+/// Magmara rules engine (the Dec 2026 design): pure Dart, no Flutter.
 library;
 
 export 'actions.dart';

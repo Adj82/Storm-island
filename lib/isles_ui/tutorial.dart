@@ -101,7 +101,7 @@ abstract final class Lessons {
       g.buildings.values.any((b) => b.owner == me && test(b));
 
   static final all = <Lesson>[
-    Lesson('welcome', Icons.waving_hand_rounded, 'Welcome to Stormbound Isles', [
+    Lesson('welcome', Icons.waving_hand_rounded, 'Welcome to Magmara', [
       'You are a settler on a storm-wrecked island, racing two rivals (Easy bots) to build the strongest '
           'settlement while disasters tear at the land.',
       'The first to reach ${Rules.targetPoints} points wins. This guide stops the game whenever something new '

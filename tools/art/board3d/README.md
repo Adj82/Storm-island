@@ -1,6 +1,6 @@
 # The 3D board (three.js)
 
-A real-time 3D version of the Stormbound Isles board: a medieval island at night in a storm,
+A real-time 3D version of the Magmara board: a medieval island at night in a storm,
 built from six terrain tiles modelled in Blender and brought to life in the browser. It runs as a
 standalone page (pieces placed by hand) and, embedded, as the match board in the web app. See
 [In the game](#in-the-game).

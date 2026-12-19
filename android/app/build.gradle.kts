@@ -32,7 +32,7 @@ android {
 
     defaultConfig {
         // The app's id on Google Play: it can never change once the app is published.
-        applicationId = "com.stormbound.isles"
+        applicationId = "com.magmara.game"
         minSdk = flutter.minSdkVersion
         // Google Play needs Android 16 (API 36) or newer for new apps and updates.
         targetSdk = maxOf(36, flutter.targetSdkVersion)

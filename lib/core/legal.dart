@@ -34,7 +34,7 @@ const terms = <LegalSection>[
   (
     heading: 'Agreeing to these terms',
     body:
-        'Stormbound Isles is a game made by $studio. By signing in and playing you agree to these '
+        'Magmara is a game made by $studio. By signing in and playing you agree to these '
         'terms and to the Privacy Policy. If you do not agree, please do not use the game.',
   ),
   (
@@ -117,7 +117,7 @@ const privacy = <LegalSection>[
   (
     heading: 'Who we are',
     body:
-        'Stormbound Isles is made by $studio, founded by Adhiraj Jain and Dhruv Tripathi in India. '
+        'Magmara is made by $studio, founded by Adhiraj Jain and Dhruv Tripathi in India. '
         'We decide what data the game stores and why, so under India\'s Digital Personal Data '
         'Protection Act, 2023 we are the "Data Fiduciary". This policy explains what the game '
         'stores about you, why, who can see it, how long we keep it, your rights, and how to '
