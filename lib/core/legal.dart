@@ -11,6 +11,16 @@ const legalDate = '19 December 2026';
 const studio = 'Imaginati';
 const founders = ['Adhiraj', 'Dhruv'];
 
+/// The co-founders, as shown in Settings → About, with their LinkedIn profiles.
+const team = <({String name, String role, String linkedIn})>[
+  (name: 'Adhiraj Jain', role: 'Co-founder, $studio', linkedIn: 'https://www.linkedin.com/in/adhiraj-jain-032800316/'),
+  (
+    name: 'Dhruv Tripathi',
+    role: 'Co-founder, $studio',
+    linkedIn: 'https://www.linkedin.com/in/dhruv-tripathi-b92920323/',
+  ),
+];
+
 /// For questions, reports and support.
 const contactEmail = 'imaginati.appdev@gmail.com';
 

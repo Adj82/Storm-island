@@ -262,6 +262,9 @@ void main() {
     expect(find.text('Made by Imaginati'), findsOneWidget);
     expect(find.text('Co-founders: Adhiraj and Dhruv'), findsOneWidget);
     expect(find.text('imaginati.appdev@gmail.com'), findsOneWidget);
+    expect(find.text('Adhiraj Jain'), findsOneWidget);
+    expect(find.text('Dhruv Tripathi'), findsOneWidget);
+    expect(find.text('LinkedIn'), findsNWidgets(2));
 
     await tester.ensureVisible(find.byKey(const Key('changeEmblem')));
     await tester.pump();

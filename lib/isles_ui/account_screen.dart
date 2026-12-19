@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../account/account.dart';
 import '../account/accounts.dart';
@@ -985,6 +986,14 @@ class _AccountScreenState extends State<AccountScreen> {
           title: 'Made by $studio',
           subtitle: 'Co-founders: $foundersLine',
         ),
+        for (final (i, m) in team.indexed)
+          _Row(
+            key: Key('founder-$i'),
+            leading: const Icon(Icons.person_rounded, color: Look.bronze, size: 26),
+            title: m.name,
+            subtitle: m.role,
+            actions: [TextButton(onPressed: () => _open(m.linkedIn), child: const Text('LinkedIn'))],
+          ),
         _Row(
           key: const Key('contact'),
           leading: const Icon(Icons.mail_rounded, color: Look.bronze, size: 26),
@@ -1034,6 +1043,17 @@ class _AccountScreenState extends State<AccountScreen> {
         ),
       ],
     );
+  }
+
+  /// Opens [url] in the browser (a new tab on the web).
+  Future<void> _open(String url) async {
+    var ok = false;
+    try {
+      ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication, webOnlyWindowName: '_blank');
+    } on Object catch (e) {
+      debugPrint('Could not open $url: $e');
+    }
+    if (!ok && mounted) _copy(url, 'Link copied: $url');
   }
 
   void _copy(String text, String said) {
