@@ -13,7 +13,11 @@ What is ready in the repo, and the steps only the owner can take. The game's Pla
 - Target SDK 36 (Android 16), as Google Play requires since 31 August 2026. Minimum Android 7.
 - No plain-text (HTTP) connections. Permissions: internet and network state, plus what the
   Google sign-in library adds (biometric prompt, Google services).
-- Privacy policy: `web/privacy.html`, served at https://stormisland.vercel.app/privacy.html.
+- Privacy policy and Terms: `web/privacy.html` and `web/terms.html`, served at
+  https://stormisland.vercel.app/privacy.html and /terms.html. They are made from
+  `lib/core/legal.dart` (the same text the app shows) by `dart run tools/legal/make_pages.dart`.
+  Players tick "I agree" before they can sign in. Contact: imaginati.appdev@gmail.com (use it as
+  the Play Console contact email too).
 - Account deletion: in the app (account → Settings → Delete account), and the web page
   `web/delete-account.html` at https://stormisland.vercel.app/delete-account.html.
 - Version: `version:` in `pubspec.yaml` (`0.1.0+1` = name 0.1.0, code 1). Raise the number
