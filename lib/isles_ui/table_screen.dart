@@ -411,6 +411,9 @@ class _TableState extends State<_Table> {
                           Positioned.fill(
                             child: LayoutBuilder(
                               builder: (context, box) {
+                                // a phone held sideways gets a layout of its own: players down the
+                                // left, the moves down the right, the island between them
+                                if (box.maxHeight < 520 && box.maxWidth > box.maxHeight) return _sideways(t, s);
                                 final wide = box.maxWidth >= 900 && box.maxWidth >= box.maxHeight * 1.2;
                                 return wide ? _wide(t, s) : _narrow(t, s);
                               },
@@ -549,6 +552,67 @@ class _TableState extends State<_Table> {
           ),
         ),
         _hud(_Dock(t, s, wide: true)),
+      ],
+    );
+  }
+
+  /// A phone held sideways: every player's card down the left in turn order, the moves
+  /// down the right, and the island between them with the hand under it, so the island
+  /// keeps most of the short screen.
+  Widget _sideways(TableCubit t, TableState s) {
+    final w = MediaQuery.sizeOf(context).width;
+    final seats = w >= 760 ? 168.0 : 156.0;
+    final moves = w >= 760 ? 172.0 : 146.0;
+    return Column(
+      children: [
+        _hud(_TopBar(t)),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: seats,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 0, 6),
+                  child: SingleChildScrollView(
+                    child: Column(children: [for (var p = 0; p < t.game.playerCount; p++) _seat(t, p, compact: true)]),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          Positioned.fill(child: SizedBox(key: _slot)),
+                          Positioned(top: 0, left: 2, child: _hud(_DiceShow(t.game, size: 28, key: _dice))),
+                          Positioned(bottom: 2, left: 4, right: 4, child: _hud(_Banner(t, s))),
+                        ],
+                      ),
+                    ),
+                    _hud(
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _Hand(t, s, card: 40)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: moves,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 0, 6, 6),
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: SingleChildScrollView(child: _hud(_Moves(t, s, column: true))),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -922,6 +986,8 @@ class _SeatCard extends StatelessWidget {
     final active = !g.isOver && (g.phase == Phase.setup ? g.actor == p : g.current == p || g.offer?.to == p);
     final player = g.players[p];
     final mine = t.me == p || g.isOver;
+    // down the side of a phone held sideways: every pixel of width goes to the name
+    final slim = compact && isShortScreen(context);
     final relics = player.has(DevCard.relic);
     final shown = mine ? g.points(p) : g.publicPoints(p);
     final status = t.isBot(p)
@@ -940,7 +1006,7 @@ class _SeatCard extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         fontFamily: 'Cinzel',
-        fontSize: compact ? 13 : 16,
+        fontSize: slim ? 12 : (compact ? 13 : 16),
         fontWeight: FontWeight.w700,
         color: Look.parchment,
       ),
@@ -1002,8 +1068,8 @@ class _SeatCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Sigil(p, player.name, size: compact ? 28 : 46),
-          SizedBox(width: compact ? 6 : 10),
+          Sigil(p, player.name, size: slim ? 24 : (compact ? 28 : 46)),
+          SizedBox(width: slim ? 5 : (compact ? 6 : 10)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1014,9 +1080,9 @@ class _SeatCard extends StatelessWidget {
                     if (t.isBot(p))
                       Tooltip(
                         message: t.online == null ? 'A bot (${t.levelOf(p).label})' : 'A bot',
-                        child: const Padding(
-                          padding: EdgeInsets.only(right: 4),
-                          child: Icon(Icons.smart_toy, size: 14, color: Colors.white60),
+                        child: Padding(
+                          padding: EdgeInsets.only(right: slim ? 2 : 4),
+                          child: Icon(Icons.smart_toy, size: slim ? 12 : 14, color: Colors.white60),
                         ),
                       )
                     else if (t.isAway(p))
@@ -1460,9 +1526,12 @@ class _Dock extends StatelessWidget {
 
 /// The resource cards and lore cards of the player on the device.
 class _Hand extends StatelessWidget {
-  const _Hand(this.t, this.s);
+  const _Hand(this.t, this.s, {this.card = 58});
   final TableCubit t;
   final TableState s;
+
+  /// How wide each card is drawn.
+  final double card;
 
   @override
   Widget build(BuildContext context) {
@@ -1494,6 +1563,7 @@ class _Hand extends StatelessWidget {
           _HandCard(
             card: CardFace.resource(
               r,
+              width: card,
               count: player.hand[r] - incoming[r],
               corner: rates != null && rates[r]! < Rules.bankRate ? '${rates[r]}:1' : null,
             ),
@@ -1502,7 +1572,12 @@ class _Hand extends StatelessWidget {
         if (lore.isNotEmpty) const SizedBox(width: 10),
         for (final c in lore)
           _HandCard(
-            card: CardFace.lore(c, count: player.has(c), dim: c != DevCard.relic && _loreBlock(g, me, c) != null),
+            card: CardFace.lore(
+              c,
+              width: card,
+              count: player.has(c),
+              dim: c != DevCard.relic && _loreBlock(g, me, c) != null,
+            ),
             tooltip: '${c.label}: ${c.text}',
             onTap: () => showDialog<void>(context: context, builder: (_) => _LoreDialog(t, me, c)),
           ),
@@ -1707,9 +1782,12 @@ class _LoreDialogState extends State<_LoreDialog> {
 
 /// The moves open to the player on the device.
 class _Moves extends StatelessWidget {
-  const _Moves(this.t, this.s);
+  const _Moves(this.t, this.s, {this.column = false});
   final TableCubit t;
   final TableState s;
+
+  /// One under another, full width (a phone held sideways), instead of a wrapping row.
+  final bool column;
 
   Game get g => t.game;
 
@@ -1717,33 +1795,34 @@ class _Moves extends StatelessWidget {
   Widget build(BuildContext context) {
     final me = t.me;
     // an offer of mine waits for its answer: it can be withdrawn while they think
+    Widget wrap(List<Widget> children) => column
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: children,
+          )
+        : Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: children,
+          );
+
     if (g.offer case final o? when me != null && o.from == me && !g.isOver && !t.timedOut) {
-      return Wrap(
-        alignment: WrapAlignment.end,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          _OfferCard(g, o, mine: true),
-          ForgeButton(
-            key: const Key('withdrawOffer'),
-            metal: Metal.iron,
-            icon: Icons.undo_rounded,
-            label: 'Withdraw',
-            onTap: () => t.act(CancelOffer(me)),
-          ),
-        ],
-      );
+      return wrap([
+        _OfferCard(g, o, mine: true),
+        ForgeButton(
+          key: const Key('withdrawOffer'),
+          metal: Metal.iron,
+          icon: Icons.undo_rounded,
+          label: 'Withdraw',
+          onTap: () => t.act(CancelOffer(me)),
+        ),
+      ]);
     }
     if (g.isOver || !t.myMove || me == null || g.phase == Phase.setup) return const SizedBox(height: 4);
-
-    Widget wrap(List<Widget> children) => Wrap(
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      runSpacing: 8,
-      children: children,
-    );
 
     if (g.discarding.isNotEmpty) {
       final owed = g.discardOwed[me] ?? 0;
@@ -2008,6 +2087,7 @@ class _MoveButtonState extends State<_MoveButton> {
     final on = widget.why == null;
     final chosen = widget.selected;
     final edge = chosen ? Look.ember : Look.bronze.withValues(alpha: on ? (hover ? 0.9 : 0.5) : 0.15);
+    final short = isShortScreen(context);
     return Tooltip(
       message: [
         widget.why ?? widget.note ?? widget.title,
@@ -2022,7 +2102,7 @@ class _MoveButtonState extends State<_MoveButton> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
             transform: Matrix4.translationValues(0, hover && on && !chosen ? -2 : 0, 0),
-            padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+            padding: short ? const EdgeInsets.fromLTRB(4, 4, 8, 4) : const EdgeInsets.fromLTRB(6, 6, 14, 6),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
@@ -2045,8 +2125,8 @@ class _MoveButtonState extends State<_MoveButton> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 32,
-                  height: 32,
+                  width: short ? 26 : 32,
+                  height: short ? 26 : 32,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
@@ -2057,27 +2137,34 @@ class _MoveButtonState extends State<_MoveButton> {
                     ),
                     boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 4, offset: Offset(0, 2))],
                   ),
-                  child: Icon(widget.icon, size: 17, color: on ? const Color(0xFF2A1A08) : Colors.white30),
+                  child: Icon(widget.icon, size: short ? 14 : 17, color: on ? const Color(0xFF2A1A08) : Colors.white30),
                 ),
-                const SizedBox(width: 9),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.title,
-                      style: TextStyle(
-                        fontFamily: 'Cinzel',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: on ? Look.parchment : Colors.white38,
+                SizedBox(width: short ? 7 : 9),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Cinzel',
+                          fontWeight: FontWeight.w700,
+                          fontSize: short ? 12.5 : 14,
+                          color: on ? Look.parchment : Colors.white38,
+                        ),
                       ),
-                    ),
-                    if (widget.cost != null) ...[
-                      const SizedBox(height: 2),
-                      Opacity(opacity: on ? 1 : 0.45, child: BagChips(widget.cost!, size: 13)),
+                      if (widget.cost != null) ...[
+                        SizedBox(height: short ? 1 : 2),
+                        Opacity(
+                          opacity: on ? 1 : 0.45,
+                          child: BagChips(widget.cost!, size: short ? 11 : 13),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ],
             ),
@@ -2359,8 +2446,9 @@ class _TopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = t.game;
     final phone = MediaQuery.sizeOf(context).width < 600;
+    final short = isShortScreen(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(6, 4, 8, 4),
+      padding: short ? const EdgeInsets.fromLTRB(4, 2, 6, 2) : const EdgeInsets.fromLTRB(6, 4, 8, 4),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -2375,9 +2463,9 @@ class _TopBar extends StatelessWidget {
             icon: Icons.arrow_back_rounded,
             onTap: () => Navigator.of(context).maybePop(),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: short ? 4 : 8),
           _RoundPlate(g),
-          const SizedBox(width: 10),
+          SizedBox(width: short ? 6 : 10),
           if (t.online != null && !g.isOver) _TurnTimer(t),
           Expanded(child: _EventChip(g)),
           if (t.online != null && t.me != null)
@@ -2431,9 +2519,10 @@ class _RoundPlate extends StatelessWidget {
   Widget build(BuildContext context) {
     final gold = g.finalRound;
     final text = g.phase == Phase.setup ? 'Setting up' : 'Round ${g.round}';
+    final short = isShortScreen(context);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 400),
-      padding: const EdgeInsets.fromLTRB(12, 5, 14, 5),
+      padding: short ? const EdgeInsets.fromLTRB(9, 3, 11, 3) : const EdgeInsets.fromLTRB(12, 5, 14, 5),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -2458,9 +2547,9 @@ class _RoundPlate extends StatelessWidget {
           const SizedBox(width: 7),
           Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Cinzel',
-              fontSize: 16,
+              fontSize: short ? 14 : 16,
               fontWeight: FontWeight.w700,
               color: Look.parchment,
             ),
@@ -2487,43 +2576,46 @@ class _BarButtonState extends State<_BarButton> {
   bool hover = false;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: widget.tooltip,
-    child: Semantics(
-      button: true,
-      label: widget.tooltip,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => hover = true),
-        onExit: (_) => setState(() => hover = false),
-        child: GestureDetector(
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: 40,
-            height: 40,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                center: const Alignment(-0.3, -0.5),
-                colors: hover
-                    ? const [Color(0xFF4A3B28), Color(0xFF1E1812)]
-                    : const [Color(0xFF332A20), Color(0xFF15110D)],
+  Widget build(BuildContext context) {
+    final d = isShortScreen(context) ? 34.0 : 40.0;
+    return Tooltip(
+      message: widget.tooltip,
+      child: Semantics(
+        button: true,
+        label: widget.tooltip,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => hover = true),
+          onExit: (_) => setState(() => hover = false),
+          child: GestureDetector(
+            onTap: widget.onTap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: d,
+              height: d,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  center: const Alignment(-0.3, -0.5),
+                  colors: hover
+                      ? const [Color(0xFF4A3B28), Color(0xFF1E1812)]
+                      : const [Color(0xFF332A20), Color(0xFF15110D)],
+                ),
+                border: Border.all(color: Look.bronze.withValues(alpha: hover ? 0.95 : (widget.glow ? 0.7 : 0.45))),
+                boxShadow: [
+                  const BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
+                  if (hover || widget.glow)
+                    BoxShadow(color: Look.bronze.withValues(alpha: hover ? 0.4 : 0.15), blurRadius: 12),
+                ],
               ),
-              border: Border.all(color: Look.bronze.withValues(alpha: hover ? 0.95 : (widget.glow ? 0.7 : 0.45))),
-              boxShadow: [
-                const BoxShadow(color: Colors.black54, blurRadius: 6, offset: Offset(0, 2)),
-                if (hover || widget.glow)
-                  BoxShadow(color: Look.bronze.withValues(alpha: hover ? 0.4 : 0.15), blurRadius: 12),
-              ],
+              child: Icon(widget.icon, size: d / 2, color: hover ? Look.parchment : const Color(0xFFE2C48E)),
             ),
-            child: Icon(widget.icon, size: 20, color: hover ? Look.parchment : const Color(0xFFE2C48E)),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Opens the chronicle beside the table; it keeps up with the match while open.

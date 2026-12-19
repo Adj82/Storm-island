@@ -12,6 +12,7 @@ import '../isles_ui/legal.dart';
 import '../isles_ui/look.dart';
 import '../isles_ui/online_play.dart';
 import '../isles_ui/start_screen.dart';
+import '../isles_ui/turn_sideways.dart';
 
 class StormboundApp extends StatelessWidget {
   const StormboundApp({super.key, this.isles, this.roomCode, this.addFriend});
@@ -32,7 +33,9 @@ class StormboundApp extends StatelessWidget {
       theme: stormboundTheme(),
       navigatorKey: appNavigator,
       scaffoldMessengerKey: appMessenger,
-      builder: (context, child) => InviteWatcher(child: SignInGate(child: child ?? const SizedBox())),
+      builder: (context, child) => TurnSideways(
+        child: InviteWatcher(child: SignInGate(child: child ?? const SizedBox())),
+      ),
       home: isles != null
           ? isles!.screen()
           : roomCode != null
