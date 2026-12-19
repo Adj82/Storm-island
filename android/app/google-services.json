@@ -12,7 +12,20 @@
           "package_name": "com.stormbound.isles"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "324927672669-lgg0pqf4mjtm9nk6j9g74r6n5gsnpi18.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.stormbound.isles",
+            "certificate_hash": "3677a26ccc56bfb7a6415dfc05c1df719a51b726"
+          }
+        },
+        {
+          "client_id": "324927672669-at41qooa4cgm76dvsd5mfb5iccj39feg.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDg4nIAVCfbWaBIytnuYk5ip_9UtfqFMnY"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "324927672669-at41qooa4cgm76dvsd5mfb5iccj39feg.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

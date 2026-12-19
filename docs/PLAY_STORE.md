@@ -25,21 +25,15 @@ What is ready in the repo, and the steps only the owner can take. The game's Pla
 
 ## 1. Make the upload key (once, on your PC)
 
-```bat
-keytool -genkey -v -keystore %USERPROFILE%\upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\release\make_upload_key.ps1
 ```
+
+It asks for a password (hidden), makes `%USERPROFILE%\upload-keystore.jks` with the alias
+`upload`, and writes `android/key.properties` (in `.gitignore`). It never overwrites either file.
 
 Back up the `.jks` file and its password somewhere safe (a password manager). If you lose
 them you need Google's help to reset the upload key. Never commit them or paste them in chat.
-
-Then create `android/key.properties` (it is in `.gitignore`):
-
-```properties
-storePassword=<the password you chose>
-keyPassword=<the password you chose>
-keyAlias=upload
-storeFile=C:/Users/<you>/upload-keystore.jks
-```
 
 ## 2. Build the bundle
 
