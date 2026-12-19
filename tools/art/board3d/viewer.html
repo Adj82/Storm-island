@@ -637,10 +637,16 @@ sBtn.onclick = (e) => {
   soundWanted = !soundWanted;
   try { localStorage.setItem(SOUND_KEY, soundWanted ? '1' : '0'); } catch { /* not remembered */ }
   if (soundWanted) sound.start(); else sound.stop();
+  if (soundWanted && !EMBED) preloadDisasterSounds();
   showSound();
 };
+// the disasters' sounds on the bare page (in a match the game plays them)
+const SFX = () => params.get('sfx') || '../assets/assets/sounds/';
+function preloadDisasterSounds() {
+  sound.preload(['isles_flood', 'isles_volcano', 'isles_lava', 'isles_storm', 'isles_strike', 'isles_strike2', 'isles_shield', 'isles_ruin'], SFX());
+}
 // (also when the game turned sound on before any click here: the browser kept it silent)
-const wake = () => { if (soundWanted && !sound.running) sound.start(); };
+const wake = () => { if (soundWanted && !sound.running) { sound.start(); if (!EMBED) preloadDisasterSounds(); } };
 addEventListener('pointerdown', wake, true);
 addEventListener('keydown', wake, true);
 let mills = [];
@@ -1198,6 +1204,9 @@ function disasterHooks() {
   dis.hooks.camera = disasterCamera;
   dis.hooks.pose = (key, m, hide) => { if (pcs) pcs.pose(key, m, hide); };
   dis.hooks.ruin = (key) => { ruinsHeld.delete(key); showRuins(); };
+  // the bare page plays the disasters' sounds itself (in a match the game does): the game's own
+  // files, at ?sfx= (default: where the app's build keeps them)
+  dis.hooks.sound = (cues) => { if (!EMBED && soundWanted) sound.cues(cues, SFX()); };
   dis.hooks.done = (kind) => {
     if (kind !== 'reckoning') return;
     held.clear(); ruinsHeld.clear();
@@ -1293,10 +1302,12 @@ if (EMBED) {
     const cp = k === 'volcano' ? crater.obj.position : null;
     if (dis) dis.setWarning(k === 'none' ? null : { kind: k, crater: cp ? { x: cp.x, z: cp.z, y: groundHeight('crater', cp.clone()) } : null });
   }
-  document.getElementById('fxFlood').onclick = flood;
-  document.getElementById('fxVolcano').onclick = volcano;
-  document.getElementById('fxReck').onclick = reckoning;
-  document.getElementById('fxAll').onclick = () => { flood(); setTimeout(volcano, 6500); setTimeout(reckoning, 13000); };
+  // (a disaster wants its sound: the buttons turn it on)
+  const withSound = (f) => () => { if (!soundWanted) sBtn.click(); f(); };
+  document.getElementById('fxFlood').onclick = withSound(flood);
+  document.getElementById('fxVolcano').onclick = withSound(volcano);
+  document.getElementById('fxReck').onclick = withSound(reckoning);
+  document.getElementById('fxAll').onclick = withSound(() => { flood(); setTimeout(volcano, 6500); setTimeout(reckoning, 13000); });
   warnBtn.onclick = () => setWarn({ none: 'flood', flood: 'volcano', volcano: 'reckoning', reckoning: 'none' }[warnKind]);
   document.getElementById('fxClear').onclick = () => { looks.clear(); if (dis) dis.setLooks([]); ruinSpots = []; showRuins(); setWarn('none'); };
 }
@@ -1605,7 +1616,8 @@ renderer.setAnimationLoop((time) => {
   if (params.has('wdebug')) weatherUniforms.uWeather.value = 2;
   if (mist) mist.update(animTime, { light: lightBase ? moon.intensity / lightBase.moon / 1.25 : 1, spell: sky ? sky.spell : 0, flash: sky ? sky.flash : 0 });
   if (horizon) horizon.update(animTime, camera, { flash: sky ? sky.flash : 0 });
-  sound.update(animTime, { focus: view.at, dist: view.dist, flash: sky ? sky.flash : 0, mills });
+  // (thunder follows the sky's own lightning, not a disaster's bolts: those bring their own sound)
+  sound.update(animTime, { focus: view.at, dist: view.dist, flash: sky ? sky.flash - sky.boost : 0, mills });
   perfAcc.anim += t1 - t0; perfAcc.work += performance.now() - t1;
   const nowMs = performance.now();
   const wantNums = numMode === 'always' || (numMode === 'auto' &&

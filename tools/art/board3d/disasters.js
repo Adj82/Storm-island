@@ -452,7 +452,8 @@ const GOLD = 0xffcf5a, WARD = 0x9fd8ff;
 
 // ---- the director ---------------------------------------------------------------------------------
 // opts: { sky, seaFx, sea } (any may be null). hooks (set by the viewer): camera(on, plan),
-// pose(key, matrix | null), ruin(key), done(kind).
+// pose(key, matrix | null), ruin(key), done(kind), sound(cues): the sounds to play, [{ name, at
+// (seconds from now), volume }], the same as the game's (board_fx.dart soundsTo).
 export function makeDisasters(scene, { sky = null, seaFx = null, sea = null } = {}) {
   const root = new THREE.Group();
   root.name = 'disasters';
@@ -472,7 +473,7 @@ export function makeDisasters(scene, { sky = null, seaFx = null, sea = null } = 
   let coastAt = () => 4;
 
   const api = {
-    hooks: { camera() {}, pose() {}, ruin() {}, done() {} },
+    hooks: { camera() {}, pose() {}, ruin() {}, done() {}, sound() {} },
     saver: false, calm: false,
     timeScale: 1,                    // slower, for checking frames (?fxSpeed=0.25)
     freeze: null,                    // seconds: hold the disaster at that moment (checks)
@@ -525,6 +526,7 @@ export function makeDisasters(scene, { sky = null, seaFx = null, sea = null } = 
       if (ev.kind === 'reckoning') setupReckoning(seq);
       if (ev.kind === 'volcano') setupVolcano(seq);
       if (!api.calm) api.hooks.camera(true, plan(seq));
+      api.hooks.sound(cues(seq).map((c) => ({ ...c, at: c.at / seq.speed })));
       return seq.end / seq.speed;
     },
     running: () => !!seq,
@@ -621,6 +623,35 @@ export function makeDisasters(scene, { sky = null, seaFx = null, sea = null } = 
     if (sky) { sky.boost = 0; }
     api.hooks.camera(false);
     api.hooks.done(s.kind);
+  }
+
+  // the sounds, at the moments the animation reaches (as the game's: board_fx.dart soundsTo)
+  function cues(s) {
+    const out = [], cue = (name, at, volume = 0.8) => out.push({ name, at, volume });
+    if (s.kind === 'flood') cue('isles_flood', 0, 0.85);
+    if (s.kind === 'volcano') {
+      cue('isles_volcano', 0, 0.85);
+      let last = -1, n = 0;                              // tiles landing together: one thud; a few at most
+      for (const land of s.bombs.map((b) => b.land).sort((a, b) => a - b)) {
+        if (land - last < 0.3 || n >= 4) continue;
+        cue('isles_lava', land, 0.7 - 0.08 * n); last = land; n++;
+      }
+    }
+    if (s.kind === 'reckoning') {
+      cue('isles_storm', 0, 0.7);
+      const real = s.hits.filter((h) => h.what !== 'sea'), loud = real.length > 6 ? 0.55 : 0.75;
+      s.hits.forEach((h, i) => {
+        if (h.what === 'sea') { cue(i % 2 ? 'isles_strike2' : 'isles_strike', h.at, 0.45 - 0.05 * i); return; }
+        const shielded = h.what === 'ward' || h.what === 'home';
+        cue(shielded ? 'isles_shield' : i % 2 ? 'isles_strike2' : 'isles_strike', h.at, loud * (0.85 + 0.15 * ((i * 7) % 3) / 2));
+      });
+      const falls = s.hits.filter((h) => h.what === 'fall').map((h) => h.at);
+      if (falls.length) {
+        cue('isles_ruin', falls[0] + 0.1, 0.6);
+        if (falls[falls.length - 1] - falls[0] > 1.0) cue('isles_ruin', falls[falls.length - 1] + 0.1, 0.5);
+      }
+    }
+    return out;
   }
 
   // where the camera goes: the whole island for the Flood and the Reckoning, the crater's side for the Volcano

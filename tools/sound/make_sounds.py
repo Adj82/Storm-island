@@ -1,8 +1,14 @@
 """Synthesises the board's sound effects (no recordings, so nothing to license).
 
-python tools/sound/make_sounds.py
-Writes assets/sounds/isles_*.wav: short cues at 44.1 kHz mono, and a rain-and-surf loop.
+python tools/sound/make_sounds.py [name ...]
+Writes assets/sounds/isles_*.wav: short cues at 44.1 kHz mono, and a rain-and-surf loop (only the
+named ones if names are given, e.g. `flood strike`).
+
+The disasters' sounds follow their animations on the boards (board_fx.dart, disasters.js): the
+Flood's and the Volcano's play from the moment it strikes; lava, strike and shield play once per
+landing or building struck, at its moment.
 """
+from contextlib import contextmanager
 import os
 import wave
 
@@ -13,6 +19,17 @@ SR = 44100
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 OUT = os.path.join(ROOT, 'assets', 'sounds')
 rng = np.random.default_rng(7)
+
+
+@contextmanager
+def seeded(seed):
+    """Its own random numbers, so remaking one sound leaves the others as they were."""
+    global rng
+    kept, rng = rng, np.random.default_rng(seed)
+    try:
+        yield
+    finally:
+        rng = kept
 
 
 def t(seconds):
@@ -136,32 +153,141 @@ def thunder():
     save('thunder', hall(x, 0.4, 2.0))
 
 
-def flood():
-    """A wave surging in and dragging back over shingle."""
-    d = 3.2
+def rise(d, at, power=2.0):
+    """0 at the start, 1 at [at] seconds, held after."""
+    return np.clip(t(d) / at, 0, 1) ** power
+
+
+def after(d, at):
+    """Seconds since [at] (0 before it)."""
+    return np.clip(t(d) - at, 0, None)
+
+
+def sweep_sine(d, f0, f1, attack, decay, curve=4.0):
     n = int(SR * d)
-    swell = np.sin(np.pi * np.clip(t(d) / 1.4, 0, 1)) ** 2
-    drag = np.exp(-np.clip(t(d) - 1.2, 0, None) * 1.4) * (t(d) > 1.2)
-    water = band(noise(d), 250, 4000, 2) * (swell + drag * 0.6)
-    grains = np.clip(low(noise(d), 14, 2) * 25 + 0.4, 0, 1.2)
-    hiss = band(noise(d), 2500, 7000, 2) * drag * 0.3 * grains
-    boom = low(noise(d), 120) * env(n, 0.6, 1.0, 3) * 1.5
-    x = water + hiss + boom
-    save('flood', hall(x, 0.3, 1.5))
+    return np.sin(2 * np.pi * np.cumsum(np.geomspace(f0, f1, n)) / SR) * env(n, attack, decay, curve)
+
+
+def flood():
+    """The Flood, as the boards show it: a swell building out at sea, the wave breaking over the
+    coast (1.75 s), the water rushing over the land, then draining off in streams and gurgles."""
+    with seeded(101):
+        d, hit = 4.6, 1.75
+        n = int(SR * d)
+        before = t(d) < hit
+        # the swell: a low roar and a rising hiss, louder as the wave nears
+        swell = low(noise(d), 200) * rise(d, hit, 1.4) * 3.2 + low(band(noise(d), 200, 1800, 2), 2200) * rise(d, hit, 1.8) * 2.0
+        swell += band(noise(d), 1800, 5000, 2) * rise(d, hit, 3) * 0.3
+        swell *= before + (~before) * np.exp(-after(d, hit) * 6)
+        # the break: a heavy slam of water and a boom
+        slam = np.zeros(n)
+        place(slam, low(band(noise(2.0), 60, 6000, 2), 2500) * env(int(SR * 2.0), 0.012, 0.9, 3) * 2.4, hit)
+        place(slam, band(noise(1.0), 2500, 7000, 2) * env(int(SR * 1.0), 0.01, 0.35, 3) * 0.5, hit)
+        place(slam, sweep_sine(1.4, 70, 34, 0.004, 0.9, 4) * 1.6, hit)
+        place(slam, low(noise(1.6), 160) * env(int(SR * 1.6), 0.01, 1.0, 3) * 2.0, hit)
+        # the rush over the land: broad, grainy water, dying down
+        grains = np.clip(np.abs(low(noise(d), 12, 2)) * 30, 0.2, 1.4)
+        rush = low(band(noise(d), 250, 4000, 2), 2000) * grains * np.exp(-after(d, hit + 0.1) * 0.8) * (t(d) > hit + 0.05) * 1.5
+        # the drain: a trickling hiss and gurgles as it runs off the walls
+        drain_env = np.clip((t(d) - 2.5) / 0.4, 0, 1) * np.clip((4.5 - t(d)) / 1.4, 0, 1)
+        drain = band(noise(d), 1200, 4500, 2) * grains * drain_env * 0.3
+        for _ in range(34):
+            at = rng.uniform(2.55, 4.2)
+            dur = rng.uniform(0.03, 0.07)
+            f0 = rng.uniform(280, 520)
+            place(drain, sweep_sine(dur, f0, f0 * rng.uniform(1.6, 2.4), 0.003, dur, 3) * rng.uniform(0.05, 0.16), at)
+        x = swell + slam + rush + drain
+        x[:int(SR * 0.05)] *= np.linspace(0, 1, int(SR * 0.05))
+        save('flood', hall(x, 0.3, 1.5))
 
 
 def volcano():
-    """An eruption: a deep blast, then crackling falling rock."""
-    d = 3.6
-    n = int(SR * d)
-    blast = low(noise(d), 90, 2) * env(n, 0.02, 1.6, 3) * 3
-    roar = band(noise(d), 120, 900) * env(n, 0.05, 2.2, 3)
-    x = blast + roar
-    for i in range(40):
-        at = rng.uniform(0.3, 3.0)
-        pop = band(noise(0.05), 900, 6000) * env(int(SR * 0.05), 0.0005, 0.01, 5) * rng.uniform(0.1, 0.4)
-        place(x, pop, at)
-    save('volcano', hall(x, 0.35, 1.8))
+    """The Volcano, as the boards show it: the ground rumbling as it builds, the crater blowing
+    (0.6 s), the roar of the fountain with rock crackling, the rumble dying away."""
+    with seeded(202):
+        d, blow = 4.4, 0.6
+        n = int(SR * d)
+        build = low(noise(d), 130) * rise(d, blow, 1.3) * (t(d) < blow + 0.05) * 4.0
+        build += np.sin(2 * np.pi * 38 * t(d)) * rise(d, blow, 1.3) * (t(d) < blow + 0.05) * 0.8
+        blast = np.zeros(n)
+        place(blast, sweep_sine(1.6, 95, 28, 0.003, 1.2, 4) * 2.2, blow)
+        place(blast, low(noise(1.8), 260) * env(int(SR * 1.8), 0.004, 1.0, 3) * 2.8, blow)
+        place(blast, band(noise(0.4), 200, 3500) * env(int(SR * 0.4), 0.001, 0.15, 5) * 1.2, blow)
+        # the fountain's roar: up fast, gone by the time the bombs have landed
+        k = after(d, blow)
+        roar = band(noise(d), 140, 1200) * (1 - np.exp(-k * 12)) * np.exp(-k * 1.1) * (t(d) > blow) * 1.3
+        tail = low(noise(d), 120) * np.exp(-k * 0.9) * (t(d) > blow) * 0.9
+        x = build + blast + roar + tail
+        for _ in range(70):
+            at = rng.uniform(0.65, 3.0)
+            pop = band(noise(0.05), 900, 6500) * env(int(SR * 0.05), 0.0005, 0.01, 5)
+            place(x, pop * rng.uniform(0.1, 0.45) * (1.2 - at / 3.2), at)
+        save('volcano', hall(x, 0.35, 1.8))
+
+
+def lava():
+    """A lava bomb landing on a tile: a heavy thud, a spatter, and the sizzle of it cooling."""
+    with seeded(303):
+        d = 1.3
+        n = int(SR * d)
+        thud = sweep_sine(d, 88, 38, 0.002, 0.45, 5) * 2.2 + low(noise(d), 400) * env(n, 0.001, 0.12, 5) * 2.0
+        grains = np.clip(np.abs(low(noise(d), 25, 2)) * 30, 0.1, 1.5)
+        sizzle = band(noise(d), 2500, 7000, 2) * grains * env(n, 0.05, 0.8, 3) * 0.22
+        x = thud + sizzle
+        for _ in range(14):
+            at = rng.uniform(0.01, 0.5)
+            place(x, band(noise(0.04), 800, 5000) * env(int(SR * 0.04), 0.0005, 0.008, 5) * rng.uniform(0.1, 0.35), at)
+        save('lava', hall(x, 0.3, 0.8), -4)
+
+
+def strike_sound(name, seed, boom_hz):
+    """Lightning hitting a building close by: a tearing crack, a boom, a short roll."""
+    with seeded(seed):
+        d = 2.0
+        n = int(SR * d)
+        x = np.zeros(n)
+        for i, (at, a) in enumerate([(0.0, 1.0), (0.018, 0.6), (0.045, 0.75), (0.09, 0.35)]):
+            place(x, band(noise(0.12), 1500, 9500) * env(int(SR * 0.12), 0.0004, 0.025, 5) * a * 1.4, at + rng.uniform(0, 0.006))
+        x += band(noise(d), 300, 3000) * env(n, 0.002, 0.28, 5) * 1.0
+        x += low(noise(d), boom_hz) * env(n, 0.01, 0.8, 3) * 2.0
+        wobble = np.clip(0.6 + np.abs(low(noise(d), 3, 1)) * 40, 0, 2)
+        x += low(noise(d), 150, 2) * env(n, 0.15, 1.3, 3) * wobble * 0.9
+        save(name, hall(x, 0.35, 1.2))
+
+
+def strike():
+    strike_sound('strike', 404, 220)
+
+
+def strike2():
+    strike_sound('strike2', 405, 180)
+
+
+def shield():
+    """A bolt turned by a shield of light (a Home Inn, a Ward): a crack, a bright ringing, a zing."""
+    with seeded(505):
+        d = 1.8
+        n = int(SR * d)
+        crack = band(noise(d), 1500, 8000) * env(n, 0.0005, 0.03, 5) * 0.9 + low(noise(d), 200) * env(n, 0.01, 0.4, 3) * 0.9
+        shimmer = 1 + 0.25 * np.sin(2 * np.pi * 7 * t(d))
+        ring = sum(np.sin(2 * np.pi * f * t(d)) * a * env(n, 0.004, d * dk, 4)
+                   for f, a, dk in [(740, 1.0, 0.8), (1112, 0.6, 0.6), (1665, 0.45, 0.45), (2493, 0.25, 0.3), (3320, 0.12, 0.2)]) * shimmer
+        zing = sweep_sine(0.35, 900, 4200, 0.01, 0.3, 3) * 0.15
+        x = crack + ring * 0.55
+        place(x, zing, 0.01)
+        save('shield', hall(x, 0.35, 1.2), -5)
+
+
+def storm():
+    """The Reckoning gathering: the wind rising to a howl and thunder rolling far off."""
+    with seeded(606):
+        d = 4.5
+        n = int(SR * d)
+        shape = np.clip(t(d) / 1.2, 0, 1) ** 1.5 * np.clip((d - t(d)) / 2.2, 0, 1)
+        gust = 0.7 + 0.3 * np.sin(2 * np.pi * 0.6 * t(d) + 1)
+        wind = band(noise(d), 300, 1100, 2) * shape * gust * 0.8 + band(noise(d), 900, 1300, 4) * shape * gust * 0.5
+        rumble = low(noise(d), 120, 2) * env(n, 0.6, 2.6, 3) * np.clip(0.5 + np.abs(low(noise(d), 2, 1)) * 40, 0, 2) * 1.6
+        save('storm', hall(wind + rumble, 0.4, 1.5), -5)
 
 
 def ruin():
@@ -225,7 +351,13 @@ def ambience():
     save('ambience', x, -14)
 
 
+ALL = (dice, build, harvest, thunder, flood, volcano, ruin, turn, seven, ambience,
+       lava, strike, strike2, shield, storm)
+
 if __name__ == '__main__':
+    import sys
     os.makedirs(OUT, exist_ok=True)
-    for f in (dice, build, harvest, thunder, flood, volcano, ruin, turn, seven, ambience):
-        f()
+    wanted = set(sys.argv[1:])
+    for f in ALL:
+        if not wanted or f.__name__ in wanted:
+            f()

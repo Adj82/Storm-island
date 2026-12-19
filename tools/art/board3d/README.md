@@ -46,7 +46,7 @@ Double-click for the top view.
 | Colours (C) | Low (the original dark night) / Moderate (default) / High (brighter terrain colours) |
 | Motion | pauses all animation |
 | New island / Show full island | a new random island by the game's rules / one tile on its own |
-| Flood / Volcano / Reckoning / All three | play a disaster as a match would (the bar at the bottom; `demo=3` gives the Reckoning buildings to strike), leaving the tiles as the rules leave them |
+| Flood / Volcano / Reckoning / All three | (these turn Sound on) play a disaster as a match would (the bar at the bottom; `demo=3` gives the Reckoning buildings to strike), leaving the tiles as the rules leave them |
 | Warning | cycles the coming disaster's hint: a rougher, higher sea; smoke and glowing cracks at a crater; a violet sky with cloud turning and far lightning |
 
 Useful address-bar switches (add `&name=value`): `demo=1` places a game's worth of pieces,
@@ -96,7 +96,7 @@ Browser side (JavaScript modules, loaded by `viewer.html`):
 | `weather.js` `track.js` `grade.js` | weathered walls; cart tracks on the ground; per-terrain colour grade |
 | `cloth.js` `flicker.js` `halos.js` `windowpools.js` | cloth in the wind; window flicker; glow round lights; light pools under windows |
 | `post.js` | ambient occlusion, far blur, vignette, grade |
-| `sound.js` | all the sound, made in the browser |
+| `sound.js` | the island's sound, made in the browser; on the bare page also the disasters' sounds, the game's own files (`assets/sounds`, from `tools/sound/make_sounds.py`) fetched from `?sfx=` (default `../assets/assets/sounds/`, where the app's build keeps them; in a match the game plays them) |
 | `PIECES_PLAN.md` | the pieces' design notes |
 
 ## Rebuilding the models

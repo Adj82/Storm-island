@@ -16,14 +16,39 @@ abstract final class SoundFx {
 
   static void enable() => _enabled = true;
 
+  /// Sounds that may overlap themselves (a bolt for each building the Reckoning strikes, lava
+  /// landing on tile after tile), and how many at once; any other restarts if played again.
+  static const _voices = {'isles_strike': 3, 'isles_strike2': 3, 'isles_shield': 2, 'isles_lava': 2, 'isles_ruin': 2};
+  static final Map<String, int> _next = {};
+
+  static AudioPlayer _player(String name, int voice) =>
+      _players.putIfAbsent('$name#$voice', () => AudioPlayer()..setReleaseMode(ReleaseMode.stop));
+
   static Future<void> play(String name, {double volume = 0.8}) async {
     if (!_enabled || !Prefs.sound.value) return;
     try {
-      final player = _players.putIfAbsent(name, () => AudioPlayer()..setReleaseMode(ReleaseMode.stop));
+      final voices = _voices[name] ?? 1;
+      final voice = _next[name] = ((_next[name] ?? -1) + 1) % voices;
+      final player = _player(name, voice);
       await player.stop();
-      await player.play(AssetSource('sounds/$name.wav'), volume: volume);
+      // a calm table is a little quieter
+      await player.play(AssetSource('sounds/$name.wav'), volume: volume * (Prefs.calm.value ? 0.8 : 1.0));
     } on Object catch (e) {
       debugPrint('Sound $name failed: $e');
+    }
+  }
+
+  /// Loads [names] ahead of time (a disaster's sounds, once it is announced), so they start on
+  /// time when it strikes.
+  static void prepare(Iterable<String> names) {
+    if (!_enabled || !Prefs.sound.value) return;
+    for (final name in names) {
+      for (var v = 0; v < (_voices[name] ?? 1); v++) {
+        final player = _player(name, v);
+        if (player.source == null) {
+          unawaited(player.setSource(AssetSource('sounds/$name.wav')).catchError((Object _) {}));
+        }
+      }
     }
   }
 

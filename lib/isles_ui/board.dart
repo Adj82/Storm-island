@@ -114,6 +114,7 @@ class _MatchSoundsState extends State<MatchSounds> {
     super.initState();
     _seen = BoardSnapshot.of(widget.game);
     SoundFx.startMusic();
+    if (widget.game.next case final next?) SoundFx.prepare(disasterSounds(next.kind));
   }
 
   @override
@@ -126,9 +127,12 @@ class _MatchSoundsState extends State<MatchSounds> {
     // behind the curtain nothing sounds yet: it all sounds once the board shows again
     if (widget.hidden) return;
     if (old.version != widget.version || old.hidden) {
-      for (final (name, delay) in _seen.soundsTo(widget.game)) {
-        SoundFx.later(name, delay);
+      for (final (name, delay, volume) in _seen.soundsTo(widget.game)) {
+        SoundFx.later(name, delay, volume: volume);
       }
+      // the coming disaster's sounds, loaded before it strikes
+      final next = widget.game.next;
+      if (next != null && !identical(next, _seen.next)) SoundFx.prepare(disasterSounds(next.kind));
       _seen = BoardSnapshot.of(widget.game);
     }
   }

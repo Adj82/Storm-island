@@ -3,7 +3,9 @@
 //  - the wind: rising and falling with the same gusts that bend the trees;
 //  - the windmills creaking as their sails turn, louder the nearer the view is to one;
 //  - a distant bell now and then, over the water;
-//  - thunder rolling in a few seconds after each lightning flash.
+//  - thunder rolling in a few seconds after each lightning flash;
+//  - on the bare page, the disasters' sounds: the game's own recordings (assets/sounds, made by
+//    tools/sound/make_sounds.py), fetched from [sfxBase]. In a match the game plays them.
 // Browsers only let a page make sound after a click or a key: start() is called from one.
 import { gustCPU } from './anim.js';
 
@@ -111,6 +113,14 @@ export function makeSound() {
   }
 
   const set = (p, v) => p.setTargetAtTime(v, ctx.currentTime, 0.25);
+  const samples = new Map();
+  function sample(url) {
+    if (!samples.has(url)) {
+      samples.set(url, fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then((b) => ctx.decodeAudioData(b)).catch((e) => { console.warn('sound', url, e.message); return null; }));
+    }
+    return samples.get(url);
+  }
 
   return {
     get on() { return on; },
@@ -127,6 +137,22 @@ export function makeSound() {
       on = false;
       if (ctx) set(nodes.master.gain, 0);
     },
+    // the disasters' sounds: [{ name, at (seconds from now), volume }], files under [base]
+    async cues(list, base) {
+      if (!ctx || !on) return;
+      const start = ctx.currentTime;
+      const bufs = await Promise.all(list.map((c) => sample(base + c.name + '.wav')));
+      for (const [i, c] of list.entries()) {
+        const buf = bufs[i];
+        if (!buf || !on) continue;
+        const s = ctx.createBufferSource(), g = ctx.createGain();
+        s.buffer = buf; g.gain.value = c.volume * 0.9;
+        s.connect(g).connect(nodes.master);
+        s.start(Math.max(ctx.currentTime, start + c.at));
+      }
+    },
+    // fetch and decode [names] ahead, so their first play starts on time
+    preload(names, base) { if (ctx) for (const n of names) sample(base + n + '.wav'); },
     // t: the scene's seconds; focus: where the view looks (world x, z); dist: how far the camera is;
     // flash: the sky's lightning; mills: world positions of the windmills
     update(t, { focus, dist = 10, flash = 0, mills = [] } = {}) {

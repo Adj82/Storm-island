@@ -81,22 +81,23 @@ class BoardSnapshot {
     return hits..sort((a, b) => angle(a).compareTo(angle(b)));
   }
 
-  /// The sounds for going from [this] to [g]'s state: each a name in assets/sounds and a delay
-  /// in seconds, timed with the animations [changesTo] makes.
-  List<(String, double)> soundsTo(Game g) {
-    final cues = <(String, double)>[];
+  /// The sounds for going from [this] to [g]'s state: each a name in assets/sounds, a delay in
+  /// seconds and a volume, timed with the animations [changesTo] makes.
+  List<SoundCue> soundsTo(Game g) {
+    final cues = <SoundCue>[];
+    void cue(String name, double at, [double volume = 0.8]) => cues.add((name, at, volume));
     final built = g.buildings.entries.any((e) {
       final before = buildings[e.key];
       return before == null || (e.value.guildhall && !before.$2);
     });
-    if (built || g.passages.keys.any((e) => !passages.containsKey(e))) cues.add(('isles_build', 0));
-    if (!_reckoningIn(g) && buildings.keys.any((v) => !g.buildings.containsKey(v))) cues.add(('isles_ruin', 0.3));
-    if (g.totem != totem && g.totem != null && totem != null) cues.add(('isles_build', 0.2));
+    if (built || g.passages.keys.any((e) => !passages.containsKey(e))) cue('isles_build', 0);
+    if (!_reckoningIn(g) && buildings.keys.any((v) => !g.buildings.containsKey(v))) cue('isles_ruin', 0.3);
+    if (g.totem != totem && g.totem != null && totem != null) cue('isles_build', 0.2);
     final newRoll = g.rolled && (!rolled || turn != (g.round, g.current));
     if (g.dice case (final a, final b) when newRoll) {
-      cues.add(('isles_dice', 0));
+      cue('isles_dice', 0);
       if (a + b == 7) {
-        cues.add(('isles_seven', 1.45));
+        cue('isles_seven', 1.45);
       } else if (g.tiles.values.any(
         (t) =>
             t.number == a + b &&
@@ -104,30 +105,70 @@ class BoardSnapshot {
             t.multiplier(g.round) > 0 &&
             t.hex.corners.any(g.buildings.containsKey),
       )) {
-        cues.add(('isles_harvest', 1.2));
+        cue('isles_harvest', 1.2);
       }
     }
     final struck = {
       for (final t in g.tiles.values)
         if (t.effect case final e? when !identical(e, effects[t.hex])) e.cause,
     };
-    // as the wave breaks over the coast; as the crater blows
-    if (struck.contains(EventKind.flood)) cues.add(('isles_flood', 1.4));
-    if (struck.contains(EventKind.volcano)) cues.add(('isles_volcano', 0.4));
-    if (g.offer != null && !identical(g.offer, offer)) cues.add(('offer', 0));
-    if (g.offer == null && offer != null && g.log.isNotEmpty && g.log.last.contains('accepts')) cues.add(('deal', 0));
-    if (_reckoningIn(g)) {
-      // the storm gathering, then its first bolts and the buildings coming down
-      cues
-        ..add(('isles_volcano', 0))
-        ..add(('isles_thunder', 1.1));
-      if (buildings.length > 3) cues.add(('isles_thunder', 2.2));
-      if (buildings.keys.any((v) => !g.buildings.containsKey(v))) cues.add(('isles_ruin', 1.4));
+    // the Flood: the swell, the wave breaking over the coast (1.75 s), the water draining; the
+    // Volcano: the rumble, the crater blowing (0.6 s), and a thud as lava lands on the tiles
+    if (struck.contains(EventKind.flood)) cue('isles_flood', 0, 0.85);
+    if (struck.contains(EventKind.volcano)) {
+      cue('isles_volcano', 0, 0.85);
+      final crater = g.lastEvent?.kind == EventKind.volcano ? g.lastEvent?.crater : null;
+      if (crater != null) {
+        final hit = [
+          for (final t in g.tiles.values)
+            if (t.effect case final e? when !identical(e, effects[t.hex]) && t.hex != crater) t.hex,
+        ];
+        // (the crater's own tile is under the fountain, not a bomb) tiles landing together make one thud; a few at most
+        var last = -1.0, n = 0;
+        for (final (_, land) in volcanoLandings(crater, hit)..sort((a, b) => a.$2.compareTo(b.$2))) {
+          if (land - last < 0.3 || n >= 4) continue;
+          cue('isles_lava', land, 0.7 - 0.08 * n);
+          last = land;
+          n++;
+        }
+      }
     }
-    if (g.next != null && next == null) cues.add(('isles_thunder', 0.2));
-    if (g.phase == Phase.over && !over) cues.add(('win', 0.8));
+    if (g.offer != null && !identical(g.offer, offer)) cue('offer', 0);
+    if (g.offer == null && offer != null && g.log.isNotEmpty && g.log.last.contains('accepts')) cue('deal', 0);
+    if (_reckoningIn(g)) {
+      // the storm gathering; then a bolt for each building, as it strikes (ReckoningFx,
+      // disasters.js): a crack and a boom, or a ring where a shield turns it; the falling Inns
+      cue('isles_storm', 0, 0.7);
+      final hits = reckoningHits;
+      final gap = hits.isEmpty ? 0.25 : math.min(0.25, 2.6 / hits.length);
+      final loud = hits.length > 6 ? 0.55 : 0.75;
+      for (var i = 0; i < hits.length; i++) {
+        final at = 1.15 + i * gap, h = hits[i];
+        final shielded = h.what == 'ward' || h.what == 'home';
+        cue(
+          shielded ? 'isles_shield' : (i.isEven ? 'isles_strike' : 'isles_strike2'),
+          at,
+          loud * (0.85 + 0.15 * ((i * 7) % 3) / 2),
+        );
+      }
+      if (hits.isEmpty) {
+        // only the sea is struck
+        cue('isles_strike', 1.15, 0.45);
+        cue('isles_strike2', 1.4, 0.4);
+      }
+      final falls = [
+        for (var i = 0; i < hits.length; i++)
+          if (hits[i].what == 'fall') 1.15 + i * gap,
+      ];
+      if (falls.isNotEmpty) {
+        cue('isles_ruin', falls.first + 0.1, 0.6);
+        if (falls.last - falls.first > 1.0) cue('isles_ruin', falls.last + 0.1, 0.5);
+      }
+    }
+    if (g.next != null && next == null) cue('isles_thunder', 0.2);
+    if (g.phase == Phase.over && !over) cue('win', 0.8);
     if (g.phase == Phase.play && turn.$2 != g.current && !newRoll) {
-      cues.add(('isles_turn', struck.isNotEmpty || _reckoningIn(g) ? 4.6 : 0));
+      cue('isles_turn', struck.isNotEmpty || _reckoningIn(g) ? 4.6 : 0);
     }
     return cues;
   }
@@ -190,13 +231,10 @@ class BoardSnapshot {
       }
     } else if (struck.isNotEmpty && crater != null) {
       // the crater blows; lava lands on each struck tile in turn, nearest first
-      final (cx, cz) = _hexWorld(crater);
-      final lands = <(Hex, double)>[];
-      for (final t in struck) {
-        final (x, z) = _hexWorld(t.hex);
-        final land = 1.5 + 0.4 * math.min(math.sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz)), 3.5);
-        lands.add((t.hex, land));
-        fx.add(StrikeFx(now + land, t.hex, EventKind.volcano, rich: t.multiplier(g.round) == 2));
+      final lands = volcanoLandings(crater, [for (final t in struck) t.hex]);
+      for (var i = 0; i < struck.length; i++) {
+        final t = struck[i];
+        fx.add(StrikeFx(now + lands[i].$2, t.hex, EventKind.volcano, rich: t.multiplier(g.round) == 2));
       }
       fx
         ..add(FlashFx(now, const Color(0xFF1C0A04), 0.28, 4.6))
@@ -471,6 +509,27 @@ class ReckoningHit {
 }
 
 const _sqrt3 = 1.7320508075688772;
+
+/// A sound to play: its name in assets/sounds, the delay in seconds, the volume (0..1).
+typedef SoundCue = (String name, double delay, double volume);
+
+/// The sounds a disaster of [kind] makes when it strikes ([BoardSnapshot.soundsTo]).
+List<String> disasterSounds(EventKind kind) => switch (kind) {
+  EventKind.flood => ['isles_flood'],
+  EventKind.volcano => ['isles_volcano', 'isles_lava'],
+  EventKind.reckoning => ['isles_storm', 'isles_strike', 'isles_strike2', 'isles_shield', 'isles_ruin'],
+};
+
+/// When the Volcano's lava lands on each of [tiles], in seconds after it strikes (as the 3D
+/// board, disasters.js): the further from [crater], the later.
+List<(Hex, double)> volcanoLandings(Hex crater, List<Hex> tiles) {
+  final (cx, cz) = _hexWorld(crater);
+  return [
+    for (final h in tiles)
+      if (_hexWorld(h) case (final x, final z))
+        (h, 1.5 + 0.4 * math.min(math.sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz)), 3.5)),
+  ];
+}
 
 /// A hex's centre and a corner in world units (as [BoardLayout] and the 3D board place them).
 (double, double) _hexWorld(Hex h) => (_sqrt3 * (h.q + h.r / 2), 1.5 * h.r);
