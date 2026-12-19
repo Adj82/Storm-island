@@ -11,9 +11,11 @@ import 'package:flutter/services.dart';
 import '../account/account.dart';
 import '../account/accounts.dart';
 import '../account/firestore_account_store.dart';
+import '../core/legal.dart';
 import '../core/prefs.dart';
 import 'crest.dart';
 import 'fx.dart';
+import 'legal.dart';
 import 'look.dart';
 import 'online_play.dart';
 
@@ -109,6 +111,10 @@ class _AccountScreenState extends State<AccountScreen> {
   Accounts? accounts;
   String? problem;
   bool busy = false;
+
+  /// The Terms and Privacy Policy box on the sign-in screen (ticked if this device agreed to
+  /// the current version before).
+  bool agreed = Prefs.termsAccepted.value == legalVersion;
   _Tab tab = _Tab.friends;
   bool _linkDone = false;
 
@@ -348,16 +354,39 @@ class _AccountScreenState extends State<AccountScreen> {
           textAlign: TextAlign.center,
           style: _soft,
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 22),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: AgreeToTerms(agreed: agreed, onChanged: (v) => setState(() => agreed = v)),
+          ),
+        ),
+        const SizedBox(height: 16),
         Center(
           child: ForgeButton(
             key: const Key('googleSignIn'),
             label: busy ? 'Signing in…' : 'Sign in with Google',
             icon: Icons.account_circle_rounded,
             big: true,
-            onTap: busy ? null : () => _run(a.signInWithGoogle),
+            // signing in is only possible once the Terms and Privacy Policy are agreed to
+            onTap: busy || !agreed
+                ? null
+                : () {
+                    Prefs.termsAccepted.value = legalVersion;
+                    _run(a.signInWithGoogle);
+                  },
           ),
         ),
+        if (!agreed) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Tick the box to agree before you sign in.',
+            textAlign: TextAlign.center,
+            style: _soft.copyWith(fontSize: 12.5),
+          ),
+        ],
+        const SizedBox(height: 26),
+        Text(madeBy, textAlign: TextAlign.center, style: Look.label.copyWith(fontSize: 11, letterSpacing: 3)),
       ],
     );
   }
@@ -946,6 +975,36 @@ class _AccountScreenState extends State<AccountScreen> {
           title: kIsWeb ? 'Add-me link' : 'Username to share',
           subtitle: 'Friends open it to add you in one tap',
           actions: [TextButton(onPressed: () => _copyAddLink(a), child: const Text('Copy'))],
+        ),
+        const SizedBox(height: 22),
+        const SectionLabel('ABOUT'),
+        const SizedBox(height: 10),
+        _Row(
+          key: const Key('aboutStudio'),
+          leading: const Icon(Icons.auto_awesome_rounded, color: Look.bronze, size: 26),
+          title: 'Made by $studio',
+          subtitle: 'Co-founders: $foundersLine',
+        ),
+        _Row(
+          key: const Key('contact'),
+          leading: const Icon(Icons.mail_rounded, color: Look.bronze, size: 26),
+          title: 'Questions, support and reports',
+          subtitle: contactEmail,
+          actions: [
+            TextButton(onPressed: () => _copy(contactEmail, 'Email copied: $contactEmail'), child: const Text('Copy')),
+          ],
+        ),
+        _Row(
+          leading: const Icon(Icons.gavel_rounded, color: Look.bronze, size: 26),
+          title: 'Terms and Conditions',
+          subtitle: 'Updated $legalDate',
+          actions: [TextButton(onPressed: () => showLegal(context, LegalPage.terms), child: const Text('Read'))],
+        ),
+        _Row(
+          leading: const Icon(Icons.privacy_tip_rounded, color: Look.bronze, size: 26),
+          title: 'Privacy Policy',
+          subtitle: 'What we keep and how to delete it',
+          actions: [TextButton(onPressed: () => showLegal(context, LegalPage.privacy), child: const Text('Read'))],
         ),
         const SizedBox(height: 22),
         const SectionLabel('ACCOUNT'),

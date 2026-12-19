@@ -46,6 +46,10 @@ abstract final class Prefs {
   /// as both boards do by default), 'always' or 'off' (a rolled number still pops up).
   static final numbers = ValueNotifier<String>('auto');
 
+  /// The version of the Terms and Privacy Policy (lib/core/legal.dart) this device agreed to
+  /// before signing in; empty before that.
+  static final termsAccepted = ValueNotifier<String>('');
+
   static SharedPreferences? _store;
 
   static Future<void> load() async {
@@ -67,6 +71,7 @@ abstract final class Prefs {
       calm.value = store.getBool('calm') ?? calm.value;
       batterySaver.value = store.getBool('batterySaver') ?? batterySaver.value;
       numbers.value = store.getString('numbers') ?? numbers.value;
+      termsAccepted.value = store.getString('termsAccepted') ?? termsAccepted.value;
       name.addListener(() => store.setString('name', name.value));
       sound.addListener(() => store.setBool('sound', sound.value));
       music.addListener(() => store.setBool('music', music.value));
@@ -81,6 +86,7 @@ abstract final class Prefs {
       calm.addListener(() => store.setBool('calm', calm.value));
       batterySaver.addListener(() => store.setBool('batterySaver', batterySaver.value));
       numbers.addListener(() => store.setString('numbers', numbers.value));
+      termsAccepted.addListener(() => store.setString('termsAccepted', termsAccepted.value));
     } on Object catch (e) {
       debugPrint('Settings are not saved on this device: $e');
     }
