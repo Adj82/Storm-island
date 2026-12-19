@@ -140,7 +140,7 @@ class Bot {
   /// For a person whose time to discard ran out: the cards they owe, picked at random from
   /// their hand (the same pick on every device: the draw is seeded by the match).
   static Discard randomDiscard(Game g, int p) {
-    final rng = math.Random(g.config.seed * 7919 + g.history.length * 31 + p);
+    final rng = Rng(g.config.seed * 7919 + g.history.length * 31 + p);
     final pool = [
       for (final r in Resource.values)
         for (var i = 0; i < g.players[p].hand[r]; i++) r,
