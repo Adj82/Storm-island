@@ -60,6 +60,7 @@ class Board3D extends StatefulWidget {
     this.hidden = false,
     this.sound = true,
     this.saver = false,
+    this.numbers = 'auto',
     this.onFallback,
   });
 
@@ -91,6 +92,9 @@ class Board3D extends StatefulWidget {
 
   /// The Battery saver setting: a lighter board, drawn less often.
   final bool saver;
+
+  /// When the numbers show: 'auto', 'always' or 'off' (Prefs.numbers).
+  final String numbers;
 
   /// Told once when the 3D board gives way to the 2D board, with the reason.
   final ValueChanged<String>? onFallback;
@@ -152,6 +156,7 @@ class _Board3DState extends State<Board3D> {
   Map<String, Object?> get _settings => {
     'quality': 'auto',
     'saver': widget.saver,
+    'numbers': widget.numbers,
     'paused': _paused,
     'sound': widget.sound,
     'motion': !(MediaQuery.maybeDisableAnimationsOf(context) ?? false),
@@ -198,7 +203,9 @@ class _Board3DState extends State<Board3D> {
     if (widget.targets != old.targets || widget.player != old.player || widget.version != old.version) {
       _frame.send('targets', board3dTargets(widget.targets, widget.player));
     }
-    if (widget.sound != old.sound || widget.saver != old.saver) _frame.send('settings', _settings);
+    if (widget.sound != old.sound || widget.saver != old.saver || widget.numbers != old.numbers) {
+      _frame.send('settings', _settings);
+    }
   }
 
   void _onMessage(String type, Object? data) {

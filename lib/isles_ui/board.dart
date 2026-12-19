@@ -145,9 +145,14 @@ class IslesBoard extends StatefulWidget {
     this.onSide,
     this.onTile,
     this.inset = EdgeInsets.zero,
+    this.numbers = 'auto',
   });
 
   final Game game;
+
+  /// When the numbers show: 'auto' (pointing at the island, a roll, a new turn), 'always' or
+  /// 'off' (a rolled number still pops up). See [_Numbers].
+  final String numbers;
 
   /// The part of the board's box that the island keeps clear of (the sea still fills it).
   final EdgeInsets inset;
@@ -295,6 +300,7 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   void initState() {
     super.initState();
     _seen = BoardSnapshot.of(widget.game);
+    _nums.mode = widget.numbers;
     // the 2D board's own sea; the music and the game's cues are [MatchSounds]'
     SoundFx.loop('isles_ambience', volume: 0.3);
     _art.addListener(_artChanged);
@@ -320,6 +326,11 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
   @override
   void didUpdateWidget(IslesBoard old) {
     super.didUpdateWidget(old);
+    if (widget.numbers != old.numbers) {
+      _nums
+        ..mode = widget.numbers
+        ..play();
+    }
     if (old.version != widget.version || !identical(old.game, widget.game)) {
       if (identical(old.game, widget.game)) {
         if (_art.ready) _fx.addAll(_seen.changesTo(widget.game, _clock.value));
@@ -570,6 +581,9 @@ class _Numbers extends ChangeNotifier {
   /// The pointer rests on the island (on a touch screen, the last touch stands in for it).
   bool over = false;
 
+  /// 'auto', 'always' or 'off' (the Numbers setting).
+  String mode = 'auto';
+
   void play() {
     _playing = true;
     _lastPlay = _now;
@@ -596,7 +610,7 @@ class _Numbers extends ChangeNotifier {
   void tick(double now) {
     final dt = (now - _now).clamp(0.0, 0.1);
     _now = now;
-    final want = _playing && (over || now - _lastPlay < _linger);
+    final want = mode == 'always' || (mode == 'auto' && _playing && (over || now - _lastPlay < _linger));
     final fade = (_fade + (want ? dt / _fadeIn : -dt / _fadeOut)).clamp(0.0, 1.0);
     final age = now - _rollAt;
     final env = age < 0

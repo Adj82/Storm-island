@@ -2252,15 +2252,19 @@ class _Board extends StatelessWidget {
     // pinch or scroll to look closer: on a phone the island is small
     Widget flat({Key? key}) => InteractiveViewer(
       maxScale: 3,
-      child: IslesBoard(
-        key: key,
-        inset: inset,
-        game: g,
-        version: version,
-        targets: targets,
-        onCorner: (v) => _corner(p, v),
-        onSide: (e) => _side(p, e),
-        onTile: (h) => _tile(context, p, h),
+      child: ValueListenableBuilder<String>(
+        valueListenable: Prefs.numbers,
+        builder: (context, numbers, _) => IslesBoard(
+          key: key,
+          inset: inset,
+          game: g,
+          version: version,
+          targets: targets,
+          numbers: numbers,
+          onCorner: (v) => _corner(p, v),
+          onSide: (e) => _side(p, e),
+          onTile: (h) => _tile(context, p, h),
+        ),
       ),
     );
     Widget board;
@@ -2278,7 +2282,7 @@ class _Board extends StatelessWidget {
     final targets = _targets();
     // the sound setting too: the 3D board makes its own sea and wind
     return ListenableBuilder(
-      listenable: Listenable.merge([Prefs.board3d, Prefs.sound, Prefs.batterySaver]),
+      listenable: Listenable.merge([Prefs.board3d, Prefs.sound, Prefs.batterySaver, Prefs.numbers]),
       builder: (context, _) {
         if (!Prefs.board3d.value) return flat(key: boardKey);
         // the 3D board has its own camera: no InteractiveViewer round it
@@ -2294,6 +2298,7 @@ class _Board extends StatelessWidget {
           hidden: t.mustPass,
           sound: Prefs.sound.value,
           saver: Prefs.batterySaver.value,
+          numbers: Prefs.numbers.value,
           onCorner: (v) => _corner(p, v),
           onSide: (e) => _side(p, e),
           onTile: (h) => _tile(context, p, h),

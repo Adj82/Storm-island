@@ -186,6 +186,8 @@ class MatchSettings extends StatelessWidget {
                 title: 'Calm table',
                 sub: 'No flying cards or big announcements',
               ),
+              const _Heading('Numbers on the island'),
+              const _NumbersShown(),
               if (actions.hasBots) ...[const _Heading('Bots'), const _BotSpeed()],
               const _Heading('Match'),
               _Action(icon: Icons.menu_book_rounded, title: 'Rulebook', onTap: () => then(actions.rules)),
@@ -365,56 +367,104 @@ class _RowState extends State<_Row> {
 class _BotSpeed extends StatelessWidget {
   const _BotSpeed();
 
-  static const _speeds = [
-    ('relaxed', 'Relaxed', Icons.self_improvement_rounded),
-    ('normal', 'Normal', Icons.directions_walk_rounded),
-    ('quick', 'Quick', Icons.bolt_rounded),
-  ];
+  @override
+  Widget build(BuildContext context) => _Choices(
+    pref: Prefs.botSpeed,
+    name: 'botSpeed',
+    options: [
+      ('relaxed', 'Relaxed', Icons.self_improvement_rounded),
+      ('normal', 'Normal', Icons.directions_walk_rounded),
+      ('quick', 'Quick', Icons.bolt_rounded),
+    ],
+  );
+}
+
+/// When the numbers on the island show, on either board.
+class _NumbersShown extends StatelessWidget {
+  const _NumbersShown();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _Choices(
+        pref: Prefs.numbers,
+        name: 'numbers',
+        options: [
+          ('auto', 'Auto', Icons.ads_click_rounded),
+          ('always', 'Always', Icons.visibility_rounded),
+          ('off', 'Off', Icons.visibility_off_rounded),
+        ],
+      ),
+      ValueListenableBuilder<String>(
+        valueListenable: Prefs.numbers,
+        builder: (context, mode, _) => Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+          child: Text(switch (mode) {
+            'always' => 'Always on the tiles',
+            'off' => 'Hidden; a rolled number still pops up',
+            _ => 'While you point at the island, and when they are rolled',
+          }, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+        ),
+      ),
+    ],
+  );
+}
+
+/// One setting with a few named choices, as a row of tiles: the chosen one gilded.
+class _Choices extends StatelessWidget {
+  const _Choices({required this.pref, required this.name, required this.options});
+
+  final ValueNotifier<String> pref;
+
+  /// Names the tiles' keys: `name-id`.
+  final String name;
+  final List<(String, String, IconData)> options;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<String>(
-    valueListenable: Prefs.botSpeed,
-    builder: (context, speed, _) => Padding(
+    valueListenable: pref,
+    builder: (context, chosen, _) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
-          for (final (id, name, icon) in _speeds)
+          for (final (id, label, icon) in options)
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 3),
                 child: InkWell(
-                  key: Key('botSpeed-$id'),
+                  key: Key('$name-$id'),
                   borderRadius: BorderRadius.circular(14),
-                  onTap: () => Prefs.botSpeed.value = id,
+                  onTap: () => pref.value = id,
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     decoration: BoxDecoration(
-                      gradient: speed == id
+                      gradient: chosen == id
                           ? const LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [Color(0xFFE2B76A), Color(0xFF8C652B)],
                             )
                           : null,
-                      color: speed == id ? null : Colors.white.withValues(alpha: 0.03),
+                      color: chosen == id ? null : Colors.white.withValues(alpha: 0.03),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Look.bronze.withValues(alpha: speed == id ? 0.9 : 0.2)),
+                      border: Border.all(color: Look.bronze.withValues(alpha: chosen == id ? 0.9 : 0.2)),
                       boxShadow: [
-                        if (speed == id) BoxShadow(color: Look.bronze.withValues(alpha: 0.35), blurRadius: 12),
+                        if (chosen == id) BoxShadow(color: Look.bronze.withValues(alpha: 0.35), blurRadius: 12),
                       ],
                     ),
                     child: Column(
                       children: [
-                        Icon(icon, size: 20, color: speed == id ? const Color(0xFF2A1A08) : Colors.white60),
+                        Icon(icon, size: 20, color: chosen == id ? const Color(0xFF2A1A08) : Colors.white60),
                         const SizedBox(height: 3),
                         Text(
-                          name,
+                          label,
                           style: TextStyle(
                             fontFamily: 'Cinzel',
                             fontWeight: FontWeight.w700,
                             fontSize: 12.5,
-                            color: speed == id ? const Color(0xFF2A1A08) : Colors.white70,
+                            color: chosen == id ? const Color(0xFF2A1A08) : Colors.white70,
                           ),
                         ),
                       ],
