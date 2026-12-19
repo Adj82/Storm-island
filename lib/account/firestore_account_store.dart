@@ -235,6 +235,10 @@ class FirestoreAccountStore implements AccountStore {
   Future<void> touch(String uid, int now) => _profiles.doc(uid).update({'lastSeen': now});
 
   @override
+  Future<void> recordConsent(String uid, String version, int at) =>
+      _guard(() => _profiles.doc(uid).update({'termsVersion': version, 'termsAt': at}));
+
+  @override
   Future<bool> recordMatch(String uid, MatchRecord match) => _db.runTransaction((tx) async {
     final ref = _matches(uid).doc(match.room);
     if ((await tx.get(ref)).exists) return false;

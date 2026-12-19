@@ -38,6 +38,9 @@ abstract class AccountStore {
   /// Updates only the profile's last-seen time.
   Future<void> touch(String uid, int now);
 
+  /// Records that the player agreed to [version] of the Terms and Privacy Policy at [at].
+  Future<void> recordConsent(String uid, String version, int at);
+
   /// Counts a finished online match once per room; returns false if it was already counted.
   Future<bool> recordMatch(String uid, MatchRecord match);
 
@@ -163,6 +166,14 @@ class MemoryAccountStore implements AccountStore {
   @override
   Future<void> touch(String uid, int now) async {
     profiles[uid]?.lastSeen = now;
+    _poke();
+  }
+
+  @override
+  Future<void> recordConsent(String uid, String version, int at) async {
+    profiles[uid]
+      ?..termsVersion = version
+      ..termsAt = at;
     _poke();
   }
 

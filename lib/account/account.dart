@@ -32,6 +32,8 @@ class Profile {
     this.won = 0,
     this.lastSeen = 0,
     this.createdAt = 0,
+    this.termsVersion = '',
+    this.termsAt = 0,
   });
 
   final String uid;
@@ -46,6 +48,11 @@ class Profile {
   int lastSeen;
   int createdAt;
 
+  /// The version of the Terms and Privacy Policy (lib/core/legal.dart) this player agreed to,
+  /// and when: the record of their consent.
+  String termsVersion;
+  int termsAt;
+
   /// Seen in the last few minutes, so likely still in the game.
   bool onlineAt(int now) => now - lastSeen < onlineWindow.inMilliseconds;
 
@@ -59,6 +66,8 @@ class Profile {
     won: (m['won'] as num?)?.toInt() ?? 0,
     lastSeen: (m['lastSeen'] as num?)?.toInt() ?? 0,
     createdAt: (m['createdAt'] as num?)?.toInt() ?? 0,
+    termsVersion: (m['termsVersion'] as String?) ?? '',
+    termsAt: (m['termsAt'] as num?)?.toInt() ?? 0,
   );
 
   Map<String, Object?> toMap() => {
@@ -70,6 +79,8 @@ class Profile {
     'won': won,
     'lastSeen': lastSeen,
     'createdAt': createdAt,
+    'termsVersion': termsVersion,
+    'termsAt': termsAt,
   };
 
   Profile copy() => Profile.fromMap(uid, toMap().cast<String, dynamic>());

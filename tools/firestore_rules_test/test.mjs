@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs, limit, Timestamp } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
   projectId: 'demo-stormbound',
@@ -14,6 +14,8 @@ function shift(m, by) {
   for (const k of ['createdAt', 'deadline', 'updatedAt', 'startedAt']) if (r[k]) r[k] += by;
   if (r.at) r.at = r.at.map((t) => t + by);
   r.seen = Object.fromEntries(Object.entries(r.seen).map(([u, t]) => [u, t + by]));
+  // the app adds this Timestamp when it makes the room (firestore_store.dart, roomKeptFor)
+  r.expireAt = Timestamp.fromMillis(r.createdAt + 400 * 86400e3);
   return r;
 }
 async function seed(code, data) {
@@ -59,6 +61,7 @@ await denied('setting someone else as seen', own, own.uid, (a, by) => { a.seen[o
 await denied('a move dated far in the future', own, own.uid, (a) => { a.at[a.at.length - 1] = Date.now() + 3600e3; });
 await denied('a move sent for someone else marked as their own', own, other, (a) => { a.proxy[a.proxy.length - 1] = 0; });
 await denied('an own move marked as sent by someone else', own, own.uid, (a) => { a.proxy[a.proxy.length - 1] = 2; });
+await denied('moving the room\'s deletion date', own, own.uid, (a) => { a.expireAt = Timestamp.fromMillis(a.createdAt + 4000 * 86400e3); });
 await denied('a very long move', own, own.uid, (a) => { a.actions[a.actions.length - 1] = 'x'.repeat(201); });
 const chat = pick('quick chat', 1);
 await denied('saying something for someone else', chat, chat.uid, (a) => { a.say.ben = 'nice@1'; });

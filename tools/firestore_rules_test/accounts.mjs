@@ -63,6 +63,8 @@ await check('changing your username', () => runTransaction(google('ana'), async 
   tx.update(doc(google('ana'), 'profiles', 'ana'), { name: 'Ana B', username: 'ana_x', photo: '' });
 }), true);
 await check('editing someone else', () => updateDoc(doc(google('ben'), 'profiles', 'ana'), { name: 'Ha' }), false);
+await check('agreeing to new Terms', () => updateDoc(doc(google('ana'), 'profiles', 'ana'), { termsVersion: '2026-12-19.2', termsAt: now }), true);
+await check('a junk consent record', () => updateDoc(doc(google('ana'), 'profiles', 'ana'), { termsVersion: 'x'.repeat(40), termsAt: 'yes' }), false);
 await check('presence', () => updateDoc(doc(google('ana'), 'profiles', 'ana'), { lastSeen: now + 1000 }), true);
 // Finished rooms to count: Ana won ROOM01 (seat 1), Ben won ROOM02; ROOM03 is still running.
 const room = (status, winner) => ({ status, winner, seatUids: ['ben', 'ana', ''], members: ['ben', 'ana'],

@@ -79,7 +79,7 @@ Google Play re-signs the app with its own key, so Firebase must know both finger
 - Create the app (game, free). Turn on Play App Signing (the default).
 - Store listing: short and full description, 512×512 icon, 1024×500 feature graphic, at
   least 2 phone screenshots.
-- App content: privacy policy URL (above); ads: none; target audience 13+; content rating
+- App content: privacy policy URL (above); ads: none; target audience 18 and over (the Terms say 18+, for India's DPDP Act); content rating
   questionnaire; data safety (below); account deletion URL (above).
 - New personal developer accounts must run a closed test with at least 12 testers for 14
   days before they can publish to everyone.

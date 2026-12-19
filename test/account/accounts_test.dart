@@ -351,4 +351,96 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     a.dispose();
   });
+
+  test('a new profile records which Terms the player agreed to, and when', () async {
+    Prefs.termsAccepted.value = legalVersion;
+    final store = MemoryAccountStore();
+    final a = await person(store, ana, 'ana_s');
+    expect(store.profiles['ana']!.termsVersion, legalVersion);
+    expect(store.profiles['ana']!.termsAt, clock);
+    expect(a.needsConsent, isFalse);
+
+    final data = a.myData();
+    expect((data['account']! as Map)['email'], 'ana@example.com');
+    expect((data['profile']! as Map)['username'], 'ana_s');
+    expect((data['profile']! as Map)['termsVersion'], legalVersion);
+    a.dispose();
+  });
+
+  testWidgets('a player who agreed to older Terms agrees again before playing', (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = MemoryAccountStore(googleUser: ana);
+    store.profiles['ana'] = Profile(
+      uid: 'ana',
+      name: 'Ana',
+      username: 'ana_s',
+      lastSeen: clock,
+      termsVersion: '2026-01-01',
+      termsAt: 5,
+    );
+    store.usernames['ana_s'] = 'ana';
+    final a = Accounts(store, clock: now, presence: const Duration(hours: 1))..start();
+    Accounts.current.value = a;
+    addTearDown(() => Accounts.current.value = null);
+    Prefs.termsAccepted.value = '2026-01-01';
+    await a.signInWithGoogle();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => SignInGate(child: child!),
+        home: const Scaffold(body: Text('THE GAME')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('consentScreen')), findsOneWidget);
+    expect(find.text('THE GAME'), findsNothing);
+    expect(find.textContaining('18 or older'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('consentContinue')));
+    await tester.pump();
+    expect(find.byKey(const Key('consentScreen')), findsOneWidget, reason: 'not ticked yet');
+
+    await tester.tap(find.byKey(const Key('agreeTerms')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('consentContinue')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('THE GAME'), findsOneWidget);
+    expect(store.profiles['ana']!.termsVersion, legalVersion);
+    expect(store.profiles['ana']!.termsAt, clock);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    a.dispose();
+  });
+
+  testWidgets('Your data shows what the game keeps', (tester) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Prefs.termsAccepted.value = legalVersion;
+    final store = MemoryAccountStore();
+    final a = (await tester.runAsync(() => person(store, ana, 'ana_s')))!;
+    await tester.pumpWidget(MaterialApp(home: AccountScreen(accounts: a)));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tab-settings')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('myData')));
+    await tester.tap(find.byKey(const Key('myData')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('myDataSheet')), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('myDataSheet')), matching: find.textContaining('ana@example.com')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byKey(const Key('myDataSheet')), matching: find.textContaining('"username": "ana_s"')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+    a.dispose();
+  });
 }

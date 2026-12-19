@@ -44,12 +44,14 @@ service cloud.firestore {
           && d.proxy is list && d.proxy.size() == d.actions.size()
           && d.startedAt is int
           && d.seen is map && d.seen.size() <= 4
-          && d.deadline is int && d.updatedAt is int && d.seed is int;
+          && d.deadline is int && d.updatedAt is int && d.seed is int
+          // Firestore deletes the room 400 days after it was made (a TTL policy on this field)
+          && d.expireAt is timestamp && d.expireAt.toMillis() == d.createdAt + 34560000000;
       }
 
       // These never change after the room is made.
       function fixedKeysKept() {
-        return !changed().hasAny(['code', 'private', 'size', 'createdAt']);
+        return !changed().hasAny(['code', 'private', 'size', 'createdAt', 'expireAt']);
       }
 
       // A device only reports its own presence (and drops the entries of people who left).
@@ -267,7 +269,11 @@ service cloud.firestore {
         return getAfter(/databases/$(database)/documents/usernames/$(d.username)).data.uid == owner;
       }
       function goodProfile(d) {
-        return d.keys().hasOnly(['name', 'username', 'photo', 'emblem', 'played', 'won', 'lastMatch', 'lastSeen', 'createdAt'])
+        return d.keys().hasOnly(['name', 'username', 'photo', 'emblem', 'played', 'won', 'lastMatch', 'lastSeen',
+                                 'createdAt', 'termsVersion', 'termsAt'])
+          // the record of the player's consent to the Terms and Privacy Policy
+          && (!('termsVersion' in d) || (d.termsVersion is string && d.termsVersion.size() <= 16))
+          && (!('termsAt' in d) || d.termsAt is int)
           && d.name is string && d.name.size() >= 1 && d.name.size() <= 20
           && d.username is string && d.username.matches('^[a-z0-9_]{3,16}$')
           // only a Google account photo, so a profile cannot load a picture from anywhere else
