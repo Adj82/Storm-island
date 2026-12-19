@@ -100,7 +100,7 @@ class _RulebookState extends State<_Rulebook> {
     for (var i = 0; i < keys.length; i++) {
       final box = keys[i].currentContext?.findRenderObject() as RenderBox?;
       if (box == null || !box.attached) continue;
-      if (box.localToGlobal(Offset.zero).dy < 220) at = i;
+      if (box.localToGlobal(Offset.zero).dy < (isShortScreen(context) ? 120 : 220)) at = i;
     }
     if (at != current) setState(() => current = at);
   }
@@ -115,6 +115,9 @@ class _RulebookState extends State<_Rulebook> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
+    // a phone held sideways: the chapters down the side, like a wide screen, so the page keeps its height
+    final short = isShortScreen(context);
+    final rail = wide || short;
     // every chapter is built at once (not lazily), so the chapter list can jump to any of them
     final pages = SingleChildScrollView(
       controller: scroll,
@@ -153,14 +156,17 @@ class _RulebookState extends State<_Rulebook> {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                _topBar(context, wide),
-                if (!wide) _chapterStrip(),
+                _topBar(context, short),
+                if (!rail) _chapterStrip(),
                 Expanded(
-                  child: wide
+                  child: rail
                       ? Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            SizedBox(width: 250, child: _chapterRail()),
+                            SizedBox(
+                              width: wide ? 250 : 200,
+                              child: _chapterRail(dense: short),
+                            ),
                             Container(width: 1, color: Look.bronzeDark),
                             Expanded(
                               child: Align(
@@ -180,8 +186,8 @@ class _RulebookState extends State<_Rulebook> {
     );
   }
 
-  Widget _topBar(BuildContext context, bool wide) => Container(
-    padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
+  Widget _topBar(BuildContext context, bool short) => Container(
+    padding: short ? const EdgeInsets.fromLTRB(16, 0, 4, 0) : const EdgeInsets.fromLTRB(20, 12, 8, 12),
     decoration: const BoxDecoration(
       border: Border(bottom: BorderSide(color: Look.bronzeDark)),
     ),
@@ -199,15 +205,15 @@ class _RulebookState extends State<_Rulebook> {
     ),
   );
 
-  Widget _chapterRail() => ListView(
-    padding: const EdgeInsets.symmetric(vertical: 14),
+  Widget _chapterRail({bool dense = false}) => ListView(
+    padding: EdgeInsets.symmetric(vertical: dense ? 6 : 14),
     children: [
       for (var i = 0; i < chapters.length; i++)
         InkWell(
           onTap: () => _go(i),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            padding: EdgeInsets.symmetric(horizontal: dense ? 12 : 18, vertical: dense ? 7 : 10),
             decoration: BoxDecoration(
               border: Border(left: BorderSide(color: i == current ? Look.bronze : Colors.transparent, width: 3)),
               color: i == current ? Look.bronze.withValues(alpha: 0.08) : null,
@@ -215,7 +221,7 @@ class _RulebookState extends State<_Rulebook> {
             child: Row(
               children: [
                 SizedBox(
-                  width: 40,
+                  width: dense ? 32 : 40,
                   child: Text(
                     chapters[i].numeral,
                     style: TextStyle(fontFamily: 'Cinzel', color: i == current ? Look.bronze : _faint, fontSize: 13),
