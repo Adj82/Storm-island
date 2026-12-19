@@ -1,5 +1,6 @@
 # Number plaques: a weathered slate tablet in a hammered, riveted bronze rim, the roll number
-# carved in and filled with worn bone-white paint (6 and 8: larger, inlaid in bronze).
+# carved in and filled with worn bone-white paint (6 and 8: larger, inlaid in bronze), and the
+# number's odds as a row of dots under it, filled the same way (2 and 12: one dot ... 6 and 8: five).
 # Three conditions, from the tile's current output:
 #   1 normal, 0 exhausted (darker slate, cracked through, tarnished grey rim, faded numeral, x0),
 #   2 rich (the rim glows amber as if heated, x2; embers are added live in the viewer).
@@ -24,6 +25,10 @@ CORNER = 0.17       # corner radius (outer)
 TOP = 0.06          # the slate's top face
 RIM_TOP = 0.078     # the rim stands proud of the slate
 CARVE = 0.024       # how deep the numerals are cut
+LIFT = 0.06         # the numeral sits a little above the middle, the odds dots under it
+DOT_Y = -0.272      # the odds dots' row
+DOT_R = 0.032       # a dot's radius
+DOT_GAP = 0.083     # from one dot's centre to the next
 
 
 def scene():
@@ -300,17 +305,26 @@ def build(num, state):
     slate = poly_curve('slate', [jagged(rounded_rect(HALF + 0.06, CORNER + 0.05, 6), seed=num * 7 + state)], TOP, 0.0, bevel=0.008)
     assign(slate, slate_mat(state))
     # the numeral: cut in, then filled (paint, or bronze for 6 and 8) a hair below the face
-    size = 0.8 if hot else (0.68 if num < 10 else 0.5)          # 6 and 8 the biggest; two digits must fit
+    size = 0.72 if hot else (0.62 if num < 10 else 0.47)        # 6 and 8 the biggest; two digits must fit
     bev = 0.006 if hot else 0.0                       # 6 and 8: polished metal with bevelled edges
-    carve(slate, text(str(num), size, 0, 0.0, TOP, CARVE))    # (a bevelled cutter breaks the boolean)
-    fill = text(str(num), size, 0, 0.0, TOP - CARVE * 0.5 - 0.004, CARVE * 0.5, bev)
-    assign(fill, bronze_mat(state if state == 0 else 1, polished=True) if hot else paint_mat(state))
+    carve(slate, text(str(num), size, 0, LIFT, TOP, CARVE))    # (a bevelled cutter breaks the boolean)
+    fill = text(str(num), size, 0, LIFT, TOP - CARVE * 0.5 - 0.004, CARVE * 0.5, bev)
+    fill_mat = bronze_mat(state if state == 0 else 1, polished=True) if hot else paint_mat(state)
+    assign(fill, fill_mat)
+    # the odds: one dot for each way two dice make the number (2: 1 ... 7: 6), cut and filled alike
+    dots = 6 - abs(7 - num)
+    for i in range(dots):
+        x = (i - (dots - 1) / 2) * DOT_GAP
+        bpy.ops.mesh.primitive_cylinder_add(radius=DOT_R, depth=CARVE * 2, vertices=24, location=(x, DOT_Y, TOP))
+        carve(slate, bpy.context.active_object)
+        bpy.ops.mesh.primitive_cylinder_add(radius=DOT_R, depth=CARVE, vertices=24, location=(x, DOT_Y, TOP - CARVE * 0.5 - 0.004))
+        assign(bpy.context.active_object, fill_mat)
     if state == 0:
         crack_decal()
     if state != 1:                                    # the output mark, lower right
         mk = '×0' if state == 0 else '×2'
-        carve(slate, text(mk, 0.15, 0.25, -0.3, TOP, 0.012))
-        mf = text(mk, 0.15, 0.25, -0.3, TOP - 0.009, 0.006)
+        carve(slate, text(mk, 0.15, 0.285, -0.305, TOP, 0.012))     # clear of the odds dots
+        mf = text(mk, 0.15, 0.285, -0.305, TOP - 0.009, 0.006)
         assign(mf, mark_mat(state))
     # the rim, with rivets
     rim = poly_curve('rim', [rounded_rect(HALF, CORNER), rounded_rect(inner, CORNER - RIM)[::-1]], (RIM_TOP + 0.02) / 2,
