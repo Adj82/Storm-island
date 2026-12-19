@@ -49,7 +49,7 @@ Double-click for the top view.
 
 Useful address-bar switches (add `&name=value`): `demo=1` places a game's worth of pieces,
 `seed=` picks the island, `quality=high|balanced|low`, `saver=1` (Battery saver),
-`colours=low|moderate|high`, `numbers=off`, `roll=8` forces the roll, `flash=1` forces lightning,
+`colours=low|moderate|high`, `numbers=off`, `docks=0` hides the harbours' marks, `roll=8` forces the roll, `flash=1` forces lightning,
 `el=` `az=` `zoom=` `at=x,z` aim the camera, `perf=10000` prints a frame-time report, `debug=1` logs
 workers, windows and harbours. To compare costs: `fps=60` draws at that rate always (`0`: the
 screen's), `dpr=1.5` fixes the sharpness, `msaa=4` the antialiasing samples, `fxaa=1` the cheap
@@ -70,7 +70,7 @@ Blender side (Python, run headless; each tile is a script):
 | `props.py` `lived.py` `lived_tiles.py` | small props; lived-in details (washing lines, well, beehives, camp...) and where they stand |
 | `harbour.py` | the harbour pier, with its six kinds of cargo |
 | `pieces.py` `export_pieces.py` | Inn, Home Inn, Guildhall, Passage, shaft head, Totem |
-| `plaque.py` | renders the 30 number plaques |
+| `plaque.py` | renders the 30 number plaques (the numeral, its odds as dots under it: 2 and 12 one, 6 and 8 five; then copy them to the app as WebP, `assets/isles/plaques`) |
 | `export_tile.py` | builds one tile (or `harbour`) and exports it |
 | `compress.sh` | makes the web copies the viewer loads: textures 1024 px WebP, then `share_textures.py` puts each picture once in `web/tex/` for all the models |
 | `shots_2d.mjs` | photographs the tiles, the coast and sea, and the far sea from the 2D board's camera; `tools/art/board2d_from_3d.py` turns the photos into the 2D board's pictures |
@@ -85,6 +85,7 @@ Browser side (JavaScript modules, loaded by `viewer.html`):
 | `villager.js` `batch.js` | the workers (jointed figures with work loops) and drawing their like parts together |
 | `pieces.js` | the players' pieces, owner colours, turn glow |
 | `numbers.js` | the number plaques, the roll pop-up |
+| `docks.js` | each harbour's trade over its pier (2:1 and the resource, or 3:1) and a line to each of the two corners that may use it, ringed, in the trade's colour (as the 2D board draws them) |
 | `sky.js` | cloud shadows, the moon's clear spells, lightning |
 | `sea.js` `mist.js` `horizon.js` | waves and surf; mist and village smoke; far islands, sea stacks, the passing ship |
 | `weather.js` `track.js` `grade.js` | weathered walls; cart tracks on the ground; per-terrain colour grade |

@@ -1521,6 +1521,7 @@ class _ArtBoardPainter extends _BoardPainter {
       at = l.side(h.side) + (l.hex(sea) - l.side(h.side)) * 0.55 + l.lift(-0.1);
     }
     final r = u * 0.2;
+    _harbourReach(c, h, at, r);
     c
       ..drawCircle(at + Offset(0, r * 0.12), r * 1.08, Paint()..color = Colors.black.withValues(alpha: 0.5))
       ..drawCircle(
@@ -1550,6 +1551,38 @@ class _ArtBoardPainter extends _BoardPainter {
       _text(c, '2:1', at + Offset(0, r * 0.5), r * 0.5, const Color(0xFFEDE3CB));
     } else {
       _text(c, '3:1', at, r * 0.72, const Color(0xFFEDE3CB));
+    }
+  }
+
+  /// Which corners may use a harbour: a line of its trade's colour from the badge (at [at],
+  /// radius [r]) to each of the two corners on its side, ringed. As on the 3D board (docks.js).
+  void _harbourReach(Canvas c, Harbour h, Offset at, double r) {
+    final colour = h.resource == null ? const Color(0xFFE2C48A) : Look.resource(h.resource!);
+    final shade = Paint()
+      ..color = Colors.black.withValues(alpha: 0.6)
+      ..strokeWidth = u * 0.06
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final line = Paint()
+      ..color = colour
+      ..strokeWidth = u * 0.032
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    for (final v in h.side.ends) {
+      final corner = l.corner(v);
+      final ring = u * 0.085;
+      final d = corner - at;
+      if (d.distance <= r + ring) continue;
+      final dir = d / d.distance;
+      // to the ring's edge, on the ground's squashed circle
+      final edge = ring / math.sqrt(dir.dx * dir.dx + dir.dy * dir.dy / (l.squash * l.squash));
+      final from = at + dir * r, to = corner - dir * edge;
+      final oval = Rect.fromCenter(center: corner, width: ring * 2, height: ring * 2 * l.squash);
+      c
+        ..drawLine(from, to, shade)
+        ..drawLine(from, to, line)
+        ..drawOval(oval, shade)
+        ..drawOval(oval, line);
     }
   }
 

@@ -54,6 +54,7 @@ import { PLAYERS, JOBS, makeVillager, workSpot, tileCorners, groundAt, clearAt }
 import { loadPieceKit, makePieces, PIECE_SCALE } from './pieces.js';
 import { installSky, makeSky, wrapSky } from './sky.js';
 import { makeNumbers } from './numbers.js';
+import { makeDocks } from './docks.js';
 import { makeSea } from './sea.js';
 import { makeMist } from './mist.js';
 import { weatherCliff, weatherUniforms } from './weather.js';
@@ -353,6 +354,24 @@ function placeHarbours(plan, given = null) {
   ticks.push(animate('harbour', root, T.source));
   return list;
 }
+// each harbour's marks (docks.js): its trade over the pier, and lines to the two corners on its
+// side, whose buildings may trade there (the side's ends: half a side either way of its middle)
+const docks = makeDocks(scene);
+function layDocks() {
+  docks.layout(harbours.map(({ kind, side }) => {
+    const edge = side.mid.clone().addScaledVector(side.dir, SQ3 / 2 - WALL);        // the side itself
+    const across = new THREE.Vector3(-side.dir.z, 0, side.dir.x);
+    const land = side.mid.clone().addScaledVector(side.dir, -WALL);
+    const corners = [-0.5, 0.5].map((k) => {
+      const p = edge.clone().addScaledVector(across, k);
+      // the height a little way in: the corner itself is the tile's very edge, over the wall
+      const y = groundHeight('dock ' + ckey(p), p.clone().lerp(land, 0.2));
+      return { x: p.x, y: y + 0.02, z: p.z };
+    });
+    const at = side.mid.clone().addScaledVector(side.dir, 0.4);
+    return { kind, at: { x: at.x, y: 0.32, z: at.z }, corners };
+  }));
+}
 // the page's own harbours, for the standalone island
 function ourHarbours(plan) {
   const at = new Set(plan.map((t) => t.q + ',' + t.r)), sides = [];
@@ -426,6 +445,7 @@ async function layout() {
     clothAll(root);
   }
   harbours = withHarbours ? placeHarbours(plan) : [];
+  layDocks();
   mills = [];
   for (const c of copies) c.obj.traverse((o) => { if (o.name === 'windmill_sails') mills.push(o.getWorldPosition(new THREE.Vector3())); });
   if (params.has('debug')) console.warn('harbours', JSON.stringify(harbours.map((h) => [h.kind, +h.side.mid.x.toFixed(2), +h.side.mid.z.toFixed(2)])));
@@ -931,6 +951,7 @@ function applyState(draw = true) {
     const extra = harbourSpots({ tiles: match.tiles, harbours: st.harbours.slice(harbours.length) });
     harbours = harbours.concat(placeHarbours(null, extra.map((h) => ({ kind: h.kind,
       side: { mid: new THREE.Vector3(h.mid.x, 0, h.mid.z), dir: new THREE.Vector3(h.dir.x, 0, h.dir.z) } }))));
+    layDocks();
   }
   if (draw) { placePieces(); placeNumbers(); }
 }
@@ -1433,6 +1454,7 @@ renderer.setAnimationLoop((time) => {
     (buildMode || playing && (overIsland() || nowMs - lastPlay < NUM_LINGER)));
   numFade = THREE.MathUtils.clamp(numFade + (wantNums ? dt / 0.15 : -dt / NUM_FADE_OUT), 0, 1);
   numbers.update(camera, numFade * numFade * (3 - 2 * numFade), THREE.MathUtils.clamp(view.dist / 6, 1, 1.9), animTime);
+  docks.update(camera, THREE.MathUtils.clamp(view.dist / 6, 1, 1.9));
   const fr = frustumNow(), ppu = pxPerUnit();
   for (const st of statics) st.update(fr, camera.position, ppu, full);
   budget.update(view.at, dt);

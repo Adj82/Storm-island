@@ -32,9 +32,11 @@ class BoardFrame {
 
   /// Where the page is, from the app's own address, and where tools/art/board3d/add_to_build.sh
   /// puts its models (a versioned folder, so browsers can keep them: see vercel.json). The number
-  /// plaques are the app's own (assets/isles/plaques), which the 2D board has usually fetched.
+  /// plaques and the harbours' resource pictures are the app's own (assets/isles/plaques and
+  /// icons), which the 2D board has usually fetched.
   static const src =
-      'board3d/viewer.html?full=1&embed=1&models=$_models/&plaques=../assets/assets/isles/plaques/&plaqueType=webp';
+      'board3d/viewer.html?full=1&embed=1&models=$_models/&plaques=../assets/assets/isles/plaques/&plaqueType=webp'
+      '&icons=../assets/assets/isles/icons/';
   static const _models = 'models/v2';
 
   final void Function(String type, Object? data) _onMessage;
