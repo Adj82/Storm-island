@@ -15,7 +15,7 @@ class RoomError implements Exception {
 }
 
 abstract class RoomStore {
-  /// Signs in (anonymously) and returns this device's user id.
+  /// Returns this device's user id (the signed-in account).
   Future<String> signIn();
 
   /// The room as it changes; null while it does not exist.

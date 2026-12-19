@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore';
+import { doc, setDoc, getDoc, deleteDoc, collection, query, where, getDocs, limit, Timestamp } from 'firebase/firestore';
 
 const env = await initializeTestEnvironment({
   projectId: 'demo-stormbound',
@@ -11,8 +11,11 @@ const fixtures = JSON.parse(readFileSync('fixtures.json', 'utf8'));
 function shift(m, by) {
   if (!m) return m;
   const r = structuredClone(m);
-  for (const k of ['createdAt', 'deadline', 'updatedAt']) if (r[k]) r[k] += by;
+  for (const k of ['createdAt', 'deadline', 'updatedAt', 'startedAt']) if (r[k]) r[k] += by;
+  if (r.at) r.at = r.at.map((t) => t + by);
   r.seen = Object.fromEntries(Object.entries(r.seen).map(([u, t]) => [u, t + by]));
+  // the app adds this Timestamp when it makes the room (firestore_store.dart, roomKeptFor)
+  r.expireAt = Timestamp.fromMillis(r.createdAt + 400 * 86400e3);
   return r;
 }
 async function seed(code, data) {
@@ -22,7 +25,8 @@ async function seed(code, data) {
     if (data) await setDoc(ref, data);
   });
 }
-const as = (uid) => env.authenticatedContext(uid).firestore();
+const as = (uid, provider = 'google.com') =>
+  env.authenticatedContext(uid, { firebase: { sign_in_provider: provider } }).firestore();
 let pass = 0, failures = [];
 async function check(name, fn, expectOk) {
   try { await (expectOk ? assertSucceeds(fn()) : assertFails(fn())); pass++; }
@@ -38,12 +42,12 @@ for (const [i, f] of fixtures.entries()) {
 
 // 2. Cheating is refused.
 const pick = (label, n = 0) => fixtures.filter((f) => f.label === label)[n];
-async function denied(name, f, uid, mutate, before = f.before) {
+async function denied(name, f, uid, mutate, before = f.before, provider) {
   const by = Date.now() - f.now;
   await seed(f.code, shift(before, by));
   const after = shift(f.after, by);
   mutate(after, by);
-  await check(name, () => setDoc(doc(as(uid), 'rooms', f.code), after), false);
+  await check(name, () => setDoc(doc(as(uid, provider), 'rooms', f.code), after), false);
 }
 const own = pick('own move', 5);
 const ownSeat = own.after.movers.at(-1);
@@ -54,7 +58,11 @@ await denied('rewriting an earlier move', own, own.uid, (a) => { a.actions[0] = 
 await denied('two moves at once', own, own.uid, (a) => { a.actions.push(a.actions.at(-1)); a.movers.push(ownSeat); });
 await denied('changing the seed mid-match', own, own.uid, (a) => { a.seed += 1; });
 await denied('setting someone else as seen', own, own.uid, (a, by) => { a.seen[other] = Date.now(); });
-await denied('deadline far in the future', own, own.uid, (a) => { a.deadline = Date.now() + 3600e3; });
+await denied('a move dated far in the future', own, own.uid, (a) => { a.at[a.at.length - 1] = Date.now() + 3600e3; });
+await denied('a move sent for someone else marked as their own', own, other, (a) => { a.proxy[a.proxy.length - 1] = 0; });
+await denied('an own move marked as sent by someone else', own, own.uid, (a) => { a.proxy[a.proxy.length - 1] = 2; });
+await denied('moving the room\'s deletion date', own, own.uid, (a) => { a.expireAt = Timestamp.fromMillis(a.createdAt + 4000 * 86400e3); });
+await denied('a very long move', own, own.uid, (a) => { a.actions[a.actions.length - 1] = 'x'.repeat(201); });
 const chat = pick('quick chat', 1);
 await denied('saying something for someone else', chat, chat.uid, (a) => { a.say.ben = 'nice@1'; });
 await denied('a long message', chat, chat.uid, (a) => { a.say[chat.uid] = 'x'.repeat(200); });
@@ -72,7 +80,19 @@ await denied('joining a private room and kicking someone', pick('join private', 
 const ends = pick('host ends match');
 await denied('non-host ends the match', ends, 'q2', () => {});
 await denied('host ends the match and names a winner', ends, ends.uid, (a) => { a.winner = 0; });
+const qjoin = pick('quick join');
+await denied('joining a Quick Match and removing everyone else', qjoin, 'mallory', (a) => {
+  a.seatUids = ['mallory']; a.names = ['M']; a.bots = [false]; a.members = ['mallory']; a.host = 'mallory';
+  a.seen = { mallory: Date.now() };
+}, qjoin.after);
+await denied('joining a Quick Match and starting it at once', qjoin, 'mallory', (a, by) => {
+  a.seatUids.push('mallory'); a.names.push('M'); a.bots.push(false); a.members.push('mallory');
+  a.seen.mallory = Date.now(); a.status = 'playing'; a.seed = 12345; a.startedAt = Date.now(); a.deadline = Date.now() + 90000;
+}, qjoin.after);
+await denied('joining a private room and renaming the host', join, join.uid, (a) => { a.names[0] = 'rude'; });
+await denied('a guest account joins a room', join, join.uid, () => {}, undefined, 'anonymous');
 const create = pick('create private');
+
 await denied('creating a room for someone else', create, 'mallory', () => {});
 await denied('creating a room with a match already in it', create, create.uid, (a) => { a.status = 'playing'; });
 
@@ -83,7 +103,7 @@ await denied('creating a room with a match already in it', create, create.uid, (
   const p = pick('join private'); await seed(p.code, shift(p.after, Date.now() - p.now));
   await check('anyone signed in opens a room by code', () => getDoc(doc(as('x'), 'rooms', p.code)), true);
   await check('signed-out cannot read', () => getDoc(doc(env.unauthenticatedContext().firestore(), 'rooms', p.code)), false);
-  await check('Quick Match lists waiting public rooms', () => getDocs(query(collection(as('x'), 'rooms'), where('private', '==', false), where('status', '==', 'lobby'))), true);
+  await check('Quick Match lists waiting public rooms', () => getDocs(query(collection(as('x'), 'rooms'), where('private', '==', false), where('status', '==', 'lobby'), limit(20))), true);
   await check('private rooms cannot be listed', () => getDocs(query(collection(as('x'), 'rooms'), where('private', '==', true))), false);
   await check('rooms cannot be deleted', () => deleteDoc(doc(as(p.uid), 'rooms', p.code)), false);
 }

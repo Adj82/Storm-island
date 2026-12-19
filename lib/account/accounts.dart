@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../core/legal.dart';
 import '../core/prefs.dart';
 import 'account.dart';
 import 'account_store.dart';
@@ -57,6 +58,10 @@ class Accounts extends ChangeNotifier {
 
   /// Signed in with Google and a username picked: allowed to play.
   bool get ready => signedIn && profile != null;
+
+  /// Signed in, but the player has not agreed to the current Terms and Privacy Policy (an
+  /// account from before they were asked, or after they changed): ask before they play.
+  bool get needsConsent => ready && profile!.termsVersion != legalVersion;
 
   /// Signed in with Google but no username picked yet.
   bool get needsProfile => signedIn && profileLoaded && profile == null;
@@ -284,13 +289,62 @@ class Accounts extends ChangeNotifier {
     final why = usernameProblem(u);
     if (why != null) throw AccountError(why);
     final t = now();
-    final p = Profile(uid: uid, name: n, username: u, photo: user?.photo ?? '', lastSeen: t, createdAt: t);
+    // The player ticked "I agree" on the sign-in screen just before; record it with the account.
+    final agreed = Prefs.termsAccepted.value == legalVersion;
+    final p = Profile(
+      uid: uid,
+      name: n,
+      username: u,
+      photo: user?.photo ?? '',
+      lastSeen: t,
+      createdAt: t,
+      termsVersion: agreed ? legalVersion : '',
+      termsAt: agreed ? t : 0,
+    );
     await store.saveProfile(p);
     profile = p;
     profileLoaded = true;
     Prefs.name.value = n;
     _notify();
   }
+
+  /// Records that the player agrees to the current Terms and Privacy Policy.
+  Future<void> agreeToTerms() async {
+    final t = now();
+    await store.recordConsent(_me, legalVersion, t);
+    _mine
+      ..termsVersion = legalVersion
+      ..termsAt = t;
+    Prefs.termsAccepted.value = legalVersion;
+    _notify();
+  }
+
+  /// Everything the game keeps about the signed-in player, for "Your data" in Settings (the
+  /// right to a summary of one's personal data).
+  Map<String, Object?> myData() {
+    final p = _mine;
+    return {
+      'account': {'id': p.uid, 'email': user?.email, 'signedInWith': 'Google'},
+      'profile': {
+        ...p.toMap(),
+        'lastSeen': _iso(p.lastSeen),
+        'createdAt': _iso(p.createdAt),
+        'termsAt': _iso(p.termsAt),
+      },
+      'friends': [for (final f in friends) '@${f.username}'],
+      'friendRequestsToYou': [for (final r in incoming) '@${r.fromUsername}'],
+      'friendRequestsYouSent': [for (final r in outgoing) '@${r.toUsername}'],
+      'invites': [
+        for (final i in invites) {'from': i.fromName, 'room': i.room},
+      ],
+      'matchHistory': [
+        for (final m in history) {'room': m.room, 'won': m.won, 'at': _iso(m.at), 'players': m.players},
+      ],
+    };
+  }
+
+  static String? _iso(int ms) =>
+      ms <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String();
 
   Future<void> rename(String name) async {
     final p = _mine.copy();

@@ -63,13 +63,47 @@ await check('changing your username', () => runTransaction(google('ana'), async 
   tx.update(doc(google('ana'), 'profiles', 'ana'), { name: 'Ana B', username: 'ana_x', photo: '' });
 }), true);
 await check('editing someone else', () => updateDoc(doc(google('ben'), 'profiles', 'ana'), { name: 'Ha' }), false);
+await check('agreeing to new Terms', () => updateDoc(doc(google('ana'), 'profiles', 'ana'), { termsVersion: '2026-12-19.2', termsAt: now }), true);
+await check('a junk consent record', () => updateDoc(doc(google('ana'), 'profiles', 'ana'), { termsVersion: 'x'.repeat(40), termsAt: 'yes' }), false);
 await check('presence', () => updateDoc(doc(google('ana'), 'profiles', 'ana'), { lastSeen: now + 1000 }), true);
-await check('counting a match', () => runTransaction(google('ana'), async (tx) => {
-  const ref = doc(google('ana'), 'users', 'ana', 'matches', 'ROOM01');
+// Finished rooms to count: Ana won ROOM01 (seat 1), Ben won ROOM02; ROOM03 is still running.
+const room = (status, winner) => ({ status, winner, seatUids: ['ben', 'ana', ''], members: ['ben', 'ana'],
+  actions: Array(40).fill('{}') });
+await env.withSecurityRulesDisabled(async (c) => {
+  await setDoc(doc(c.firestore(), 'rooms', 'ROOM01'), room('over', 1));
+  await setDoc(doc(c.firestore(), 'rooms', 'ROOM02'), room('over', 0));
+  await setDoc(doc(c.firestore(), 'rooms', 'ROOM03'), room('playing', -1));
+});
+const count = (uid, code, won, extra = {}) => runTransaction(google(uid), async (tx) => {
+  const ref = doc(google(uid), 'users', uid, 'matches', code);
   await tx.get(ref);
-  tx.set(ref, { won: true, at: now, players: ['Ana', 'Ben', 'Bot'], with: ['ana', 'ben'] });
-  tx.update(doc(google('ana'), 'profiles', 'ana'), { played: increment(1), won: increment(1) });
-}), true);
+  tx.set(ref, { won, at: now, players: ['Ana', 'Ben', 'Bot'], with: ['ana', 'ben'] });
+  tx.update(doc(google(uid), 'profiles', uid), { played: increment(1), won: increment(won ? 1 : 0), lastMatch: code, ...extra });
+});
+await check('counting a match', () => count('ana', 'ROOM01', true), true);
+await check('counting the same match again', () => count('ana', 'ROOM01', true), false);
+await check('counting a win in a match you lost', () => count('ana', 'ROOM02', true), false);
+await check('counting a match still running', () => count('ana', 'ROOM03', false), false);
+await check('counting a match that never was', () => count('ana', 'NOROOM', true), false);
+await check('Cy counts a match he was not in', () => count('cy', 'ROOM02', false), false);
+await check('a win with no match behind it', () => updateDoc(doc(google('ana'), 'profiles', 'ana'),
+  { played: increment(1), won: increment(1), lastMatch: 'FAKE01' }), false);
+await check('counting a lost match', () => count('ana', 'ROOM02', false), true);
+await check('deleting a counted match to count it again', () => deleteDoc(doc(google('ana'), 'users', 'ana', 'matches', 'ROOM01')), false);
+await check('a photo from Google', () => updateDoc(doc(google('ana'), 'profiles', 'ana'),
+  { photo: 'https://lh3.googleusercontent.com/a/abc=s96-c' }), true);
+await check('a photo from anywhere else', () => updateDoc(doc(google('ana'), 'profiles', 'ana'),
+  { photo: 'https://tracker.example/pixel.gif' }), false);
+await check('a photo dressed up as Google', () => updateDoc(doc(google('ana'), 'profiles', 'ana'),
+  { photo: 'https://googleusercontent.com.tracker.example/x.png' }), false);
+await updateDoc(doc(google('ana'), 'profiles', 'ana'), { photo: '' });
+await check('claiming a username your profile does not use', () => setDoc(doc(google('ben'), 'usernames', 'squat_1'), { uid: 'ben' }), false);
+await check('changing username but keeping the old one', () => runTransaction(google('cy'), async (tx) => {
+  await tx.get(doc(google('cy'), 'usernames', 'cy_new'));
+  tx.set(doc(google('cy'), 'usernames', 'cy_new'), { uid: 'cy' });
+  tx.update(doc(google('cy'), 'profiles', 'cy'), { name: 'Cy', username: 'cy_new', photo: '' });
+}), false);
+await check('freeing the username your profile still uses', () => deleteDoc(doc(google('ben'), 'usernames', 'ben_2')), false);
 await check('picking an emblem', () => runTransaction(google('ana'), async (tx) => {
   await tx.get(doc(google('ana'), 'usernames', 'ana_x'));
   tx.update(doc(google('ana'), 'profiles', 'ana'), { name: 'Ana B', username: 'ana_x', photo: '', emblem: 'volcano' });
@@ -80,14 +114,19 @@ await check('a match with ten players', () => setDoc(doc(google('ana'), 'users',
 await check('reading your match history', () => getDocs(query(collection(google('ana'), 'users', 'ana', 'matches'), orderBy('at', 'desc'), limit(20))), true);
 await check('reading someone else\'s history', () => getDocs(collection(google('ben'), 'users', 'ana', 'matches')), false);
 await check('adding ten wins at once', () => updateDoc(doc(google('ana'), 'profiles', 'ana'), { played: increment(10), won: increment(10) }), false);
-await check('a guest reads a profile', () => getDoc(doc(guest('gus'), 'profiles', 'ana')), true);
+await check('a guest cannot read profiles', () => getDoc(doc(guest('gus'), 'profiles', 'ana')), false);
 await check('signed-out cannot read profiles', () => getDoc(doc(env.unauthenticatedContext().firestore(), 'profiles', 'ana')), false);
 await check('username search', () => getDocs(query(collection(google('ben'), 'profiles'),
   where('username', '>=', 'an'), where('username', '<', 'an'), orderBy('username'), limit(20))), true);
 await check('listing every profile', () => getDocs(collection(google('ben'), 'profiles')), false);
 
 // ---- Friend requests and friends ----
-const req = (from, to) => ({ from, to, fromName: from, fromUsername: `${from}_u`, fromPhoto: '', toName: to, toUsername: `${to}_u`, createdAt: now });
+// The names on a request must be the real ones from both profiles.
+const real = { ana: ['Ana B', 'ana_x'], ben: ['Ben', 'ben_2'], cy: ['Cy', 'cy_3'], gus: ['Gus', 'gus_4'], nobody: ['N', 'nobody'] };
+const req = (from, to) => ({ from, to, fromName: real[from][0], fromUsername: real[from][1], fromPhoto: '',
+  toName: real[to][0], toUsername: real[to][1], createdAt: now });
+await check('a request under someone else\'s name', () => setDoc(doc(google('cy'), 'friendRequests', 'cy_ben'),
+  { ...req('cy', 'ben'), fromName: 'Ana B', fromUsername: 'ana_x' }), false);
 await check('Ana asks Ben', () => setDoc(doc(google('ana'), 'friendRequests', 'ana_ben'), req('ana', 'ben')), true);
 await check('a guest cannot ask', () => setDoc(doc(guest('gus'), 'friendRequests', 'gus_ben'), req('gus', 'ben')), false);
 await check('asking in someone else\'s name', () => setDoc(doc(google('cy'), 'friendRequests', 'ana_cy'), req('ana', 'cy')), false);
@@ -120,7 +159,8 @@ await check('Cy asks Ben, Ben declines', async () => {
 }, true);
 
 // ---- Invites ----
-const inv = (from, to) => ({ from, to, fromName: from, room: 'ABC123', createdAt: now });
+const inv = (from, to) => ({ from, to, fromName: real[from][0], room: 'ABC123', createdAt: now });
+await check('an invite under another name', () => setDoc(doc(google('ana'), 'invites', 'ana_ben'), { ...inv('ana', 'ben'), fromName: 'Ben' }), false);
 await check('Ana invites her friend Ben', () => setDoc(doc(google('ana'), 'invites', 'ana_ben'), inv('ana', 'ben')), true);
 await check('a newer invite replaces it', () => setDoc(doc(google('ana'), 'invites', 'ana_ben'), { ...inv('ana', 'ben'), room: 'XYZ789' }), true);
 await check('Cy cannot invite Ben (not friends)', () => setDoc(doc(google('cy'), 'invites', 'cy_ben'), inv('cy', 'ben')), false);
@@ -135,8 +175,8 @@ await check('Ben removes Ana', () => {
 await check('Cy cannot delete Ana\'s profile', () => deleteDoc(doc(google('cy'), 'profiles', 'ana')), false);
 await check('Ana deletes her account data', () => {
   const db = google('ana');
-  return writeBatch(db).delete(doc(db, 'users', 'ana', 'matches', 'ROOM01')).delete(doc(db, 'usernames', 'ana_x'))
-    .delete(doc(db, 'profiles', 'ana')).commit();
+  return writeBatch(db).delete(doc(db, 'profiles', 'ana')).delete(doc(db, 'users', 'ana', 'matches', 'ROOM01'))
+    .delete(doc(db, 'users', 'ana', 'matches', 'ROOM02')).delete(doc(db, 'usernames', 'ana_x')).commit();
 }, true);
 
 console.log(`accounts: ${pass} passed, ${failures.length} failed`);

@@ -27,6 +27,13 @@ Future<String?> _start() async {
   }
 }
 
+/// When Firestore deletes a room by itself (a TTL policy on `rooms.expireAt`, set up in the
+/// Firebase console): 400 days after it was made. India's DPDP Rules ask for logs to be kept a
+/// year; after that a finished match is no longer needed. Kept in step with firestore.rules.
+const roomKeptFor = Duration(days: 400);
+
+Timestamp expireAt(Room r) => Timestamp.fromMillisecondsSinceEpoch(r.createdAt + roomKeptFor.inMilliseconds);
+
 class FirestoreRoomStore implements RoomStore {
   FirestoreRoomStore({FirebaseFirestore? db, FirebaseAuth? auth})
     : _db = db ?? FirebaseFirestore.instance,
@@ -39,8 +46,10 @@ class FirestoreRoomStore implements RoomStore {
 
   @override
   Future<String> signIn() async {
-    final user = _auth.currentUser ?? (await _auth.signInAnonymously()).user;
-    if (user == null) throw const RoomError('Could not sign in.');
+    // Online play needs a Google account (the app signs in before anything else); guest
+    // accounts are refused by the database rules.
+    final user = _auth.currentUser;
+    if (user == null || user.isAnonymous) throw const RoomError('Sign in with Google to play online.');
     return user.uid;
   }
 
@@ -55,7 +64,7 @@ class FirestoreRoomStore implements RoomStore {
         final ref = _rooms.doc(code);
         final snap = await tx.get(ref);
         final room = snap.exists ? Room.fromMap(snap.data()!) : null;
-        return body(room, (r) => tx.set(ref, r.toMap()));
+        return body(room, (r) => tx.set(ref, {...r.toMap(), 'expireAt': expireAt(r)}));
       });
     } on FirebaseException catch (e) {
       if (e.code == 'permission-denied') throw const RoomError('The server refused that change.');

@@ -33,10 +33,16 @@ The home screen's top-right button opens it, with a badge for waiting requests a
 | `users/{uid}/matches/{room}` | won, when, players' names, other players' uids; each counts once | its owner |
 | `invites/{from}_{to}` | a room code for a friend | the sender, to friends only |
 
-The rules in `firestore.rules` check all of this, including that guests cannot have a
-profile and that a friendship can only be written by the person who received the request.
-As with rooms, the record is written by the player's own device, so a modded client could
-inflate its wins by one per match.
+The rules in `firestore.rules` check all of this, including that guests cannot read or write
+any of it, that a friendship can only be written by the person who received the request, that
+the names and photo on a request or invite are the sender's real ones, that a profile photo is
+a Google one, and that each account holds one username at a time.
+
+A match only counts with its record: the profile's `played`/`won` go up by one only together
+with a new `users/{uid}/matches/{room}` (named in the profile's `lastMatch`), and that record
+is only allowed for a finished room the player sat in to the end, with `won` matching the
+room's winner. Records can only be deleted with the whole account. A modified app could still
+fake a whole room to win in, so ranks are hard to fake, not impossible.
 
 Signing in with Google upgrades a guest's account in place (same uid), so a room seat the
 guest already had stays theirs. If that Google account already has an account here, the game
