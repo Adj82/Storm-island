@@ -80,7 +80,7 @@ function coastDistance(x, z, centres) {
 
 const GLSL_PARS = /* glsl */`
 uniform sampler2D uWaves, uCoast;
-uniform float uSeaTime, uFlash;
+uniform float uSeaTime, uFlash, uUnrest;
 uniform vec2 uWind;
 varying vec3 vSeaWorld;
 float seaFoam;
@@ -92,6 +92,7 @@ export function makeSea(materials) {
     uCoast: { value: null },
     uSeaTime: { value: 0 },
     uFlash: { value: 0 },
+    uUnrest: { value: 0 },           // a Flood coming: the surf runs higher and rougher (0..1)
     uWind: wind.dir,
   };
   const coastData = new Uint8Array(CN * CN);
@@ -119,13 +120,13 @@ export function makeSea(materials) {
           float nB = texture2D(uWaves, w * 0.61 - uWind.yx * uSeaTime * 0.02).a;
           float n = nA * 0.6 + nB * 0.4;
           // the surf: hugging the wall, swelling and ebbing (slow, out of step along the coast)
-          float surge = 0.5 + 0.5 * sin(uSeaTime * 1.1 + nA * 9.0);
-          float surf = smoothstep(0.04 + 0.06 * surge, 0.0, d) * smoothstep(0.28, 0.68, n + 0.3 * surge);
+          float surge = 0.5 + 0.5 * sin(uSeaTime * (1.1 + 0.5 * uUnrest) + nA * 9.0);
+          float surf = smoothstep(0.04 + 0.06 * surge + 0.08 * uUnrest, 0.0, d) * smoothstep(0.28 - 0.1 * uUnrest, 0.68, n + 0.3 * surge);
           // the lines rolling in: bands moving toward the shore, broken up, fading near it and far out
           float ph = d * 9.0 + uSeaTime * 0.8 - nB * 4.0;
           float band = smoothstep(0.86, 0.99, sin(ph)) * smoothstep(0.5, 0.78, n);
-          float lines = band * smoothstep(0.08, 0.18, d) * smoothstep(0.7, 0.25, d);
-          seaFoam = clamp(surf + lines * 0.45, 0.0, 1.0);
+          float lines = band * smoothstep(0.08, 0.18, d) * smoothstep(0.7 + 0.4 * uUnrest, 0.25, d);
+          seaFoam = clamp(surf + lines * (0.45 + 0.3 * uUnrest), 0.0, 1.0);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.38, 0.43), seaFoam);
         }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, seaFoam);')
@@ -136,7 +137,7 @@ export function makeSea(materials) {
           vec2 dw = uWind * uSeaTime;
           vec3 a = texture2D(uWaves, w * 0.18 + dw * 0.020).xyz * 2.0 - 1.0;
           vec3 b = texture2D(uWaves, vec2(w.y, -w.x) * 0.47 + dw.yx * 0.031).xyz * 2.0 - 1.0;
-          vec2 slope = (a.xy * 0.6 + vec2(-b.y, b.x) * 0.4) * 0.16;
+          vec2 slope = (a.xy * 0.6 + vec2(-b.y, b.x) * 0.4) * (0.16 + 0.1 * uUnrest);
           slope *= 1.0 - seaFoam * 0.7;               // foam lies flat-ish and matt
           vec3 nw = normalize(vec3(slope.x, 1.0, slope.y));
           normal = normalize((viewMatrix * vec4(nw, 0.0)).xyz);
@@ -158,6 +159,8 @@ export function makeSea(materials) {
       }
       coast.needsUpdate = true;
     },
+    // a Flood coming: 0 calm .. 1 running high and rough
+    setUnrest(v) { uniforms.uUnrest.value = v; },
     // t: seconds; flash: the sky's lightning (0..1.4)
     update(t, flash = 0) {
       uniforms.uSeaTime.value = t;

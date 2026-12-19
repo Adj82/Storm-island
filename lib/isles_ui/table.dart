@@ -379,20 +379,26 @@ class TableCubit extends Cubit<TableState> {
 
   /// How long a bot waits after [last] before its next move, so people can follow the play:
   /// longest after a roll (the dice tumble, then the harvest flies to each player).
-  Duration pauseAfter(Action? last) =>
-      botDelay *
-      switch (Prefs.botSpeed.value) {
-        'relaxed' => 1.5,
-        'quick' => 0.45,
-        _ => 1.0,
-      } *
-      switch (last) {
-        Roll() => 4.2,
-        PlaceTotem() || PlayCard() || BuyCard() => 2.6,
-        BuildPassage() || BuildInn() || BuildGuildhall() || Expedition() || BankTrade() => 2.2,
-        EndTurn() || PlacePassage() => 1.8,
-        _ => 1.5,
-      };
+  Duration pauseAfter(Action? last) {
+    final pause =
+        botDelay *
+        switch (Prefs.botSpeed.value) {
+          'relaxed' => 1.5,
+          'quick' => 0.45,
+          _ => 1.0,
+        } *
+        switch (last) {
+          Roll() => 4.2,
+          PlaceTotem() || PlayCard() || BuyCard() => 2.6,
+          BuildPassage() || BuildInn() || BuildGuildhall() || Expedition() || BankTrade() => 2.2,
+          EndTurn() || PlacePassage() => 1.8,
+          _ => 1.5,
+        };
+    // a disaster plays out over the island first (whatever the bots' speed)
+    final struck = botDelay > Duration.zero ? game.justStruck : null;
+    final disaster = struck == null ? Duration.zero : disasterPause(struck.kind);
+    return pause > disaster ? pause : disaster;
+  }
 
   void _botMove() {
     if (isClosed || game.isOver || !isBot(game.actor) || teaching) return;

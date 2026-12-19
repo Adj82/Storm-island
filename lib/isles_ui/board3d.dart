@@ -195,9 +195,13 @@ class _Board3DState extends State<Board3D> {
       return;
     }
     if (widget.version != old.version) {
-      _frame.send('state', board3dState(g));
       final events = board3dEvents(_snap, g);
-      if (events.isNotEmpty) _frame.send('events', events);
+      // a disaster goes first: the board plays it over the state as it was, and the outcome (the
+      // flooded land, the fallen Inns) settles in as the animation hides the change
+      final disaster = events.any((e) => e['kind'] == 'strike' || e['kind'] == 'reckoning');
+      if (disaster) _frame.send('events', events);
+      _frame.send('state', board3dState(g));
+      if (events.isNotEmpty && !disaster) _frame.send('events', events);
       _snap = BoardSnapshot.of(g);
     }
     if (widget.targets != old.targets || widget.player != old.player || widget.version != old.version) {

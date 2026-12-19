@@ -36,10 +36,12 @@ Map<String, Object?> board3dState(Game g) {
     ],
     'ruins': [for (final v in g.ruins) v.toJson()],
     'totem': g.totem?.toJson(),
-    // only the tiles not at normal output: 0 (cracked plaque) or 2 (glowing)
+    // only the tiles not at normal output: 0 (cracked plaque, and the land flooded or under ash)
+    // or 2 (glowing, and the land rich), with the disaster that did it
     'output': [
       for (final t in g.tiles.values)
-        if (t.number != null && t.multiplier(g.round) != 1) {'hex': t.hex.toJson(), 'x': t.multiplier(g.round)},
+        if (t.number != null && t.multiplier(g.round) != 1)
+          {'hex': t.hex.toJson(), 'x': t.multiplier(g.round), 'cause': t.activeEffect(g.round)?.cause.name},
     ],
     'current': g.current,
     'next': next == null
@@ -47,6 +49,8 @@ Map<String, Object?> board3dState(Game g) {
         : {
             'kind': next.kind.name,
             'tiles': [for (final h in g.nextTiles) h.toJson()],
+            // where a Volcano will blow (its smoke shows already)
+            'crater': next.crater?.toJson(),
             // tiles a Tide Turner will make Rich
             'turned': [for (final h in g.turned) h.toJson()],
           },
@@ -66,6 +70,12 @@ Map<String, Object?> board3dTargets(BoardTargets t, int player) => {
     for (final MapEntry(key: h, value: label) in t.tiles.entries) {'hex': h.toJson(), 'label': label},
   ],
 };
+
+/// What the Reckoning did to each building standing [before] it (game.dart _strike): a Ward
+/// holds (and is spent), a Guildhall crumbles to an Inn, a Home Inn stands, any other Inn falls.
+List<Map<String, Object?>> reckoningHits(BoardSnapshot before) => [
+  for (final h in before.reckoningHits) {'at': h.at.toJson(), 'owner': h.owner, 'home': h.home, 'what': h.what},
+];
 
 /// The animations for going from [before] to [g]'s state, in order. The state message already
 /// shows the result; these only add movement on top.
@@ -99,7 +109,7 @@ List<Map<String, Object?>> board3dEvents(BoardSnapshot before, Game g) {
   }
   final last = g.lastEvent;
   if (last != null && !identical(last, before.last)) {
-    if (last.kind == EventKind.reckoning) out.add({'kind': 'reckoning'});
+    if (last.kind == EventKind.reckoning) out.add({'kind': 'reckoning', 'hits': reckoningHits(before)});
     if (last.kind == EventKind.volcano && last.crater != null)
       out.add({'kind': 'eruption', 'crater': last.crater!.toJson()});
   }

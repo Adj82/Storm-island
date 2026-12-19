@@ -196,6 +196,8 @@ export async function loadPieceKit(loader, url) {
 
 // ---- the pieces on the board ---------------------------------------------------------------------
 // list: [{ kind, player, at: Vector3 (world, on the ground), rot (about y) }]
+const IDENTITY = new THREE.Matrix4();
+
 export function makePieces(scene, kit, playerHexes) {
   const group = new THREE.Group();
   group.name = 'pieces';
@@ -225,8 +227,10 @@ export function makePieces(scene, kit, playerHexes) {
         it.matrix = new THREE.Matrix4().compose(it.at, q.setFromAxisAngle(Y, it.rot || 0), Array.isArray(sc) ? new THREE.Vector3(...sc) : one.clone().setScalar(sc));
         if (!byKind.has(it.kind)) byKind.set(it.kind, []);
         byKind.get(it.kind).push(i);
+        it.slots = []; it.pose = null;
         const a = new THREE.Object3D();                       // where the piece's halos are
         a.matrixWorld.copy(it.matrix);
+        it.anchor = a;
         a.matrixAutoUpdate = false;
         anchors.push({ obj: a, type: 'piece:' + it.kind,
           halo: it.kind === 'totem' ? { ...HALO, size: 0.7, glow: () => api.totemGlow / 2.2 } : HALO });
@@ -237,6 +241,7 @@ export function makePieces(scene, kit, playerHexes) {
         for (const part of k.parts) {
           const im = new THREE.InstancedMesh(part.geo, part.mat, idx.length);
           idx.forEach((li, i) => {
+            (list[li].slots ??= []).push({ im, i, part });
             im.setMatrixAt(i, m4.multiplyMatrices(list[li].matrix, part.rel));
             if (part.owner) im.setColorAt(i, owner[list[li].player] || owner[0]);
           });
@@ -250,7 +255,7 @@ export function makePieces(scene, kit, playerHexes) {
           group.add(im);
           meshes.push(im);
         }
-        for (const s of k.smoke) for (const li of idx) chimneys.push({ top: s.clone().applyMatrix4(list[li].matrix), p: rnd(li, 3) * 40 });
+        for (const s of k.smoke) for (const li of idx) chimneys.push({ top: s.clone().applyMatrix4(list[li].matrix), p: rnd(li, 3) * 40, li });
       }
       // the turn glow's light pools, one per owned piece
       const owned = list.map((it, i) => i).filter((i) => list[i].player != null && list[i].kind !== 'totem');
@@ -283,6 +288,21 @@ export function makePieces(scene, kit, playerHexes) {
     flashTotem() { flashAt = uT.value; },
     // a new turn: [player]'s pieces glow in their colour for a moment
     turnGlow(player) { turnAt = uT.value; uTurn.value.x = player; },
+    // A building's pose for a moment (the Reckoning bringing it down): [m] in its own frame, null
+    // for its rest; hide: gone. The next set() puts everything back as the list says.
+    pose(key, m, hide = false) {
+      const it = list.find((x) => x.key === key && BUILDINGS.has(x.kind));
+      if (!it) return;
+      it.pose = hide ? new THREE.Matrix4().makeScale(0, 0, 0) : m ? m.clone() : null;
+      const base = it.pose ? new THREE.Matrix4().multiplyMatrices(it.matrix, it.pose) : it.matrix;
+      for (const { im, i, part } of it.slots) {
+        if (part.move === 'vane') continue;                  // the vanes follow in update()
+        im.setMatrixAt(i, m4.multiplyMatrices(base, part.rel));
+        im.instanceMatrix.needsUpdate = true;
+      }
+      // its halos sink with it (out of sight below the ground once it is down)
+      it.anchor.matrixWorld.copy(hide ? new THREE.Matrix4().makeTranslation(0, -5, 0).multiply(it.matrix) : base);
+    },
     // which piece a ray hits: its index in the list, or -1
     pick(raycaster) {
       const hit = raycaster.intersectObjects(meshes, false)[0];
@@ -305,13 +325,14 @@ export function makePieces(scene, kit, playerHexes) {
           const g = gustCPU(it.at.x, it.at.z, t);
           const a = Math.atan2(d.y, -d.x) - (it.rot || 0)
             + 0.45 * Math.sin(t * 0.37 + li) * Math.sin(t * 0.61 + li * 2.3) * (1 - g) + 0.07 * Math.sin(t * 9 + li) * g;
-          im.setMatrixAt(i, m4.multiplyMatrices(it.matrix, part.rel).multiply(rotY.makeRotationY(a)));
+          im.setMatrixAt(i, m4.multiplyMatrices(it.matrix, it.pose || IDENTITY).multiply(part.rel).multiply(rotY.makeRotationY(a)));
         });
         im.instanceMatrix.needsUpdate = true;
       }
       // smoke from the chimneys, bent over by the wind
-      chimneys.forEach(({ top, p }, c) => {
+      chimneys.forEach(({ top, p, li }, c) => {
         const g = gustCPU(top.x, top.z, t), sp = smoke, o = c * SMOKE_N;
+        if (list[li].pose) { for (let j = 0; j < SMOKE_N; j++) sp.alpha[o + j] = 0; return; }   // brought down: no smoke
         for (let j = 0; j < SMOKE_N; j++) {
           const i = o + j;
           const age = (((t + p) / SMOKE_LIFE + j / SMOKE_N) % 1 + 1) % 1;

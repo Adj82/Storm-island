@@ -16,6 +16,14 @@ import 'look.dart';
 class BoardSnapshot {
   BoardSnapshot.of(Game g)
     : buildings = {for (final e in g.buildings.entries) e.key: (e.value.owner, e.value.guildhall)},
+      warded = {
+        for (final e in g.buildings.entries)
+          if (e.value.warded) e.key,
+      },
+      homes = {
+        for (final e in g.buildings.entries)
+          if (e.value.home) e.key,
+      },
       passages = Map.of(g.passages),
       totem = g.totem,
       effects = {for (final t in g.tiles.values) t.hex: t.effect},
@@ -27,6 +35,9 @@ class BoardSnapshot {
       over = g.phase == Phase.over;
 
   final Map<Vertex, (int, bool)> buildings;
+
+  /// The buildings a Storm Ward guards, and the Home Inns: what the Reckoning cannot touch.
+  final Set<Vertex> warded, homes;
   final Map<Edge, int> passages;
   final Hex? totem;
   final Map<Hex, TileEffect?> effects;
@@ -43,6 +54,33 @@ class BoardSnapshot {
 
   bool _reckoningIn(Game g) => !identical(g.lastEvent, last) && g.lastEvent?.kind == EventKind.reckoning;
 
+  /// What the Reckoning did to each building standing here (game.dart _strike): a Ward holds
+  /// (and is spent), a Guildhall crumbles to an Inn, a Home Inn stands, any other Inn falls. In
+  /// the order the storm strikes them: round the island (as the 3D board, disasters.js).
+  List<ReckoningHit> get reckoningHits {
+    final hits = [
+      for (final MapEntry(key: v, value: (owner, guildhall)) in buildings.entries)
+        ReckoningHit(
+          v,
+          owner,
+          home: homes.contains(v),
+          what: warded.contains(v)
+              ? 'ward'
+              : guildhall
+              ? 'crumble'
+              : homes.contains(v)
+              ? 'home'
+              : 'fall',
+        ),
+    ];
+    double angle(ReckoningHit h) {
+      final (x, z) = _world(h.at);
+      return math.atan2(z, x);
+    }
+
+    return hits..sort((a, b) => angle(a).compareTo(angle(b)));
+  }
+
   /// The sounds for going from [this] to [g]'s state: each a name in assets/sounds and a delay
   /// in seconds, timed with the animations [changesTo] makes.
   List<(String, double)> soundsTo(Game g) {
@@ -52,7 +90,7 @@ class BoardSnapshot {
       return before == null || (e.value.guildhall && !before.$2);
     });
     if (built || g.passages.keys.any((e) => !passages.containsKey(e))) cues.add(('isles_build', 0));
-    if (buildings.keys.any((v) => !g.buildings.containsKey(v))) cues.add(('isles_ruin', 0.3));
+    if (!_reckoningIn(g) && buildings.keys.any((v) => !g.buildings.containsKey(v))) cues.add(('isles_ruin', 0.3));
     if (g.totem != totem && g.totem != null && totem != null) cues.add(('isles_build', 0.2));
     final newRoll = g.rolled && (!rolled || turn != (g.round, g.current));
     if (g.dice case (final a, final b) when newRoll) {
@@ -73,18 +111,24 @@ class BoardSnapshot {
       for (final t in g.tiles.values)
         if (t.effect case final e? when !identical(e, effects[t.hex])) e.cause,
     };
-    if (struck.contains(EventKind.flood) || struck.contains(EventKind.reckoning)) cues.add(('isles_flood', 0));
-    if (struck.contains(EventKind.volcano) || struck.contains(EventKind.reckoning)) cues.add(('isles_volcano', 0));
+    // as the wave breaks over the coast; as the crater blows
+    if (struck.contains(EventKind.flood)) cues.add(('isles_flood', 1.4));
+    if (struck.contains(EventKind.volcano)) cues.add(('isles_volcano', 0.4));
     if (g.offer != null && !identical(g.offer, offer)) cues.add(('offer', 0));
     if (g.offer == null && offer != null && g.log.isNotEmpty && g.log.last.contains('accepts')) cues.add(('deal', 0));
     if (_reckoningIn(g)) {
+      // the storm gathering, then its first bolts and the buildings coming down
       cues
-        ..add(('isles_thunder', 0))
-        ..add(('isles_volcano', 0.4));
+        ..add(('isles_volcano', 0))
+        ..add(('isles_thunder', 1.1));
+      if (buildings.length > 3) cues.add(('isles_thunder', 2.2));
+      if (buildings.keys.any((v) => !g.buildings.containsKey(v))) cues.add(('isles_ruin', 1.4));
     }
     if (g.next != null && next == null) cues.add(('isles_thunder', 0.2));
     if (g.phase == Phase.over && !over) cues.add(('win', 0.8));
-    if (g.phase == Phase.play && turn.$2 != g.current && !newRoll) cues.add(('isles_turn', struck.isEmpty ? 0 : 1.2));
+    if (g.phase == Phase.play && turn.$2 != g.current && !newRoll) {
+      cues.add(('isles_turn', struck.isNotEmpty || _reckoningIn(g) ? 4.6 : 0));
+    }
     return cues;
   }
 
@@ -100,8 +144,11 @@ class BoardSnapshot {
     for (final MapEntry(key: e, value: p) in g.passages.entries) {
       if (!passages.containsKey(e)) fx.add(BuildFx.side(now, e, Look.player(p)));
     }
-    for (final v in buildings.keys) {
-      if (!g.buildings.containsKey(v)) fx.add(RuinFx(now + 0.3, v));
+    final reckoning = _reckoningIn(g);
+    if (!reckoning) {
+      for (final v in buildings.keys) {
+        if (!g.buildings.containsKey(v)) fx.add(RuinFx(now + 0.3, v));
+      }
     }
     if (g.totem != totem && g.totem != null) fx.add(TotemFx(now, totem, g.totem!));
     final newRoll = g.rolled && (!rolled || turn != (g.round, g.current));
@@ -124,27 +171,46 @@ class BoardSnapshot {
         }
       }
     }
-    var strikes = 0;
-    for (final t in g.tiles.values) {
-      final e = t.effect;
-      if (e != null && !identical(e, effects[t.hex])) {
-        fx.add(StrikeFx(now + strikes * 0.07, t.hex, e.cause));
-        strikes++;
+    // A disaster, played out as on the 3D board (disasters.js), on the same timeline.
+    final struck = [
+      for (final t in g.tiles.values)
+        if (t.effect case final e? when !identical(e, effects[t.hex])) t,
+    ];
+    final crater = g.lastEvent?.kind == EventKind.volcano ? g.lastEvent?.crater : null;
+    if (struck.isNotEmpty && struck.first.effect!.cause == EventKind.flood) {
+      // the sky darkens, a wave rolls in from the sea and breaks over the coast; the water floods
+      // the struck tiles (later further inland) and drains
+      fx
+        ..add(FlashFx(now, const Color(0xFF07111C), 0.32, 4.6))
+        ..add(SurgeFx(now));
+      for (final t in struck) {
+        final (x, z) = _hexWorld(t.hex);
+        final inland = math.max(0.0, 3.6 - (math.sqrt(x * x + z * z) + 0.87)) * 0.45;
+        fx.add(StrikeFx(now + 1.75 + inland, t.hex, EventKind.flood, rich: t.multiplier(g.round) == 2));
       }
-    }
-    final erupted = g.lastEvent?.kind == EventKind.volcano ? g.lastEvent?.crater : null;
-    if (strikes > 0 && erupted != null) {
+    } else if (struck.isNotEmpty && crater != null) {
+      // the crater blows; lava lands on each struck tile in turn, nearest first
+      final (cx, cz) = _hexWorld(crater);
+      final lands = <(Hex, double)>[];
+      for (final t in struck) {
+        final (x, z) = _hexWorld(t.hex);
+        final land = 1.5 + 0.4 * math.min(math.sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz)), 3.5);
+        lands.add((t.hex, land));
+        fx.add(StrikeFx(now + land, t.hex, EventKind.volcano, rich: t.multiplier(g.round) == 2));
+      }
       fx
-        ..add(EruptionFx(now, erupted))
-        ..add(FlashFx(now, const Color(0xFFFF8A3A), 0.25, 0.7));
-    } else if (strikes > 0) {
-      if (g.lastEvent?.kind == EventKind.flood) fx.add(SurgeFx(now));
-      fx.add(FlashFx(now, const Color(0xFFD8E6FF), 0.22, 0.5));
+        ..add(FlashFx(now, const Color(0xFF1C0A04), 0.28, 4.6))
+        ..add(EruptionFx(now, crater, lands));
     }
-    if (_reckoningIn(g)) {
-      fx
-        ..add(FlashFx(now, const Color(0xFF000000), 0.55, 3.0))
-        ..add(ReckoningFx(now, g.tiles.keys.toList()));
+    if (reckoning) {
+      // a violet storm; lightning strikes each building in turn
+      final hits = reckoningHits;
+      final gap = hits.isEmpty ? 0.25 : math.min(0.25, 2.6 / hits.length);
+      for (var i = 0; i < hits.length; i++) {
+        hits[i].time = 1.15 + i * gap;
+        if (hits[i].what == 'fall') fx.add(RuinFx(now + hits[i].time + 0.05, hits[i].at));
+      }
+      fx.add(ReckoningFx(now, hits, (hits.isEmpty ? 1.15 : hits.last.time) + 2.4));
     }
     if (g.next != null && next == null) fx.add(FlashFx(now, Look.event(g.next!.kind), 0.12, 0.9));
     return fx;
@@ -393,71 +459,114 @@ class TotemFx extends Fx {
   }
 }
 
-/// A disaster striking a tile: a surge of water, or a burst of fire and falling embers.
+/// A building the Reckoning strikes: what happens to it ('fall', 'crumble', or a shield turns
+/// the bolt: 'ward', 'home'), and when (seconds into the storm).
+class ReckoningHit {
+  ReckoningHit(this.at, this.owner, {required this.home, required this.what});
+  final Vertex at;
+  final int owner;
+  final bool home;
+  final String what;
+  double time = 0;
+}
+
+const _sqrt3 = 1.7320508075688772;
+
+/// A hex's centre and a corner in world units (as [BoardLayout] and the 3D board place them).
+(double, double) _hexWorld(Hex h) => (_sqrt3 * (h.q + h.r / 2), 1.5 * h.r);
+(double, double) _world(Vertex v) {
+  final (ax, az) = _hexWorld(v.a);
+  final (bx, bz) = _hexWorld(v.b);
+  final (cx, cz) = _hexWorld(v.c);
+  return ((ax + bx + cx) / 3, (az + bz + cz) / 3);
+}
+
+/// A disaster reaching a tile. A Flood: the water rushes in from the sea's side behind a line of
+/// foam, lies on the land and drains. A Volcano: the lava lands, the ground flares and cools,
+/// embers splash. A tile left making double glints with gold as it settles.
 class StrikeFx extends Fx {
-  StrikeFx(double start, this.hex, this.cause) : super(start, 2.4);
+  StrikeFx(double start, this.hex, this.cause, {this.rich = false})
+    : super(start, cause == EventKind.flood ? 2.6 : 2.4);
   final Hex hex;
   final EventKind cause;
+  final bool rich;
 
   @override
   void paint(Canvas c, BoardLayout l, Size size, double t) {
     final u = l.unit;
     final centre = l.hex(hex);
     final shape = Path()..addPolygon(l.outline(hex), true);
-    final colour = Look.event(cause);
-    final surge = _bump(t, 0.15, 0.7);
-    c.drawPath(shape, Paint()..color = colour.withValues(alpha: surge * (cause == EventKind.volcano ? 0.14 : 0.16)));
+    final s = t * duration;
     if (cause == EventKind.flood) {
-      // the water climbs over the tile from its seaward side, a line of foam on its crest
-      final rise = _easeOut((t / 0.55).clamp(0.0, 1.0));
-      final ebb = t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1.0;
-      final box = shape.getBounds();
-      final crest = box.bottom - box.height * rise;
+      // from the sea's side: away from the island's middle (from below for the middle tile)
+      var d = centre - l.center;
+      d = d.distance < 1 ? const Offset(0, 1) : d / d.distance;
+      final across = Offset(-d.dy, d.dx);
+      final r = u * 1.05;
+      final rise = _easeOut((s / 0.4).clamp(0.0, 1.0));
+      final body = 1 - ((s - 1.1) / 1.0).clamp(0.0, 1.0);
+      final crest = centre + d * (r - 2 * r * rise);
       c
         ..save()
         ..clipPath(shape);
-      final water = Rect.fromLTRB(box.left, crest, box.right, box.bottom);
-      c.drawRect(
-        water,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              const Color(0xFF7FD3F0).withValues(alpha: 0.55 * ebb),
-              const Color(0xFF1C6C93).withValues(alpha: 0.35 * ebb),
-            ],
-          ).createShader(water),
-      );
-      final foam = Path()..moveTo(box.left, crest);
-      for (var x = 0.0; x <= box.width; x += u * 0.08) {
-        foam.lineTo(box.left + x, crest + math.sin(x / u * 9 + t * 14) * u * 0.035);
+      if (body > 0) {
+        final water = Path()
+          ..addPolygon([
+            crest + across * r * 1.3,
+            crest - across * r * 1.3,
+            crest - across * r * 1.3 + d * r * 3,
+            crest + across * r * 1.3 + d * r * 3,
+          ], true);
+        c
+          ..drawPath(water, Paint()..color = const Color(0xFF081820).withValues(alpha: 0.6 * body))
+          ..drawPath(
+            water,
+            Paint()
+              ..blendMode = BlendMode.screen
+              ..shader = LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  const Color(0xFF7896AA).withValues(alpha: 0.26 * body),
+                  const Color(0x00000000),
+                ],
+              ).createShader(shape.getBounds()),
+          );
+        // the foam at its edge while it runs in
+        final foam = (1 - ((s - 0.3) / 0.5).clamp(0.0, 1.0)) * body;
+        if (foam > 0) {
+          final line = Path();
+          for (var k = 0; k <= 18; k++) {
+            final p = crest + across * r * (1.3 - 2.6 * k / 18) + d * (u * 0.035 * math.sin(k * 1.7 + s * 12));
+            k == 0 ? line.moveTo(p.dx, p.dy) : line.lineTo(p.dx, p.dy);
+          }
+          c.drawPath(
+            line,
+            Paint()
+              ..color = const Color(0xFFE8F4FA).withValues(alpha: 0.6 * foam)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.06
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.03),
+          );
+        }
+        // ripples while it lies
+        for (var i = 0; i < 2; i++) {
+          final k = ((s - 0.4 - i * 0.3) / 1.0).clamp(0.0, 1.0);
+          if (k <= 0 || k >= 1) continue;
+          final rr = u * (0.15 + 0.6 * k);
+          c.drawOval(
+            Rect.fromCenter(center: centre, width: rr * 2, height: rr * 2 * l.squash),
+            Paint()
+              ..color = const Color(0xFFD5F4FF).withValues(alpha: (1 - k) * 0.25 * body)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.02,
+          );
+        }
       }
-      c
-        ..drawPath(
-          foam,
-          Paint()
-            ..color = const Color(0xFFF2FBFF).withValues(alpha: 0.85 * ebb)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.035
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.01),
-        )
-        ..restore();
-      for (var i = 0; i < 3; i++) {
-        final k = (t * 1.4 - i * 0.18).clamp(0.0, 1.0);
-        if (k <= 0 || k >= 1) continue;
-        final r = u * (0.2 + 0.85 * k);
-        c.drawOval(
-          Rect.fromCenter(center: centre, width: r * 2, height: r * 2 * l.squash),
-          Paint()
-            ..color = const Color(0xFFD5F4FF).withValues(alpha: (1 - k) * 0.32)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.03,
-        );
-      }
+      c.restore();
     } else {
-      // the ground glows from below, brightest in the middle, then cools
-      final heat = _bump(t, 0.2, 0.6);
+      // the ground flares from below where the lava lands, then cools
+      final heat = s < 0.08 ? s / 0.08 : math.exp(-(s - 0.08) * 1.5);
       final glow = Rect.fromCenter(center: centre, width: u * 1.9, height: u * 1.9 * l.squash);
       c
         ..save()
@@ -468,123 +577,288 @@ class StrikeFx extends Fx {
             ..blendMode = BlendMode.plus
             ..shader = RadialGradient(
               colors: [
-                const Color(0xFFFF8A2A).withValues(alpha: 0.55 * heat),
-                const Color(0xFFB0200A).withValues(alpha: 0.25 * heat),
+                const Color(0xFFFF8A2A).withValues(alpha: 0.6 * heat),
+                const Color(0xFFB0200A).withValues(alpha: 0.28 * heat),
                 const Color(0x00B0200A),
               ],
             ).createShader(glow),
         )
         ..restore();
+      // embers thrown up as it lands
       final rnd = math.Random(hex.hashCode);
-      for (var i = 0; i < 18; i++) {
-        final ox = (rnd.nextDouble() - 0.5) * 1.4, oy = (rnd.nextDouble() - 0.5) * 1.2;
-        final speed = 0.5 + rnd.nextDouble();
-        final p = l.onHex(hex, ox, oy) + l.lift(0.1 + t * speed * 0.9);
+      final k = (s / 1.1).clamp(0.0, 1.0);
+      for (var i = 0; i < 16; i++) {
+        final a = rnd.nextDouble() * math.pi * 2, sp = 0.3 + rnd.nextDouble() * 0.6, up = 0.6 + rnd.nextDouble() * 0.8;
+        if (k >= 1) continue;
+        final p =
+            centre +
+            Offset(math.cos(a) * sp * k * u, math.sin(a) * sp * k * u * l.squash) +
+            l.lift(up * 4 * k * (1 - k) * 0.35);
         c.drawCircle(
           p,
-          u * 0.018 * (1 + rnd.nextDouble()),
+          u * 0.022,
           Paint()
-            ..color = Color.lerp(const Color(0xFFFFE08A), const Color(0xFFFF4A10), t)!.withValues(alpha: (1 - t) * 0.95)
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.012),
+            ..color = Color.lerp(const Color(0xFFFFE08A), const Color(0xFFFF4A10), k)!.withValues(alpha: 1 - k)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.01),
+        );
+      }
+    }
+    if (rich) {
+      // a band of gold light sweeping across as it settles: this tile makes double
+      final g = ((s - (duration - 0.75)) / 0.65).clamp(0.0, 1.0);
+      if (g > 0 && g < 1) {
+        final box = shape.getBounds();
+        final x = box.left - box.width * 0.4 + box.width * 1.8 * g, w = u * 0.3, lean = box.height * 0.45;
+        final band = Path()
+          ..addPolygon([
+            Offset(x, box.top),
+            Offset(x + w, box.top),
+            Offset(x + w - lean, box.bottom),
+            Offset(x - lean, box.bottom),
+          ], true);
+        c
+          ..save()
+          ..clipPath(shape)
+          ..drawPath(
+            band,
+            Paint()
+              ..blendMode = BlendMode.plus
+              ..color = const Color(0xFFFFD37A).withValues(alpha: 0.32 * math.sin(math.pi * g))
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.06),
+          )
+          ..restore();
+      }
+    }
+  }
+}
+
+/// A Flood: a wave rising out at sea all round the island, rolling in and breaking over its coast
+/// in spray.
+class SurgeFx extends Fx {
+  SurgeFx(double start) : super(start, 2.5);
+
+  @override
+  void paint(Canvas c, BoardLayout l, Size size, double t) {
+    final u = l.unit;
+    final s = t * duration;
+    if (s >= 0.45 && s < 1.9) {
+      final k = ((s - 0.45) / 1.3).clamp(0.0, 1.0);
+      final r = u * (4.35 + 3.8 * (1 - math.pow(k, 1.7)));
+      final h = 0.25 + 0.75 * math.pow(k, 1.4);
+      final fade = ((s - 0.45) / 0.35).clamp(0.0, 1.0) * (1 - ((s - 1.75) / 0.15).clamp(0.0, 1.0));
+      Rect oval(double rr) => Rect.fromCenter(center: l.center, width: rr * 2, height: rr * 2 * l.squash);
+      // the swell's dark body, widening as it rises
+      c.drawOval(
+        oval(r + u * 0.25 * h),
+        Paint()
+          ..color = const Color(0xFF02070B).withValues(alpha: 0.75 * fade)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * (0.3 + 0.55 * h)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.12),
+      );
+      // its face catching the light, and the foam along its crest: broken, uneven, rolling
+      c.drawOval(
+        oval(r - u * 0.02),
+        Paint()
+          ..color = const Color(0xFF2E5266).withValues(alpha: 0.45 * h * fade)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * (0.1 + 0.12 * h)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.05),
+      );
+      const n = 30;
+      for (var i = 0; i < n; i++) {
+        final a = (i + 0.6 * FxPainter._hash(i + 5)) / n * math.pi * 2;
+        final sweep = math.pi * 2 / n * (0.7 + 1.1 * FxPainter._hash(i));
+        final wobble = math.sin(i * 2.7 + s * 5) * u * 0.035;
+        final lift = 0.35 + 0.65 * FxPainter._hash(i + 17);
+        c.drawArc(
+          oval(r - u * (0.1 + 0.06 * h) + wobble),
+          a,
+          sweep,
+          false,
+          Paint()
+            ..color = const Color(0xFFE4F0F5).withValues(alpha: 0.6 * h * lift * fade)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * (0.02 + 0.05 * h * lift)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.025),
+        );
+      }
+    }
+    // spray thrown up all round the coast as it breaks
+    if (s > 1.7) {
+      final k = ((s - 1.7) / 0.8).clamp(0.0, 1.0);
+      final rnd = math.Random(7);
+      for (var i = 0; i < 80; i++) {
+        final a = rnd.nextDouble() * math.pi * 2, rr = u * (4.05 + rnd.nextDouble() * 0.5), up = 0.4 + rnd.nextDouble();
+        final p = l.center + Offset(math.cos(a) * rr, math.sin(a) * rr * l.squash) + l.lift(up * 4 * k * (1 - k) * 0.4);
+        c.drawCircle(
+          p,
+          u * (0.04 + 0.1 * k),
+          Paint()
+            ..color = const Color(0xFFDCE8EE).withValues(alpha: 0.5 * (1 - k))
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.05),
         );
       }
     }
   }
 }
 
-/// A Flood: the sea rises on every side at once, a ring of foam closing in on the island and
-/// breaking over its coast.
-class SurgeFx extends Fx {
-  SurgeFx(double start) : super(start, 2.2);
-
-  @override
-  void paint(Canvas c, BoardLayout l, Size size, double t) {
-    final u = l.unit;
-    for (var i = 0; i < 3; i++) {
-      final k = ((t - i * 0.12) / 0.8).clamp(0.0, 1.0);
-      if (k <= 0) continue;
-      final r = u * (7.0 - 3.4 * _easeOut(k));
-      final fade = (1 - k) * (i == 0 ? 1.0 : 0.6);
-      final oval = Rect.fromCenter(center: l.center, width: r * 2, height: r * 2 * l.squash);
-      c
-        ..drawOval(
-          oval,
-          Paint()
-            ..color = const Color(0xFFBFD6E0).withValues(alpha: 0.5 * fade)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.4
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.18),
-        )
-        ..drawOval(
-          oval,
-          Paint()
-            ..color = const Color(0xFFEAF4F8).withValues(alpha: 0.25 * fade)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.03,
-        );
-    }
-  }
-}
-
-/// The Reckoning: a blood-red shockwave rolling out from the island's heart, the ground lit
-/// from below along every tile's seams, and the sky flaring.
+/// The Reckoning: the sky darkens to violet and a wheel of cloud turns round the island;
+/// lightning strikes each building in turn (an Inn falls, a Guildhall's upper floor crumbles,
+/// a shield of light turns it from a Home Inn or a Warded building); then the storm lifts.
 class ReckoningFx extends Fx {
-  ReckoningFx(double start, this.tiles) : super(start, 3.0);
-  final List<Hex> tiles;
+  ReckoningFx(double start, this.hits, double end) : super(start, end);
+  final List<ReckoningHit> hits;
 
   @override
   void paint(Canvas c, BoardLayout l, Size size, double t) {
     final u = l.unit;
-    // a red sky-flare
-    c.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xFF8A0E0A).withValues(alpha: 0.22 * _bump(t, 0.05, 0.8)),
-    );
-    // the seams between the tiles burn
-    final seam = _bump(t, 0.15, 0.6);
-    for (final h in tiles) {
-      c.drawPath(
-        Path()..addPolygon(l.outline(h), true),
-        Paint()
-          ..color = const Color(0xFFFF3A14).withValues(alpha: 0.55 * seam)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.03
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.03),
-      );
-    }
-    // two shockwaves
-    for (var i = 0; i < 2; i++) {
-      final k = ((t - i * 0.25) / 0.7).clamp(0.0, 1.0);
-      if (k <= 0 || k >= 1) continue;
-      final r = u * (0.3 + 6.5 * _easeOut(k));
-      c.drawOval(
-        Rect.fromCenter(center: l.center, width: r * 2, height: r * 2 * l.squash),
-        Paint()
-          ..color = const Color(0xFFFF4A1A).withValues(alpha: 0.7 * (1 - k))
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.12 * (1 - k)
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.05),
-      );
+    final s = t * duration;
+    final storm = (s / 1.0).clamp(0.0, 1.0) * (1 - ((s - (duration - 1.6)) / 1.2).clamp(0.0, 1.0));
+    c.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF12061E).withValues(alpha: 0.42 * storm));
+    _cloudWheel(c, l, s, storm, 0.55);
+    for (final h in hits) {
+      final k = s - h.time;
+      if (k < -0.02 || k > 0.9) continue;
+      final ground = l.corner(h.at);
+      final shielded = h.what == 'ward' || h.what == 'home';
+      if (k < 0.3) {
+        final f = k < 0.07 ? 1.0 : (k < 0.12 ? 0.35 : (k < 0.2 ? 0.9 : 0.9 * (1 - (k - 0.2) / 0.1)));
+        c.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFE6DAFF).withValues(alpha: 0.09 * f));
+        final to = ground + l.lift(shielded ? 0.45 : 0.2);
+        final rnd = math.Random(h.at.hashCode + (k > 0.12 ? 1 : 0));
+        final bolt = Path()..moveTo(to.dx + (rnd.nextDouble() - 0.5) * u * 2, 0);
+        for (var i = 1; i <= 12; i++) {
+          final y = to.dy * i / 12, jitter = (1 - i / 12) * u * 0.35;
+          final x = i == 12
+              ? to.dx
+              : to.dx + (rnd.nextDouble() - 0.5) * jitter * 2 + (bolt.getBounds().left - to.dx) * (1 - i / 12) * 0.3;
+          bolt.lineTo(x, y);
+        }
+        c
+          ..drawPath(
+            bolt,
+            Paint()
+              ..color = const Color(0xFF8A5CFF).withValues(alpha: 0.5 * f)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.12
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.08),
+          )
+          ..drawPath(
+            bolt,
+            Paint()
+              ..color = const Color(0xFFF6F0FF).withValues(alpha: f)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.025,
+          );
+      }
+      if (k < 0) continue;
+      if (shielded) {
+        // the shield: a dome of light over it, gold over a Home Inn, ward-blue over a Ward
+        final g = (1 - k / 0.9).clamp(0.0, 1.0);
+        final colour = h.what == 'home' ? const Color(0xFFFFCF5A) : const Color(0xFF9FD8FF);
+        final r = u * (0.3 + 0.06 * _easeOut((k / 0.15).clamp(0.0, 1.0)));
+        c
+          ..drawArc(
+            Rect.fromCenter(center: ground, width: r * 2, height: r * 2.2),
+            math.pi,
+            math.pi,
+            false,
+            Paint()
+              ..color = colour.withValues(alpha: 0.9 * g)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.035
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.025),
+          )
+          ..drawOval(
+            Rect.fromCenter(center: ground, width: r * 2, height: r * 2 * l.squash * 0.6),
+            Paint()
+              ..color = colour.withValues(alpha: 0.55 * g)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.025,
+          );
+        // sparks glancing off its top
+        final rnd = math.Random(h.at.hashCode);
+        final kk = (k / 0.5).clamp(0.0, 1.0);
+        for (var i = 0; i < 10 && kk < 1; i++) {
+          final a = rnd.nextDouble() * math.pi * 2, sp = 0.3 + rnd.nextDouble() * 0.5;
+          final p =
+              ground +
+              l.lift(0.45) +
+              Offset(math.cos(a) * sp * kk * u, math.sin(a) * sp * kk * u * 0.6 + kk * kk * u * 0.4);
+          c.drawCircle(p, u * 0.02, Paint()..color = colour.withValues(alpha: 1 - kk));
+        }
+      } else if (h.what == 'crumble') {
+        // dust off its upper floor
+        for (var i = 0; i < 5; i++) {
+          final kk = ((k - i * 0.05) / 0.85).clamp(0.0, 1.0);
+          if (kk <= 0 || kk >= 1) continue;
+          final p = ground + l.lift(0.35 + kk * 0.3) + Offset(u * 0.22 * math.sin(i * 2.1) * kk, 0);
+          c.drawCircle(
+            p,
+            u * (0.08 + 0.16 * kk),
+            Paint()
+              ..color = const Color(0xFF8A8078).withValues(alpha: (1 - kk) * 0.45)
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.07),
+          );
+        }
+      }
     }
   }
 }
 
-/// The crater blowing: a shockwave, a fountain of lava arcing out and falling back, and a
-/// column of smoke climbing and spreading.
+/// Storm cloud turning slowly round the island (the Reckoning, and its warning). [strength] 0..1.
+void _cloudWheel(Canvas c, BoardLayout l, double s, double strength, double alpha) {
+  if (strength <= 0) return;
+  final u = l.unit;
+  for (var i = 0; i < 14; i++) {
+    final a = i / 14 * math.pi * 2 + s * 0.12 + (i % 3) * 0.3;
+    final r = u * (5.6 + (i % 3) * 0.9);
+    final at = l.center + Offset(math.cos(a) * r, math.sin(a) * r * l.squash);
+    final box = Rect.fromCenter(center: at, width: u * (2.6 + (i % 4) * 0.5), height: u * (1.1 + (i % 2) * 0.4));
+    c.drawOval(
+      box,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFF1C1028).withValues(alpha: alpha * strength),
+            const Color(0x001C1028),
+          ],
+        ).createShader(box),
+    );
+  }
+}
+
+/// The crater blowing: its cracks glowing, a fountain of lava, a column of smoke lit from below,
+/// and lava bombs arcing out to land on each struck tile ([lands]: each tile and the second it is
+/// hit, as [StrikeFx] flares it).
 class EruptionFx extends Fx {
-  EruptionFx(double start, this.crater) : super(start, 3.4);
+  EruptionFx(double start, this.crater, this.lands) : super(start, 4.4);
   final Hex crater;
+  final List<(Hex, double)> lands;
 
   @override
   void paint(Canvas c, BoardLayout l, Size size, double t) {
     final u = l.unit;
+    final s = t * duration;
     final vent = l.hex(crater);
-    // the same throws every frame: every random value is drawn, in order, before any is skipped
-    final smoke = math.Random(crater.hashCode);
-    final bombs = math.Random(crater.hashCode + 1);
-    // the shockwave across the ground
-    final w = (t * 4).clamp(0.0, 1.0);
-    if (w < 1) {
+    // the crater's glow: building, blowing, cooling
+    final g = (s / 0.6).clamp(0.0, 1.0) * (1 - ((s - 3.0) / 1.4).clamp(0.0, 1.0));
+    final glare = Rect.fromCenter(center: vent, width: u * 1.6, height: u * 1.6 * l.squash);
+    c.drawOval(
+      glare,
+      Paint()
+        ..blendMode = BlendMode.plus
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFFFF7A1A).withValues(alpha: 0.55 * g),
+            const Color(0x00FF7A1A),
+          ],
+        ).createShader(glare),
+    );
+    // the shockwave as it blows
+    final w = ((s - 0.6) / 0.3).clamp(0.0, 1.0);
+    if (w > 0 && w < 1) {
       final r = u * (0.2 + 2.6 * _easeOut(w));
       c.drawOval(
         Rect.fromCenter(center: vent, width: r * 2, height: r * 2 * l.squash),
@@ -595,15 +869,15 @@ class EruptionFx extends Fx {
           ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.02),
       );
     }
-    // smoke: big soft puffs climbing out of the vent
-    for (var i = 0; i < 10; i++) {
+    // smoke climbing out of the vent, lit orange near it
+    final smoke = math.Random(crater.hashCode);
+    for (var i = 0; i < 14; i++) {
       final spread = smoke.nextDouble() - 0.5;
-      final born = i * 0.05;
-      final k = ((t - born) / (1 - born)).clamp(0.0, 1.0);
-      if (k <= 0) continue;
-      final side = spread * u * 0.9 * k;
-      final at = vent + Offset(side + u * 0.3 * k * k, -u * (0.3 + 2.4 * _easeOut(k)));
-      final r = u * (0.2 + 0.7 * k);
+      final born = 0.6 + i * 0.2;
+      final k = ((s - born) / 2.6).clamp(0.0, 1.0);
+      if (k <= 0 || k >= 1) continue;
+      final at = vent + Offset(spread * u * 0.9 * k + u * 0.35 * k * k, -u * (0.3 + 2.6 * _easeOut(k)));
+      final r = u * (0.2 + 0.75 * k);
       final a = 0.55 * math.sin(math.pi * math.min(1.0, k * 1.2)) * (1 - k * 0.4);
       c.drawCircle(
         at,
@@ -611,55 +885,55 @@ class EruptionFx extends Fx {
         Paint()
           ..shader = RadialGradient(
             colors: [
-              const Color(0xFF6A564A).withValues(alpha: a),
-              const Color(0x006A564A),
+              Color.lerp(const Color(0xFF8A3A16), const Color(0xFF4A4240), k)!.withValues(alpha: a),
+              const Color(0x004A4240),
             ],
           ).createShader(Rect.fromCircle(center: at, radius: r)),
       );
     }
-    // the vent's glare
-    final g = _bump(t, 0.05, 0.6);
-    final glare = Rect.fromCenter(center: vent, width: u * 1.4, height: u * 1.4 * l.squash);
-    c.drawOval(
-      glare,
-      Paint()
-        ..blendMode = BlendMode.plus
-        ..shader = RadialGradient(
-          colors: [
-            const Color(0xFFFF7A1A).withValues(alpha: 0.6 * g),
-            const Color(0x00FF7A1A),
-          ],
-        ).createShader(glare),
-    );
-    // lava bombs: thrown up and out, falling back on the tiles around
-    for (var i = 0; i < 36; i++) {
-      final launch = bombs.nextDouble() * 0.35;
-      final flight = 0.45 + bombs.nextDouble() * 0.35;
-      final dir = bombs.nextDouble() * math.pi * 2;
-      final reach = u * (0.3 + bombs.nextDouble() * 1.3);
-      final height = 0.6 + bombs.nextDouble() * 1.1;
-      final size = 0.03 + 0.03 * bombs.nextDouble();
-      final k = (t - launch) / flight;
+    // the fountain
+    final spray = math.Random(crater.hashCode + 1);
+    for (var i = 0; i < 40; i++) {
+      final born = 0.6 + spray.nextDouble() * 1.2, life = 0.9 + spray.nextDouble() * 0.4;
+      final a = spray.nextDouble() * math.pi * 2, sp = spray.nextDouble() * 0.35, up = 1.4 + spray.nextDouble() * 0.9;
+      final k = (s - born) / life;
       if (k <= 0 || k >= 1) continue;
-      final ground = vent + Offset(math.cos(dir) * reach * k, math.sin(dir) * reach * k * l.squash);
-      final p = ground + l.lift(height * 4 * k * (1 - k));
+      final p =
+          vent +
+          Offset(math.cos(a) * sp * k * u, math.sin(a) * sp * k * u * l.squash) +
+          l.lift(up * 4 * k * (1 - k) * 0.6);
       final hot = Color.lerp(const Color(0xFFFFF0B0), const Color(0xFFD8300A), k)!;
       c.drawCircle(
         p,
-        u * size * 3,
-        Paint()
-          ..blendMode = BlendMode.plus
-          ..shader = RadialGradient(
-            colors: [hot.withValues(alpha: 0.35), hot.withValues(alpha: 0)],
-          ).createShader(Rect.fromCircle(center: p, radius: u * size * 3)),
-      );
-      c.drawCircle(
-        p,
-        u * size,
+        u * 0.03,
         Paint()
           ..color = hot.withValues(alpha: 0.95)
           ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.012),
       );
+    }
+    // the bombs, each arcing out to its tile, trailing sparks
+    for (final (h, land) in lands) {
+      if (h == crater) continue;
+      final to = l.hex(h);
+      final d = (to - vent).distance / u;
+      final flight = 0.85 + 0.08 * d;
+      final k = (s - (land - flight)) / flight;
+      if (k <= 0 || k >= 1) continue;
+      for (var j = 0; j < 6; j++) {
+        final kk = k - j * 0.04;
+        if (kk <= 0) continue;
+        final p = Offset.lerp(vent, to, kk)! + l.lift((1.0 + 0.3 * d) * 4 * kk * (1 - kk) * 0.5);
+        c.drawCircle(
+          p,
+          u * (j == 0 ? 0.06 : 0.035 * (1 - j / 6)),
+          Paint()
+            ..blendMode = BlendMode.plus
+            ..color = (j == 0 ? const Color(0xFFFFE6A0) : const Color(0xFFFF6A1A)).withValues(
+              alpha: j == 0 ? 1 : 0.7 * (1 - j / 6),
+            )
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * (j == 0 ? 0.02 : 0.015)),
+        );
+      }
     }
   }
 }
@@ -725,7 +999,7 @@ class FxPainter extends CustomPainter {
     if (weather) {
       _firelight(canvas, now);
       _aftermath(canvas, now);
-      _warnings(canvas, now);
+      _warnings(canvas, size, now);
       _fog(canvas, size, now);
     }
     for (final f in fx) {
@@ -839,9 +1113,87 @@ class FxPainter extends CustomPainter {
   }
 
   /// The tiles the coming disaster will hit, breathing in its colour.
-  void _warnings(Canvas c, double now) {
+  void _warnings(Canvas c, Size size, double now) {
     final next = game.next;
-    if (next == null || next.kind == EventKind.reckoning) return;
+    if (next == null) return;
+    final u = l.unit;
+    switch (next.kind) {
+      case EventKind.reckoning:
+        // the sky turning faintly violet at its edges, and cloud beginning to circle the island
+        final edge = Rect.fromCenter(center: l.center, width: size.longestSide * 1.3, height: size.longestSide * 1.3);
+        c.drawRect(
+          Offset.zero & size,
+          Paint()
+            ..shader = RadialGradient(
+              colors: [
+                const Color(0x00160828),
+                const Color(0x00160828),
+                const Color(0xFF160828).withValues(alpha: 0.4),
+              ],
+              stops: const [0, 0.45, 1],
+            ).createShader(edge),
+        );
+        _cloudWheel(c, l, now, 1, 0.3);
+        return;
+      case EventKind.flood:
+        // the sea running higher and rougher against the coast: a broken line of surf breathing
+        final swell = 0.5 + 0.5 * math.sin(now * math.pi * 2 / 3.2);
+        final r = u * (4.45 + 0.12 * swell);
+        final surf = Rect.fromCenter(center: l.center, width: r * 2, height: r * 2 * l.squash);
+        for (var i = 0; i < 24; i++) {
+          final a = i / 24 * math.pi * 2 + math.sin(now * 0.3 + i) * 0.04;
+          c.drawArc(
+            surf,
+            a,
+            math.pi * 2 / 24 * (0.45 + 0.35 * _hash(i)),
+            false,
+            Paint()
+              ..color = const Color(0xFFDCEBF2).withValues(alpha: (0.12 + 0.16 * swell) * (0.5 + 0.5 * _hash(i + 40)))
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.05
+              ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.03),
+          );
+        }
+      case EventKind.volcano:
+        // a wisp of smoke from the crater over faintly glowing cracks
+        final crater = next.crater;
+        if (crater != null) {
+          final vent = l.hex(crater);
+          final glow = Rect.fromCenter(center: vent, width: u * 0.9, height: u * 0.9 * l.squash);
+          final flicker = 0.75 + 0.25 * math.sin(now * 2.3) * math.sin(now * 3.7);
+          c.drawOval(
+            glow,
+            Paint()
+              ..blendMode = BlendMode.plus
+              ..shader = RadialGradient(
+                colors: [
+                  const Color(0xFFFF6A1A).withValues(alpha: 0.22 * flicker),
+                  const Color(0x00FF6A1A),
+                ],
+              ).createShader(glow),
+          );
+          for (var i = 0; i < 5; i++) {
+            final k = (now / 4.0 + i / 5) % 1.0;
+            final at = vent + Offset(u * (0.12 * math.sin(now * 0.7 + i * 2) + 0.4 * k * k), -u * (0.2 + 1.3 * k));
+            final rr = u * (0.12 + 0.35 * k);
+            c.drawCircle(
+              at,
+              rr,
+              Paint()
+                ..shader = RadialGradient(
+                  colors: [
+                    Color.lerp(
+                      const Color(0xFF6A3418),
+                      const Color(0xFF555050),
+                      k,
+                    )!.withValues(alpha: 0.3 * math.sin(math.pi * k)),
+                    const Color(0x00555050),
+                  ],
+                ).createShader(Rect.fromCircle(center: at, radius: rr)),
+            );
+          }
+        }
+    }
     final colour = Look.event(next.kind);
     final pulse = 0.5 + 0.5 * math.sin(now * math.pi * 2 / 1.8);
     for (final h in game.nextTiles) {

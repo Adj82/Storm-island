@@ -257,8 +257,17 @@ class _TableState extends State<_Table> {
     }
     final calls = <_Callout>[];
     final now = _clock.elapsedMicroseconds / 1e6;
-    void call(String title, String sub, Color colour, {double delay = 0, double duration = 2.2, bool edges = false}) =>
-        calls.add(_Callout(_ids++, title, sub, colour, start: now + delay, duration: duration, edges: edges));
+    void call(
+      String title,
+      String sub,
+      Color colour, {
+      double delay = 0,
+      double duration = 2.2,
+      bool edges = false,
+      bool high = false,
+    }) => calls.add(
+      _Callout(_ids++, title, sub, colour, start: now + delay, duration: duration, edges: edges, high: high),
+    );
     // a 7: shown once the dice have settled, not while they tumble
     final dice = g.dice;
     if (actions.any((a) => a is Roll) && dice != null && dice.$1 + dice.$2 == 7) {
@@ -286,8 +295,10 @@ class _TableState extends State<_Table> {
           EventKind.reckoning => 'The storm takes the island',
         },
         Look.event(kind),
-        duration: kind == EventKind.reckoning ? 3.0 : 2.4,
+        // up out of the way and soon gone: the board plays the disaster out underneath
+        duration: kind == EventKind.reckoning ? 2.2 : 2.0,
         edges: true,
+        high: true,
       );
     }
     _event = g.lastEvent;
@@ -617,7 +628,16 @@ class _Flight {
 
 /// A big title over the table for a moment: whose turn it is, a 7, a disaster striking.
 class _Callout {
-  _Callout(this.id, this.title, this.sub, this.colour, {required this.start, this.duration = 2.0, this.edges = false});
+  _Callout(
+    this.id,
+    this.title,
+    this.sub,
+    this.colour, {
+    required this.start,
+    this.duration = 2.0,
+    this.edges = false,
+    this.high = false,
+  });
   final int id;
   final String title, sub;
   final Color colour;
@@ -625,6 +645,9 @@ class _Callout {
 
   /// Darkens the screen's edges in [colour] while it shows (a 7, a disaster): never the middle.
   final bool edges;
+
+  /// Smaller, near the top of the screen: a disaster striking, played out on the board below.
+  final bool high;
 }
 
 /// Every card in flight, drawn on one canvas: separate animated widgets made the browser
@@ -724,7 +747,9 @@ class _FlightPainter extends CustomPainter {
 
   void _callout(Canvas c, Size size, _Callout k, double t) {
     final fade = (t < 0.1 ? t / 0.1 : 1.0) * (t > 0.75 ? (1 - t) / 0.25 : 1.0);
-    final centre = size.center(Offset.zero) - Offset(0, size.height * 0.06);
+    final centre = k.high
+        ? Offset(size.width / 2, size.height * 0.15)
+        : size.center(Offset.zero) - Offset(0, size.height * 0.06);
     if (k.edges) {
       final rect = Offset.zero & size;
       c.drawRect(
@@ -742,7 +767,11 @@ class _FlightPainter extends CustomPainter {
       );
     }
     // a soft dark ribbon behind the words
-    final band = Rect.fromCenter(center: centre, width: size.width, height: math.min(210.0, size.height * 0.32));
+    final band = Rect.fromCenter(
+      center: centre,
+      width: size.width,
+      height: k.high ? math.min(150.0, size.height * 0.22) : math.min(210.0, size.height * 0.32),
+    );
     c.drawRect(
       band,
       Paint()
@@ -760,7 +789,7 @@ class _FlightPainter extends CustomPainter {
     );
     // the title punches in, then settles and drifts up as it fades
     final punch = t < 0.18 ? 1.6 - 0.6 * Curves.easeOutBack.transform(t / 0.18) : 1.0 + (t - 0.18) * 0.06;
-    final big = math.min(84.0, size.shortestSide * 0.16) * (k.title.length <= 2 ? 1.5 : 1.0);
+    final big = math.min(84.0, size.shortestSide * 0.16) * (k.title.length <= 2 ? 1.5 : 1.0) * (k.high ? 0.72 : 1.0);
     final title = TextPainter(
       text: TextSpan(
         text: k.title,
@@ -1108,9 +1137,12 @@ class _BreatheState extends State<_Breathe> with SingleTickerProviderStateMixin 
 
   Future<void> _breathe() async {
     try {
+      // (on the web a breath can end in the frame that removes this: stop if it's gone)
       for (var i = 0; i < 3; i++) {
         await _c.forward().orCancel;
+        if (!mounted) return;
         await _c.reverse().orCancel;
+        if (!mounted) return;
       }
       await _c.animateTo(0.5).orCancel; // the steady glow: half a breath
     } on TickerCanceled {
@@ -2261,6 +2293,7 @@ class _Board extends StatelessWidget {
           version: version,
           targets: targets,
           numbers: numbers,
+          hidden: t.mustPass,
           onCorner: (v) => _corner(p, v),
           onSide: (e) => _side(p, e),
           onTile: (h) => _tile(context, p, h),
@@ -2273,7 +2306,7 @@ class _Board extends StatelessWidget {
     } else {
       board = _board3d(flat);
     }
-    return MatchSounds(game: g, version: version, child: board);
+    return MatchSounds(game: g, version: version, hidden: t.mustPass, child: board);
   }
 
   Widget _board3d(Widget Function({Key? key}) flat) {

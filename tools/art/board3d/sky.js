@@ -14,6 +14,9 @@ import { wind } from './anim.js';
 // x, y: the cloud pattern's drift; z: how much a cloud takes from the moonlight (0: no clouds);
 // w: cloud cover (the pattern's threshold: higher, more cloud)
 export const skyUniform = { value: new THREE.Vector4(0, 0, 0, 0.55) };
+// every uniform handed to the lit materials by wrapSky: the cloud shadows', and the disasters'
+// lasting looks (disasters.js installScars adds its own)
+export const skyUniforms = { uSky: skyUniform };
 
 const GLSL = /* glsl */`
 uniform vec4 uSky;
@@ -55,7 +58,7 @@ export function wrapSky(root) {
       if (!m || wrapped.has(m) || m.isShaderMaterial || !(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) continue;
       wrapped.add(m);
       const key = m.customProgramCacheKey(), prev = m.onBeforeCompile;
-      m.onBeforeCompile = function (shader, renderer) { prev.call(this, shader, renderer); shader.uniforms.uSky = skyUniform; };
+      m.onBeforeCompile = function (shader, renderer) { prev.call(this, shader, renderer); Object.assign(shader.uniforms, skyUniforms); };
       m.customProgramCacheKey = () => key;
     }
   });
@@ -88,14 +91,17 @@ function lightning(t) {
 export function makeSky(scene, { moon, fill, hemi }, base, opts = {}) {
   installSky();
   const hemiSky = new THREE.Color(), flashCol = new THREE.Color(0xaab6e6), fogCol = new THREE.Color(0x070b12), fogFlash = new THREE.Color(0x1a2233);
-  const moonCol = moon.color.clone(), strikeCol = new THREE.Color(0xc8d4ff);
+  const moonCol = moon.color.clone(), strikeCol = new THREE.Color(0xc8d4ff), tinted = new THREE.Color();
   const api = {
     flash: 0, spell: 0,
+    // set by the disasters (disasters.js): tint 0..1 darkens the sky toward tintColor, boost adds
+    // a flash of their own lightning
+    tint: 0, tintColor: new THREE.Color(0x6a3fa0), boost: 0,
     update(t) {
       const b = base();
       const clouds = opts.clouds !== false;
       api.spell = clouds ? clearSpell(t) : 0;
-      api.flash = opts.lightning === false ? 0 : (opts.forceFlash ?? lightning(t));
+      api.flash = (opts.lightning === false ? 0 : (opts.forceFlash ?? lightning(t))) + api.boost;
       // the clouds drift downwind; in a clear spell they thin out and the moon breaks through
       // (on average the moonlight stays as the colour scheme set it: brighter in the gaps, about half
       // under a cloud)
@@ -110,7 +116,15 @@ export function makeSky(scene, { moon, fill, hemi }, base, opts = {}) {
       fill.intensity = b.fill * (1 + 0.9 * f);
       hemiSky.copy(b.hemiColor).lerp(flashCol, Math.min(1, f * 0.7));
       hemi.color.copy(hemiSky);
+      const k = api.tint;
+      if (k > 0) {
+        moon.intensity *= 1 - 0.55 * k;
+        hemi.intensity *= 1 - 0.3 * k;
+        fill.intensity *= 1 - 0.25 * k;
+        hemi.color.lerp(api.tintColor, 0.45 * k);
+      }
       const fc = fogCol.clone().lerp(fogFlash, Math.min(1, f));
+      if (k > 0) fc.lerp(tinted.copy(api.tintColor).multiplyScalar(0.12), k);
       if (scene.fog) scene.fog.color.copy(fc);
       if (scene.background?.isColor) scene.background.copy(fc);
     },

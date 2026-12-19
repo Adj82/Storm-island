@@ -46,12 +46,16 @@ Double-click for the top view.
 | Colours (C) | Low (the original dark night) / Moderate (default) / High (brighter terrain colours) |
 | Motion | pauses all animation |
 | New island / Show full island | a new random island by the game's rules / one tile on its own |
+| Flood / Volcano / Reckoning / All three | play a disaster as a match would (the bar at the bottom; `demo=3` gives the Reckoning buildings to strike), leaving the tiles as the rules leave them |
+| Warning | cycles the coming disaster's hint: a rougher, higher sea; smoke and glowing cracks at a crater; a violet sky with cloud turning and far lightning |
 
 Useful address-bar switches (add `&name=value`): `demo=1` places a game's worth of pieces,
 `seed=` picks the island, `quality=high|balanced|low`, `saver=1` (Battery saver),
 `colours=low|moderate|high`, `numbers=off`, `docks=0` hides the harbours' marks, `roll=8` forces the roll, `flash=1` forces lightning,
 `el=` `az=` `zoom=` `at=x,z` aim the camera, `perf=10000` prints a frame-time report, `debug=1` logs
-workers, windows and harbours. To compare costs: `fps=60` draws at that rate always (`0`: the
+workers, windows and harbours. `demo=3` places 16 buildings (4 Home Inns, 8 Inns, 4 Guildhalls) for
+the Reckoning, `fxSpeed=0.25` plays the disasters in slow motion, `crater=q,r` fixes the Volcano's
+crater, `disasters=0` turns them off. To compare costs: `fps=60` draws at that rate always (`0`: the
 screen's), `dpr=1.5` fixes the sharpness, `msaa=4` the antialiasing samples, `fxaa=1` the cheap
 smoothing.
 Each effect can be switched off to compare: `sea=0 mist=0 smoke=0 finish=0 dof=0 weather=0 tracks=0
@@ -86,7 +90,8 @@ Browser side (JavaScript modules, loaded by `viewer.html`):
 | `pieces.js` | the players' pieces, owner colours, turn glow |
 | `numbers.js` | the number plaques, the roll pop-up |
 | `docks.js` | each harbour's trade over its pier (2:1 and the resource, or 3:1) and a line to each of the two corners that may use it, ringed, in the trade's colour (as the 2D board draws them) |
-| `sky.js` | cloud shadows, the moon's clear spells, lightning |
+| `sky.js` | cloud shadows, the moon's clear spells, lightning, a disaster's tint of the sky |
+| `disasters.js` | the disasters played out: the Flood's wave and drain, the Volcano's eruption and lava, the Reckoning's storm, bolts and shields; the camera's pull back; the looks they leave on the ground (standing water, ash and cracks, fresh silt and black soil for a tile at x2) and the coming disaster's hint. One particle draw, no new lights; runs only while something plays |
 | `sea.js` `mist.js` `horizon.js` | waves and surf; mist and village smoke; far islands, sea stacks, the passing ship |
 | `weather.js` `track.js` `grade.js` | weathered walls; cart tracks on the ground; per-terrain colour grade |
 | `cloth.js` `flicker.js` `halos.js` `windowpools.js` | cloth in the wind; window flicker; glow round lights; light pools under windows |
@@ -176,9 +181,9 @@ How it fits together:
 | Game to board | When | Data |
 |---|---|---|
 | `init` | the board says `hello` | tiles, harbours, seed (the tiles' cosmetic turns), with the first `state`, `targets`, `settings` |
-| `state` | every change | buildings, passages, ruins, totem, output (tiles at x0 / x2), current, next (kind, tiles) |
+| `state` | every change | buildings, passages, ruins, totem, output (tiles at x0 / x2, and the disaster that did it), current, next (kind, tiles, crater) |
 | `targets` | what may be clicked changes | player, corners, sides, tiles with a label |
-| `events` | after `state` | build, ruin, totem, roll, strike, eruption, reckoning, announce, turn |
+| `events` | after `state` (before it when a disaster strikes, so the board shows the island as it was until the disaster reaches it) | build, ruin, totem, roll, strike, eruption, reckoning (each building and what befalls it: fall, crumble, or a Ward's or Home Inn's shield), announce, turn |
 | `settings` | a setting changes | quality, saver, paused, colours, numbers, sound, motion |
 
 Board to game: `hello`, `progress`, `ready`, `corner` / `side` / `tile` (the target's JSON as sent),

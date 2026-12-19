@@ -14,7 +14,9 @@
   #stats { position: fixed; right: 16px; bottom: 16px; font: 12px monospace; color: #8a9bb0; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 18px; color: #a89a80; }
   /* embedded in the game (?embed=1): the game draws its own controls and loading bar */
-  body.embed #bar, body.embed #stats, body.embed #loading { display: none; }
+  #fxbar { position: fixed; left: 16px; top: 16px; display: flex; gap: 8px; align-items: center; }
+  #fxbar span { font-size: 14px; color: #a89a80; }
+  body.embed #bar, body.embed #stats, body.embed #loading, body.embed #fxbar { display: none; }
 </style>
 <!-- three.js and its helpers come from the site itself (vendor/, refreshed by vendor.sh), not a CDN -->
 <script type="importmap">
@@ -45,6 +47,15 @@
   <button id="mode">Show full island</button>
 </div>
 <div id="stats"></div>
+<div id="fxbar">
+  <span>Disasters:</span>
+  <button id="fxFlood">Flood</button>
+  <button id="fxVolcano">Volcano</button>
+  <button id="fxReck">Reckoning</button>
+  <button id="fxAll">All three ▶</button>
+  <button id="fxWarn">Warning: none</button>
+  <button id="fxClear">Clear</button>
+</div>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -52,7 +63,8 @@ import { animate } from './anim.js';
 import { computeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 import { PLAYERS, JOBS, makeVillager, workSpot, tileCorners, groundAt, clearAt } from './villager.js';
 import { loadPieceKit, makePieces, PIECE_SCALE } from './pieces.js';
-import { installSky, makeSky, wrapSky } from './sky.js';
+import { installSky, makeSky, wrapSky, skyUniforms } from './sky.js';
+import { installScars, makeDisasters } from './disasters.js';
 import { makeNumbers } from './numbers.js';
 import { makeDocks } from './docks.js';
 import { makeSea } from './sea.js';
@@ -87,7 +99,7 @@ if (!document.createElement('canvas').getContext('webgl2')) {
   throw new Error('WebGL 2 is not available');
 }
 // the living sky's cloud shadows go into three's light code: before any shader is built (?sky=0: none)
-if (params.get('sky') !== '0') installSky();
+if (params.get('sky') !== '0') { installSky(); installScars(skyUniforms); }   // and the disasters' lasting looks (disasters.js)
 const TILE = params.get('tile') || 'forest';
 const SQ3 = Math.sqrt(3);
 // ?pscale=1.4: draw the buildings, shaft heads and Totem that much bigger, ?wscale=1.3: the Passages wider and taller (comparisons)
@@ -445,6 +457,7 @@ async function layout() {
     clothAll(root);
   }
   harbours = withHarbours ? placeHarbours(plan) : [];
+  if (dis) dis.setTiles(copies.map((c) => ({ key: c.q + ',' + c.r, x: c.obj.position.x, z: c.obj.position.z })));
   layDocks();
   mills = [];
   for (const c of copies) c.obj.traverse((o) => { if (o.name === 'windmill_sails') mills.push(o.getWorldPosition(new THREE.Vector3())); });
@@ -509,6 +522,7 @@ async function warmUp() {
     renderer.setRenderTarget(null);
     await programsReady(mats);
   };
+  if (dis) dis.setCompiling(true);                    // their shaders too, so the first disaster doesn't stutter
   const now = lightCount();
   if (full && !params.has('lights')) {
     for (const n of new Set(Object.values(QUALITY).map((q) => q.lights))) {
@@ -519,6 +533,7 @@ async function warmUp() {
     budget.setup(lanterns, true, now);
   }
   await compile();
+  if (dis) dis.setCompiling(false);
   renderer.shadowMap.needsUpdate = true;              // one frame behind the cover: shadow shaders, first uploads
   draw(0);
 }
@@ -678,7 +693,7 @@ function overIsland() {
 const buildings = new Map();        // corner key -> { kind: inn | home_inn | guildhall, player, at }
 const passages = new Map();         // edge key -> { player, a, b, mid, ka, kb, key }
 let totem = null;                   // { tile: index into copies } (the island starts it on the desert)
-let workers = [], buildMode = false, player = 0, pcs = null, shown = [], demoDone = false;
+let workers = [], buildMode = false, player = 0, pcs = null, shown = [], demoDone = false, dis = null;
 // the workers' like parts drawn together (batch.js); ?batch=0: one draw per part, as before
 const batcher = params.get('batch') === '0' ? null : makeBatcher(scene);
 const kitReady = loadPieceKit(loader, MODELS + 'pieces.glb').catch((e) => { console.warn('pieces', e); return null; });
@@ -754,7 +769,8 @@ function totemSpot(c) {
 // everything on the board, as the pieces draw it
 function pieceList() {
   const out = [], corners = allCorners(), ends = new Map();
-  for (const [key, b] of buildings) out.push({ kind: b.kind, player: b.player, key, what: 'building',
+  const standing = held.size ? new Map([...buildings, ...held]) : buildings;     // the Reckoning's, until struck
+  for (const [key, b] of standing) out.push({ kind: b.kind, player: b.player, key, what: 'building',
     at: new THREE.Vector3(b.at.x, groundHeight(key, b.at) - 0.002, b.at.z), rot: buildingRot(b.at) });
   for (const [key, p] of passages) {
     out.push({ kind: 'passage', player: p.player, key, what: 'passage',
@@ -762,7 +778,7 @@ function pieceList() {
     for (const k of [p.ka, p.kb]) { if (!ends.has(k)) ends.set(k, []); ends.get(k).push(p.player); }
   }
   for (const [k, pl] of ends) {
-    if (pl.length < 2 || buildings.has(k) || !corners.has(k)) continue;
+    if (pl.length < 2 || standing.has(k) || !corners.has(k)) continue;
     const w = corners.get(k);
     out.push({ kind: 'junction', player: pl[0], key: k, what: 'junction',
       at: new THREE.Vector3(w.x, groundHeight(k, w) - 0.002, w.z), rot: (w.x * 7.3 + w.z * 3.1) % 6.283 });
@@ -914,7 +930,7 @@ let match = null;                    // init's data: tiles, harbours, seed
 let gameState = null;                // the latest state message
 let targetSet = { corners: new Map(), sides: new Map(), tiles: new Map(), player: 0, raw: null };
 const output = new Map();            // 'q,r' -> 0, 1 or 2 (the plaque's state)
-const overlay = EMBED ? makeOverlay(scene) : null;
+const overlay = makeOverlay(scene);
 const DISASTER = { flood: 0x4FC3F7, volcano: 0xFF7043, reckoning: 0xE040FB };   // Look.event in look.dart
 const fxNow = () => performance.now() / 1000;                   // the marks pulse even with Motion off
 const v3 = (p, y = 0) => new THREE.Vector3(p.x, y, p.z);
@@ -941,7 +957,13 @@ function applyState(draw = true) {
   output.clear();
   for (const o of st.output || []) output.set(o.hex[0] + ',' + o.hex[1], o.x);
   overlay.setWards([...buildings].filter(([, b]) => b.warded).map(([k, b]) => onGround(k, b.at)));
-  overlay.setRuins((st.ruins || []).map((v) => { const p = cornerXZ(v); return { ...onGround(ckey(p), p, -0.002), rot: (p.x * 7.3 + p.z * 3.1) % 6.283 }; }));
+  ruinSpots = (st.ruins || []).map((v) => ruinAt(cornerXZ(v)));
+  showRuins();
+  if (dis) {
+    dis.setLooks((st.output || []).filter((o) => o.cause).map((o) => ({ key: o.hex[0] + ',' + o.hex[1], cause: o.cause, x: o.x })));
+    const cr = st.next?.crater ? hexXZ(st.next.crater[0], st.next.crater[1]) : null;
+    dis.setWarning(st.next ? { kind: st.next.kind, crater: cr ? { x: cr.x, z: cr.z, y: groundHeight('crater', v3(cr)) } : null } : null);
+  }
   const next = st.next;
   const turned = new Set((next?.turned || []).map((h) => h[0] + ',' + h[1]));
   overlay.setWarning(next ? (next.tiles || []).map((h) => { const c = hexXZ(h[0], h[1]); return { x: c.x, y: 0.05, z: c.z, turned: turned.has(h[0] + ',' + h[1]) }; }) : [],
@@ -1061,6 +1083,7 @@ function setPaused(on) {
   if (on === paused) return;
   paused = on;
   poke();
+  if (!paused && pendingDisaster) { const ev = pendingDisaster; pendingDisaster = null; startDisaster(ev); }
 }
 function cameraMoving() {
   return !!intro || Math.abs(view.tAz - view.az) > 0.01 || Math.abs(view.tEl - view.el) > 0.01 ||
@@ -1101,16 +1124,85 @@ function applySettings(st) {
 
 const tilesOf = (list) => (list || []).map((h) => { const c = hexXZ(h[0], h[1]); return { x: c.x, y: 0.05, z: c.z }; });
 function playEvents(list) {
+  let struck = null, crater = null, reckoning = null;
   for (const ev of list || []) {
     switch (ev.kind) {
       case 'roll': if (ev.sum === 7) { if (pcs) pcs.flashTotem(); } else numbers.roll(ev.sum); play(); break;
       case 'totem': if (pcs) pcs.flashTotem(); break;
-      case 'strike': overlay.strike(tilesOf(ev.tiles), DISASTER[ev.cause] ?? 0xffffff, fxNow()); break;
-      case 'reckoning': overlay.strike(copies.map((c) => ({ x: c.obj.position.x, y: 0.05, z: c.obj.position.z })), DISASTER.reckoning, fxNow()); break;
+      case 'strike': if (ev.cause === 'flood' || ev.cause === 'volcano') struck = ev; break;
+      case 'eruption': crater = ev.crater; break;
+      case 'reckoning': reckoning = ev; break;
       case 'turn': if (pcs) pcs.turnGlow(ev.player); play(); break;
       default: break;                // build, ruin, announce: the state already shows them
     }
   }
+  // a disaster: played out over the island (disasters.js). The game sends these before the state
+  // that shows the outcome, so the Reckoning's buildings can be held up until they are struck.
+  if (reckoning) {
+    startDisaster({ kind: 'reckoning', hits: holdForReckoning((reckoning.hits || []).map((h) => ({
+      at: cornerXZ(h.at), what: h.what, kind: h.what === 'crumble' ? 'guildhall' : h.home ? 'home_inn' : 'inn', player: h.owner }))) });
+  } else if (struck) {
+    const keys = (struck.tiles || []).map((h) => h[0] + ',' + h[1]);
+    if (struck.cause === 'volcano' && crater) {
+      const c = hexXZ(crater[0], crater[1]);
+      startDisaster({ kind: 'volcano', tiles: keys, crater: { x: c.x, z: c.z, y: groundHeight('crater', v3(c)) } });
+    } else if (struck.cause === 'flood') startDisaster({ kind: 'flood', tiles: keys });
+  }
+}
+
+// ---- the disasters (disasters.js) ---------------------------------------------------------------
+// The Reckoning's buildings, as they stood, until each is struck: corner key -> building
+const held = new Map();
+let ruinSpots = [];                  // [{ key, x, y, z, rot }]: the ruins the state shows
+const ruinsHeld = new Set();         // those not shown yet (their Inn still stands, awaiting its bolt)
+const ruinAt = (p) => { const k = ckey(p); return { key: k, ...onGround(k, p, -0.002), rot: (p.x * 7.3 + p.z * 3.1) % 6.283 }; };
+function showRuins() { overlay.setRuins(ruinSpots.filter((r) => !ruinsHeld.has(r.key))); }
+// hits: [{ at: {x, z}, what, kind, player }] -> the director's hits, the doomed buildings held up
+function holdForReckoning(hits) {
+  held.clear(); ruinsHeld.clear();
+  const out = hits.map((h) => {
+    const key = ckey(h.at), at = v3(h.at);
+    if (h.what === 'fall' || h.what === 'crumble') held.set(key, { kind: h.kind, player: h.player, at });
+    if (h.what === 'fall') ruinsHeld.add(key);
+    return { key, x: at.x, y: groundHeight(key, at), z: at.z, what: h.what };
+  });
+  placePieces(); showRuins();
+  return out;
+}
+let pendingDisaster = null;
+function startDisaster(ev) {
+  if (!dis || !copies.length) return;
+  if (paused) { pendingDisaster = ev; return; }        // behind the curtain: it plays when the board shows
+  dis.saver = saver; dis.calm = !motion;
+  poke();
+  dis.play(ev);
+}
+// the camera draws back for it, keeping the player's angle, and returns after (unless the player
+// moved it meanwhile: then it stays theirs)
+let fxCam = null;
+function disasterCamera(on, plan) {
+  if (on) {
+    if (!motion || !full) return;
+    fxCam = { az: view.tAz, el: view.tEl, dist: view.tDist, at: view.tAt.clone(), moved: false };
+    view.tDist = clamp(Math.max(view.tDist, view.homeDist * (plan.frame ?? 1)) * plan.pull, view.tDist, view.homeDist * 1.35);
+    view.tAt.lerp(plan.focus, 0.75);
+    if (plan.higher) view.tEl = Math.min(view.tEl + plan.higher, Math.max(view.tEl, 82));
+    if (view.tEl < 24) view.tEl = 24;
+  } else if (fxCam) {
+    if (!fxCam.moved) { view.tAz = fxCam.az; view.tEl = fxCam.el; view.tDist = fxCam.dist; view.tAt.copy(fxCam.at); }
+    fxCam = null;
+  }
+}
+for (const type of ['pointerdown', 'wheel', 'keydown']) addEventListener(type, () => { if (fxCam) fxCam.moved = true; }, { capture: true, passive: true });
+function disasterHooks() {
+  dis.hooks.camera = disasterCamera;
+  dis.hooks.pose = (key, m, hide) => { if (pcs) pcs.pose(key, m, hide); };
+  dis.hooks.ruin = (key) => { ruinsHeld.delete(key); showRuins(); };
+  dis.hooks.done = (kind) => {
+    if (kind !== 'reckoning') return;
+    held.clear(); ruinsHeld.clear();
+    placePieces(); showRuins();
+  };
 }
 
 Object.assign(handlers, {
@@ -1151,6 +1243,64 @@ if (EMBED) {
   bridge.send('hello');
 }
 
+// ---- the standalone page: try the disasters (in a match the game sends them) -------------------
+// Flood: the coast and the Totem's tile; Volcano: a random crater, its neighbours and the Totem's
+// tile; Reckoning: every building on the island (?demo=3 puts some there). Each tile is left
+// as the game's rules would leave it (rules.dart effects: 0 or 2 this round).
+{
+  const RES = { fields: 'wheat', forest: 'wood', quarry: 'stone', fishing: 'fish', clay: 'clay' };
+  const OUT = { flood: { wheat: 0, wood: 2, stone: 0, fish: 2, clay: 0 }, volcano: { wheat: 0, wood: 0, stone: 2, fish: 0, clay: 0 } };
+  const looks = new Map(), keyOf = (c) => c.q + ',' + c.r;
+  const ring = (c) => (Math.abs(c.q) + Math.abs(c.r) + Math.abs(c.q + c.r)) / 2;
+  const totemKey = () => (totem && copies[totem.tile] ? [keyOf(copies[totem.tile])] : []);
+  const leave = (kind, keys) => {
+    for (const k of keys) { const c = copies.find((x) => keyOf(x) === k); if (c && RES[c.type]) looks.set(k, { key: k, cause: kind, x: OUT[kind][RES[c.type]] }); }
+    if (dis) dis.setLooks([...looks.values()]);
+  };
+  let crater = null;
+  const pickCrater = () => { const land = copies.filter((c) => c.type !== 'desert'); return land[Math.floor(Math.random() * land.length)]; };
+  const flood = () => { const keys = [...new Set(copies.filter((c) => ring(c) === 2).map(keyOf).concat(totemKey()))]; startDisaster({ kind: 'flood', tiles: keys }); leave('flood', keys); };
+  const volcano = () => {
+    const fixed = params.has('crater') && copies.find((o) => keyOf(o) === params.get('crater'));   // ?crater=q,r (checks)
+    const c = fixed || crater || pickCrater(); crater = null;
+    const keys = [...new Set(copies.filter((o) => o.type !== 'desert' && o.obj.position.distanceTo(c.obj.position) < 1.8).map(keyOf).concat(totemKey()))];
+    startDisaster({ kind: 'volcano', tiles: keys, crater: { x: c.obj.position.x, z: c.obj.position.z, y: groundHeight('crater', c.obj.position.clone()) } });
+    leave('volcano', keys);
+    if (warnKind === 'volcano') setWarn('none');
+  };
+  const reckoning = () => {
+    let inns = 0;
+    const hits = [...buildings].map(([k, b]) => ({ at: b.at, kind: b.kind, player: b.player,
+      what: b.kind === 'home_inn' ? 'home' : b.kind === 'guildhall' ? 'crumble' : inns++ % 4 === 3 ? 'ward' : 'fall' }));
+    startDisaster({ kind: 'reckoning', hits: holdForReckoning(hits) });
+    // what the game does: Inns fall to ruins, Guildhalls crumble to Inns (shown once the storm lifts)
+    for (const h of hits) {
+      const k = ckey(h.at);
+      if (h.what === 'fall') { buildings.delete(k); ruinSpots.push(ruinAt(h.at)); }
+      if (h.what === 'crumble') buildings.get(k).kind = 'inn';
+    }
+    showRuins();
+  };
+  let warnKind = 'none';
+  const warnBtn = document.getElementById('fxWarn');
+  function setWarn(k) {
+    warnKind = k;
+    warnBtn.textContent = 'Warning: ' + k;
+    if (k === 'volcano') {
+      crater = pickCrater();
+      if (!crater) { setTimeout(() => warnKind === k && setWarn(k), 300); return; }   // the island is still being laid out
+    }
+    const cp = k === 'volcano' ? crater.obj.position : null;
+    if (dis) dis.setWarning(k === 'none' ? null : { kind: k, crater: cp ? { x: cp.x, z: cp.z, y: groundHeight('crater', cp.clone()) } : null });
+  }
+  document.getElementById('fxFlood').onclick = flood;
+  document.getElementById('fxVolcano').onclick = volcano;
+  document.getElementById('fxReck').onclick = reckoning;
+  document.getElementById('fxAll').onclick = () => { flood(); setTimeout(volcano, 6500); setTimeout(reckoning, 13000); };
+  warnBtn.onclick = () => setWarn({ none: 'flood', flood: 'volcano', volcano: 'reckoning', reckoning: 'none' }[warnKind]);
+  document.getElementById('fxClear').onclick = () => { looks.clear(); if (dis) dis.setLooks([]); ruinSpots = []; showRuins(); setWarn('none'); };
+}
+
 const motionBtn = document.getElementById('motion');
 motionBtn.textContent = 'Motion: ' + (motion ? 'on' : 'off');
 motionBtn.onclick = () => { motion = !motion; motionBtn.textContent = 'Motion: ' + (motion ? 'on' : 'off'); };
@@ -1169,7 +1319,7 @@ const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 2
 // Shade where things meet + lantern halos (post.js). ?post=0 draws the plain scene, for comparisons.
 const post = params.get('post') === '0' ? null : makePost(renderer, scene, camera, params);
 if (post) { post.setSize(innerWidth, innerHeight); post.setLevel('Full'); renderer.info.autoReset = false; }
-if (params.has('debug')) Object.assign(window, { __post: post, __renderer: renderer, __scene: scene, __shown: () => shown, __camera: camera, __nums: () => ({ fade: numFade, playing }) });
+if (params.has('debug')) Object.assign(window, { __post: post, __renderer: renderer, __scene: scene, __shown: () => shown, __camera: camera, __nums: () => ({ fade: numFade, playing }), __ground: (x, z) => groundHeight('probe ' + x + ',' + z, new THREE.Vector3(x, 0, z)), __copies: () => copies, __dis: () => dis });
 // The glow round every flame and lit window (halos.js). ?halos=0 leaves them out.
 const halos = params.get('halos') === '0' ? null : makeHalos(scene);
 // warm light on the ground under every lit window (windowpools.js); ?winpools=0: none
@@ -1179,6 +1329,9 @@ const winPools = params.get('winpools') === '0' ? null : makeWindowPools(scene);
 // ?flash=1 holds a lightning flash (screenshots).
 const sky = params.get('sky') === '0' ? null : makeSky(scene, { moon, fill, hemi }, () => lightBase,
   { clouds: params.get('clouds') !== '0', lightning: params.get('lightning') !== '0', forceFlash: params.has('flash') ? +params.get('flash') : undefined });
+// the disasters played out on the island, and what they leave (disasters.js); ?disasters=0: none
+dis = params.get('disasters') === '0' || params.get('sky') === '0' ? null : makeDisasters(scene, { sky, seaFx, sea });
+if (dis) { disasterHooks(); if (params.has('fxSpeed')) dis.timeScale = +params.get('fxSpeed'); }
 function draw(dt) {
   if (post) { renderer.info.reset(); post.render(dt); } else renderer.render(scene, camera);
 }
@@ -1440,6 +1593,11 @@ renderer.setAnimationLoop((time) => {
   if (pcs) pcs.update(animTime);
   if (halos) halos.update(animTime);
   if (overlay) overlay.update(fxNow(), camera);
+  if (dis) {
+    dis.update(camera, pxPerUnit());
+    if (dis.running()) lastPoke = performance.now();    // full pace while it plays
+    camera.position.add(dis.shake);
+  }
   if (winPools) winPools.update(animTime);
   if (sky) sky.update(animTime);
   if (seaFx) seaFx.update(animTime, sky ? sky.flash : 0);

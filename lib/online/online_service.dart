@@ -268,7 +268,10 @@ class OnlineService {
           final botTurn = room.seats[actor].bot || clock.away.contains(actor);
           if (!botTurn && !timedOut) return false;
           // Bots wait longer after a roll, so everyone sees the dice and the harvest.
-          final wait = g.history.lastOrNull is Roll && afterRoll > botDelay ? afterRoll : botDelay;
+          var wait = g.history.lastOrNull is Roll && afterRoll > botDelay ? afterRoll : botDelay;
+          // and longer still after a disaster, while it plays out on everyone's board
+          final struck = g.justStruck;
+          if (struck != null && botDelay > Duration.zero && disasterPause(struck.kind) > wait) wait = disasterPause(struck.kind);
           if (t - room.updatedAt < wait.inMilliseconds) return false;
           // A bot seat, or a person away, is played in full; a person whose time ran out
           // only has their turn finished, so nothing in their hand is spent for them.

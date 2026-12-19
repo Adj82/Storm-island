@@ -90,9 +90,13 @@ class BoardTargets {
 /// the match is on screen, whichever board shows it: the 2D board is only there while the 3D
 /// board loads, so it must not own them.
 class MatchSounds extends StatefulWidget {
-  const MatchSounds({super.key, required this.game, required this.version, required this.child});
+  const MatchSounds({super.key, required this.game, required this.version, required this.child, this.hidden = false});
 
   final Game game;
+
+  /// The pass & play curtain is up: what happens meanwhile (a disaster at the turn of the round)
+  /// sounds when it lifts, with its animation.
+  final bool hidden;
 
   /// Changes whenever [game] does.
   final int version;
@@ -115,11 +119,15 @@ class _MatchSoundsState extends State<MatchSounds> {
   @override
   void didUpdateWidget(MatchSounds old) {
     super.didUpdateWidget(old);
-    if (old.version != widget.version || !identical(old.game, widget.game)) {
-      if (identical(old.game, widget.game)) {
-        for (final (name, delay) in _seen.soundsTo(widget.game)) {
-          SoundFx.later(name, delay);
-        }
+    if (!identical(old.game, widget.game)) {
+      _seen = BoardSnapshot.of(widget.game);
+      return;
+    }
+    // behind the curtain nothing sounds yet: it all sounds once the board shows again
+    if (widget.hidden) return;
+    if (old.version != widget.version || old.hidden) {
+      for (final (name, delay) in _seen.soundsTo(widget.game)) {
+        SoundFx.later(name, delay);
       }
       _seen = BoardSnapshot.of(widget.game);
     }
@@ -146,9 +154,14 @@ class IslesBoard extends StatefulWidget {
     this.onTile,
     this.inset = EdgeInsets.zero,
     this.numbers = 'auto',
+    this.hidden = false,
   });
 
   final Game game;
+
+  /// The pass & play curtain is up: what happens meanwhile (a disaster at the turn of the round)
+  /// plays once it lifts.
+  final bool hidden;
 
   /// When the numbers show: 'auto' (pointing at the island, a roll, a new turn), 'always' or
   /// 'off' (a rolled number still pops up). See [_Numbers].
@@ -331,12 +344,14 @@ class _IslesBoardState extends State<IslesBoard> with SingleTickerProviderStateM
         ..mode = widget.numbers
         ..play();
     }
-    if (old.version != widget.version || !identical(old.game, widget.game)) {
-      if (identical(old.game, widget.game)) {
-        if (_art.ready) _fx.addAll(_seen.changesTo(widget.game, _clock.value));
-        _numbersFor(widget.game);
-        _pace();
-      }
+    if (!identical(old.game, widget.game)) {
+      _seen = BoardSnapshot.of(widget.game);
+    } else if (widget.hidden) {
+      // behind the curtain: the changes play when it lifts
+    } else if (old.version != widget.version || old.hidden) {
+      if (_art.ready) _fx.addAll(_seen.changesTo(widget.game, _clock.value));
+      _numbersFor(widget.game);
+      _pace();
       _seen = BoardSnapshot.of(widget.game);
     }
   }

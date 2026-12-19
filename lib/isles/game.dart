@@ -68,6 +68,11 @@ class Building {
   bool warded = false;
 }
 
+/// How long the boards take to play a disaster out (tools/art/board3d/disasters.js and
+/// board_fx.dart): bots wait that long before moving on.
+Duration disasterPause(EventKind kind) =>
+    Duration(milliseconds: kind == EventKind.reckoning ? 6800 : 5200);
+
 /// The next event, announced one round before it strikes.
 class Announcement {
   const Announcement(this.kind, this.round, {this.crater});
@@ -248,6 +253,13 @@ class Game {
 
   /// The most recent event that struck, for the UI.
   Announcement? lastEvent;
+
+  /// The disaster that the last move set off (it ended a round, and the new round began with
+  /// it), or null: the boards play it out, and bots wait for that to finish.
+  Announcement? get justStruck {
+    final e = lastEvent;
+    return e != null && e.round == round && current == 0 && !rolled && history.lastOrNull is EndTurn ? e : null;
+  }
 
   Offer? offer;
   int? winner;
